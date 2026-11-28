@@ -858,10 +858,29 @@ LLM receives a structured system prompt that describes:
 The LLM **auto-detects** the query type from the text:
 
 * "What is the probability that …" → probability query (returns ``"constraints"``)
-* "What are the p5/p50/p95 of …" → percentile query (returns ``"metric"`` + ``"percentiles"``)
+* "What are the p5/p50/p95 of …" → percentile query (returns ``"metric"`` + ``"percentiles"``,
+  and ``"constraints"`` if the metric should only count where a condition holds)
+* "What is the total volume of …", "How much … can be extracted where …", "How large is the
+  area where …" → volume query (returns ``"query_type": "volume"``, ``"percentiles"``, and
+  ``"metric"`` and/or ``"constraints"``)
 
 The returned ``query_dict`` is ready to pass directly to :func:`integrate.integrate_query.query`,
-which dispatches to the correct function automatically.
+which dispatches to the correct function automatically. A volume dict is sent to
+:func:`integrate.integrate_query.query_volume`. Which soundings to sum over and which
+realizations to use are not part of the text translation (the LLM does not know your areas).
+Pass them to ``ig.query`` instead; they default to all soundings, ``method='sounding'`` and
+``/i_use``:
+
+.. code-block:: python
+
+    query_dict, interpretation, _ = ig.query_from_text(
+        "How much sand and gravel can be extracted where the overburden is less than 2 m?",
+        f_prior_h5=f_prior_h5)
+    # {'query_type': 'volume', 'metric': {...}, 'constraints': [...], 'percentiles': [5, 50, 95]}
+
+    V_pct, meta = ig.query(f_post_h5, query_dict)                      # all soundings
+    V_pct, meta = ig.query(f_post_h5, query_dict, area=AREA,           # a grown area,
+                           method='realization', i_use_key='i_use_3d')  # 3D realizations
 
 Any LiteLLM-supported model works: Claude, GPT-4, or a locally running Ollama
 model.
@@ -1060,8 +1079,9 @@ Quick Reference
     # pct_values shape: (N_data, n_percentiles)
     # meta adds 'percentiles' key
 
-    # Dispatcher (auto-detects from dict structure)
-    result, meta = ig.query(f_post_h5, query_dict, i_use_key='i_use')
+    # Dispatcher (auto-detects from dict structure; 'query_type': 'volume' -> query_volume,
+    # extra keyword arguments such as area=, method= are passed on to query_volume)
+    result, meta = ig.query(f_post_h5, query_dict, i_use_key='i_use', **volume_kwargs)
 
     # Total volume (or area) over a set of soundings
     V_pct, meta = ig.query_volume(

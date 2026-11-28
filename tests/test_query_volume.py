@@ -114,3 +114,54 @@ def test_query_probability_unchanged(f_post):
     assert np.allclose(P, [0.5, 0.0])
     assert meta['i_use_key'] == 'i_use'
 
+
+# --- LLM translation: volume queries (no LLM call; the parsed response is mocked) ---
+
+from integrate.integrate_query import _build_llm_system_prompt, _normalize_llm_query  # noqa: E402
+
+METRIC = {"im": 1, "classes": [5], "thickness_mode": "cumulative"}
+
+
+def test_normalize_volume_metric_and_constraints():
+    q, interp = _normalize_llm_query({"interpretation": "producible", "query_type": "volume",
+                                      "metric": METRIC, "constraints": Q_THIN_OVB})
+    assert interp == "producible"
+    assert q == {"query_type": "volume", "metric": METRIC, "constraints": Q_THIN_OVB,
+                 "percentiles": [5, 50, 95]}
+
+
+def test_normalize_volume_area_only_and_empty():
+    q, _ = _normalize_llm_query({"query_type": "volume", "constraints": Q_THIN_OVB,
+                                 "percentiles": [10, 90]})
+    assert q == {"query_type": "volume", "constraints": Q_THIN_OVB, "percentiles": [10, 90]}
+    with pytest.raises(ValueError):
+        _normalize_llm_query({"query_type": "volume", "percentiles": [50]})
+
+
+def test_normalize_percentile_keeps_constraints_probability_unchanged():
+    q, _ = _normalize_llm_query({"query_type": "percentile", "metric": METRIC,
+                                 "constraints": Q_THIN_OVB})
+    assert q == {"metric": METRIC, "percentiles": [5, 50, 95], "constraints": Q_THIN_OVB}
+    q, _ = _normalize_llm_query({"query_type": "percentile", "metric": METRIC})
+    assert "constraints" not in q
+    q, _ = _normalize_llm_query({"query_type": "probability", "constraints": Q_THIN_OVB})
+    assert q == {"constraints": Q_THIN_OVB}
+
+
+def test_query_routes_volume_dict(f_post):
+    q, _ = _normalize_llm_query({"query_type": "volume", "metric": METRIC})
+    V, meta = ig.query(f_post, q, area=AREA, method='realization', showInfo=0)
+    assert meta['method'] == 'realization' and np.allclose(meta['V_real'], [7000.0, 2000.0])
+    _, meta3 = ig.query(f_post, q, area=AREA, method='realization', i_use_key='i_use_3d',
+                        showInfo=0)
+    assert np.allclose(meta3['V_real'], [9000.0, 0.0])
+    with pytest.raises(TypeError, match="volume"):
+        ig.query(f_post, Q_RAW, area=AREA)          # volume-only kwargs on a percentile query
+
+
+def test_prompt_describes_volume(f_post):
+    with h5py.File(f_post) as f:
+        f_prior = f.attrs["f5_prior"]
+    prompt = _build_llm_system_prompt(f_prior)
+    assert '"volume"' in prompt and '"query_type": "volume"' in prompt
+    assert prompt.index("## Metric fields") < prompt.index("## Examples") < prompt.index("Example 9")

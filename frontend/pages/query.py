@@ -142,12 +142,16 @@ def _evaluated(res: dict):
         return error_box(res["error"])
     if res["kind"] == "probability":
         stat = f"mean probability = {res['mean_probability']:.3f}"
+    elif res["kind"] == "volume":
+        vals = ", ".join(f"P{p} = {v:.4g}" for p, v in zip(res["percentiles"], res["values"]))
+        stat = (f"total {res['unit']}: {vals}, mean = {res['mean']:.4g}   ·   "
+                f"area {res['area_m2']:.4g} m2")
     else:
         stat = f"percentiles = {res['percentiles']}"
     figs = [figure_panel(f"figure {i + 1}", u, "", tall=True) for i, u in enumerate(res["figures"])]
     return Div(
         P(f"{stat}   ·   {res['n_locations']} locations", style="font-size:13px;"),
-        *(figs or [P("no figure produced", cls="wb-empty")]),
+        *(figs or ([] if res["kind"] == "volume" else [P("no figure produced", cls="wb-empty")])),
     )
 
 

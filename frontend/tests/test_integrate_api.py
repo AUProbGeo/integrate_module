@@ -108,3 +108,26 @@ def test_file_detail_posterior():
     assert labels[:3] == ["Soundings", "Realizations / sounding", "Model types"]
     meta_keys = {k for k, _ in d["meta"]}
     assert {"Data file", "Prior file"} <= meta_keys
+
+
+def test_query_evaluate_volume(tmp_path):
+    """A volume query (query_type='volume') returns totals, no figures."""
+    import h5py
+    import numpy as np
+
+    with h5py.File(tmp_path / "prior.h5", "w") as f:
+        d = f.create_dataset("M1", data=np.array([[5, 5, 5, 5], [1, 1, 1, 1]], dtype=float))
+        d.attrs["x"] = np.array([0.0, 10.0, 20.0, 30.0])
+        d.attrs["is_discrete"] = 1
+    X, Y = [a.ravel().astype(float) for a in np.meshgrid([0, 10, 20], [0, 10, 20])]
+    with h5py.File(tmp_path / "post.h5", "w") as f:
+        f.attrs["f5_prior"] = str(tmp_path / "prior.h5")
+        f["i_use"] = np.zeros((9, 2), dtype=int)       # all realizations: 30 m of class 5
+        f["UTMX"], f["UTMY"] = X, Y
+    config.set_workspace(str(tmp_path))
+    qd = {"query_type": "volume", "percentiles": [50],
+          "metric": {"im": 1, "classes": [5], "thickness_mode": "cumulative"}}
+    res = api.query_evaluate("post.h5", "total volume", qd)
+    assert res.get("error") is None, res
+    assert res["kind"] == "volume" and res["figures"] == [] and res["unit"] == "m3"
+    assert res["values"][0] == pytest.approx(30.0 * res["area_m2"])

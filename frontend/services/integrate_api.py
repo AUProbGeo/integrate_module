@@ -731,6 +731,15 @@ def query_evaluate(name: str, text: str, query_dict: dict, interpretation: str =
             result, meta = ig.query(str(safe_path(name)), query_dict)
         if result is None:
             return {"error": "ig.query returned no result"}
+        if query_dict.get("query_type") == "volume":
+            # One total over all soundings: numbers, no map
+            return {"kind": "volume", "figures": [],
+                    "n_locations": int(meta.get("n_sounding", 0) or 0),
+                    "percentiles": [int(p) for p in meta.get("percentiles", [])],
+                    "values": [float(v) for v in np.asarray(result, float)],
+                    "mean": float(meta.get("mean", np.nan)),
+                    "unit": meta.get("unit", ""),
+                    "area_m2": float(meta.get("area_m2", np.nan))}
         kind = "percentile" if "metric" in query_dict else "probability"
 
         key = figures.figure_key("query", str(safe_path(name)), kind,

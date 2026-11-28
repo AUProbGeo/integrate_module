@@ -442,24 +442,30 @@ def query_percentile(f_post_h5, query_dict, i_use_key='i_use'):
     return result, meta
 
 
-def query(f_post_h5, query_dict, i_use_key='i_use'):
+def query(f_post_h5, query_dict, i_use_key='i_use', **kwargs):
     """
-    Dispatcher: route to query_probability() or query_percentile() based on query_dict.
+    Dispatcher: route to query_volume(), query_percentile() or query_probability().
 
-    If ``query_dict`` contains a ``"metric"`` key, calls :func:`query_percentile`.
-    Otherwise calls :func:`query_probability` (backward compatible with all existing
-    ``"constraints"``-based dicts).
+    - ``query_dict['query_type'] == 'volume'`` (e.g. from
+      :func:`query_from_text`): calls :func:`query_volume`.
+    - otherwise, a ``"metric"`` key: calls :func:`query_percentile`.
+    - otherwise: calls :func:`query_probability` (backward compatible with
+      all existing ``"constraints"``-based dicts).
 
     Parameters
     ----------
     f_post_h5 : str
         Path to the posterior HDF5 file.
     query_dict : str or dict
-        Query definition.  See :func:`query_probability` and
-        :func:`query_percentile` for the respective schemas.
+        Query definition.  See :func:`query_probability`,
+        :func:`query_percentile` and :func:`query_volume` for the schemas.
     i_use_key : str, optional
         Dataset in ``f_post_h5`` with the realization indices. Default
         ``'i_use'``; e.g. ``'i_use_3d'`` or ``'i_3d_real'``.
+    **kwargs
+        Passed to :func:`query_volume` for volume queries (``area``,
+        ``method``, ``percentiles``, ``hull_ratio``, ``showInfo``). Not
+        allowed for the other query types.
 
     Returns
     -------
@@ -472,6 +478,11 @@ def query(f_post_h5, query_dict, i_use_key='i_use'):
     if isinstance(query_dict, str):
         with open(query_dict, 'r') as fh:
             query_dict = json.load(fh)
+    if query_dict.get('query_type') == 'volume':
+        return query_volume(f_post_h5, query_dict, i_use_key=i_use_key, **kwargs)
+    if kwargs:
+        raise TypeError("ig.query: %s only apply to volume queries (query_type='volume')"
+                        % sorted(kwargs))
     if 'metric' in query_dict:
         return query_percentile(f_post_h5, query_dict, i_use_key=i_use_key)
     return query_probability(f_post_h5, query_dict, i_use_key=i_use_key)
@@ -1081,18 +1092,32 @@ Choose the query type based on the user's intent:
   Example: "What is the probability that clay thickness exceeds 10 m?"
   Response includes "query_type": "probability" and a "constraints" list.
 
-**"percentile"** — the user asks for a distribution, typical value, or p5/p50/p95.
+**"percentile"** — the user asks for a distribution, typical value, or p5/p50/p95 of a thickness
+  or value AT EACH LOCATION (a map).
   Example: "What are the p5, p50, p95 of the cumulative thickness of sand above 10 m depth?"
   Response includes "query_type": "percentile", a single "metric" object, and a "percentiles" list.
+
+**"volume"** — the user asks for a TOTAL summed over the survey or over an area: a volume
+  (m3, cubic metres, "how much sand", "total amount", "tonnage"), or an area (m2, "how large an
+  area", "area where ..."). The result is one total (with p5/p50/p95), not a map.
+  Example: "What is the total volume of sand within 0-30 m?" or "How large is the area where clay is
+  thicker than 10 m?"
+  Response includes "query_type": "volume", a "percentiles" list, and:
+    - a "metric" for a volume (the thickness summed x area), and/or
+    - "constraints" for an area (the area where all constraints hold), or, together with a
+      metric, to count the metric only where the constraints hold (e.g. "producible" or
+      "extractable" volume: raw material counted only where the overburden is thin).
 
 ## Response format
 
 You must always respond with a single JSON object. Required top-level keys:
 - "interpretation": 1–2 sentence plain-English confirmation of what you understood.
-- "query_type": either "probability" or "percentile".
+- "query_type": "probability", "percentile" or "volume".
 - For probability: "constraints" (list of constraint objects — see below).
 - For percentile: "metric" (a single metric object — see below) and "percentiles" (list of ints,
-  default [5, 50, 95] if not specified by the user).
+  default [5, 50, 95] if not specified by the user). Optionally "constraints": the metric then
+  counts as 0 in realizations where the constraints do not hold.
+- For volume: "percentiles" (default [5, 50, 95]) and "metric" and/or "constraints".
 
 Probability response structure:
 ```json
@@ -1112,6 +1137,22 @@ Percentile response structure:
   "percentiles": [5, 50, 95]
 }}
 ```
+
+Volume response structure (metric, constraints, or both):
+```json
+{{
+  "interpretation": "...",
+  "query_type": "volume",
+  "metric": {{ ... }},
+  "constraints": [ {{ ... }} ],
+  "percentiles": [5, 50, 95]
+}}
+```
+
+Which soundings are summed over (the whole survey, a named area, a polygon), and whether 1D or
+3D realizations are used, are NOT part of the JSON: they are chosen outside the query. If the
+user names an area or region, write the query for the quantity only and mention in the
+interpretation that the area is chosen separately. Do not answer UNSUPPORTED for this reason.
 
 ## Constraint fields
 
@@ -1154,9 +1195,7 @@ These store a single value per realization, not a depth profile. For scalar mode
 
 {models_text}
 
-{context_text}## Examples
-
-## Metric fields (for percentile queries)
+{context_text}## Metric fields (for percentile and volume queries)
 
 A metric object defines WHAT to measure per realization (no comparison or threshold).
 It uses the same fields as a constraint, minus: thickness_comparison, thickness_threshold, negate.
@@ -1174,6 +1213,11 @@ It uses the same fields as a constraint, minus: thickness_comparison, thickness_
 | depth_min_im     | int       | optional          | SCALAR model im                     | Per-realization depth_min from scalar model   |
 
 For SCALAR models used as a metric: returns the raw scalar value; no thickness fields needed.
+
+For a volume query, use a thickness metric on a depth model (DISCRETE or CONTINUOUS): the volume
+is the thickness times the area of each location.
+
+## Examples
 
 ### Example 1: Discrete cumulative constraint
 Query: "Probability that cumulative clay thickness exceeds 10 m within 0–30 m depth"
@@ -1343,10 +1387,78 @@ Query: "What is the typical (median) thickness of Sand and Grus above the water 
 }}
 ```
 
+### Example 9: Volume query — total volume
+Query: "What is the total volume of Sand and Grus within the top 30 m?"
+```json
+{{
+  "interpretation": "P5/P50/P95 of the total volume of Sand (class 1) and Grus (class 2) within 0–30 m depth, summed over the selected locations.",
+  "query_type": "volume",
+  "metric": {{
+    "im": 2,
+    "classes": [1, 2],
+    "thickness_mode": "cumulative",
+    "depth_min": 0.0,
+    "depth_max": 30.0
+  }},
+  "percentiles": [5, 50, 95]
+}}
+```
+
+### Example 10: Volume query — producible volume (metric counted only where constraints hold)
+Query: "How much Sand and Grus can be extracted where the overburden is less than 2 m thick?"
+```json
+{{
+  "interpretation": "P5/P50/P95 of the total volume of Sand (class 1) and Grus (class 2), counted only where the first block of other material from the surface (the overburden) is less than 2 m thick.",
+  "query_type": "volume",
+  "metric": {{
+    "im": 2,
+    "classes": [1, 2],
+    "thickness_mode": "cumulative",
+    "depth_min": 0.0
+  }},
+  "constraints": [
+    {{
+      "im": 2,
+      "classes": [3, 4, 5],
+      "thickness_mode": "first_occurrence",
+      "thickness_comparison": "<",
+      "thickness_threshold": 2.0,
+      "depth_min": 0.0,
+      "negate": false
+    }}
+  ],
+  "percentiles": [5, 50, 95]
+}}
+```
+
+### Example 11: Volume query — area where a condition holds
+Query: "How large is the area in Area 2 where clay is thicker than 10 m within 0–30 m?"
+```json
+{{
+  "interpretation": "P5/P50/P95 of the total area where the cumulative clay (class 2) thickness exceeds 10 m within 0–30 m depth. The area ('Area 2') is chosen separately.",
+  "query_type": "volume",
+  "constraints": [
+    {{
+      "im": 2,
+      "classes": [2],
+      "thickness_mode": "cumulative",
+      "thickness_comparison": ">",
+      "thickness_threshold": 10.0,
+      "depth_min": 0.0,
+      "depth_max": 30.0,
+      "negate": false
+    }}
+  ],
+  "percentiles": [5, 50, 95]
+}}
+```
+
 ## Instructions
 
 - Respond with ONLY a valid JSON object. No markdown fences, no extra commentary.
-- Always include "interpretation" (1–2 sentences) and "query_type" ("probability" or "percentile").
+- Always include "interpretation" (1–2 sentences) and "query_type" ("probability", "percentile" or "volume").
+- Use "volume" only when the user asks for a total (volume or area) over locations; use
+  "percentile" when they ask for the thickness or value distribution at each location.
 - Use only the model indices (im) and class IDs listed under Available Prior Models above.
 - If the query cannot be expressed with the available schema and models, respond with exactly:
   UNSUPPORTED: <brief reason>
@@ -1412,7 +1524,14 @@ def query_from_text(text, f_prior_h5, model='anthropic/claude-sonnet-4-6', api_k
     Returns
     -------
     query_dict : dict
-        Query dict ready to pass to ig.query(f_post_h5, query_dict).
+        Query dict ready to pass to ig.query(f_post_h5, query_dict). Three
+        types: probability (``"constraints"``), percentile (``"metric"``,
+        optionally gated by ``"constraints"``), and volume
+        (``"query_type": "volume"``, a total volume or area over locations).
+        ``ig.query`` routes a volume dict to :func:`query_volume`; which
+        soundings to sum over and which realizations to use are passed there,
+        e.g. ``ig.query(f_post_h5, query_dict, area=AREA, method='realization',
+        i_use_key='i_use_3d')``.
     interpretation : str
         Plain English confirmation of what the LLM understood the query to mean.
         Check this before running ig.query() to catch misunderstandings cheaply.
@@ -1535,21 +1654,55 @@ def query_from_text(text, f_prior_h5, model='anthropic/claude-sonnet-4-6', api_k
                 f"LLM response could not be parsed as JSON after retry: {e2}\nRaw response:\n{response}"
             )
 
+    query_dict, interpretation = _normalize_llm_query(parsed)
+    print(f"Interpretation: {interpretation}")
+    return query_dict, interpretation, system_prompt
+
+
+def _normalize_llm_query(parsed):
+    """
+    Turn the parsed LLM response into a canonical query dict.
+
+    Parameters
+    ----------
+    parsed : dict
+        JSON object from the LLM, with ``interpretation``, ``query_type`` and
+        the query keys.
+
+    Returns
+    -------
+    query_dict : dict
+        - probability: ``{'constraints': [...]}``
+        - percentile:  ``{'metric': {...}, 'percentiles': [...]}`` plus
+          ``'constraints'`` if the LLM gave any (they gate the metric)
+        - volume:      ``{'query_type': 'volume', 'percentiles': [...]}`` plus
+          ``'metric'`` and/or ``'constraints'``. :func:`query` routes it to
+          :func:`query_volume`.
+    interpretation : str
+    """
+    parsed = dict(parsed)
     interpretation = parsed.pop('interpretation', '')
     query_type = parsed.pop('query_type', 'probability')
-    print(f"Interpretation: {interpretation}")
+    constraints = parsed.get('constraints') or []
+    percentiles = parsed.get('percentiles') or [5, 50, 95]
 
-    # Build the canonical query dict based on query_type
-    if query_type == 'percentile':
-        query_dict = {
-            'metric': parsed.get('metric', {}),
-            'percentiles': parsed.get('percentiles', [5, 50, 95]),
-        }
+    if query_type == 'volume':
+        query_dict = {'query_type': 'volume'}
+        if parsed.get('metric'):
+            query_dict['metric'] = parsed['metric']
+        if constraints:
+            query_dict['constraints'] = constraints
+        if 'metric' not in query_dict and 'constraints' not in query_dict:
+            raise ValueError("LLM returned a volume query with neither 'metric' nor 'constraints'.")
+        query_dict['percentiles'] = percentiles
+    elif query_type == 'percentile':
+        query_dict = {'metric': parsed.get('metric', {}), 'percentiles': percentiles}
+        if constraints:
+            query_dict['constraints'] = constraints
     else:
         # probability (default, backward compatible)
-        query_dict = {'constraints': parsed.get('constraints', [])}
-
-    return query_dict, interpretation, system_prompt
+        query_dict = {'constraints': constraints}
+    return query_dict, interpretation
 
 
 def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4-6',
@@ -1611,14 +1764,8 @@ def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4
     else:
         query_dict = dict(file_json)
 
-    # Collect the im indices referenced by this query
-    if 'constraints' in query_dict:
-        items = query_dict['constraints']
-    elif 'metric' in query_dict:
-        items = [query_dict['metric']]
-    else:
-        items = []
-    needed_ims = _collect_needed_ims(items) if items else set()
+    # Collect the im indices referenced by this query (constraints and metric)
+    needed_ims = _query_needed_ims(query_dict)
 
     # Build an optional model-context block from the prior file
     model_context = ''
@@ -1651,6 +1798,9 @@ def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4
         "You are a geophysics assistant for the INTEGRATE probabilistic inversion module. "
         "The user will provide a query dict in JSON format. "
         "Suggest a short figure title (max ~10 words) for the result this query produces. "
+        "A 'constraints' list alone gives a probability; a 'metric' gives percentiles of a "
+        "thickness or value, counted only where any 'constraints' hold; "
+        "'query_type': 'volume' gives a total volume (metric) or area (constraints only). "
         "Use geological language and real model/class names where available. "
         "Write the title in title case. Do not start with 'Computes', 'Shows', or 'Displays'. "
         "Do not include JSON syntax. Reply with only the title — no preamble, no full stop."
