@@ -72,6 +72,7 @@ import integrate_rawmaterial_utils as rmu
 hardcopy = True
 
 N = 2_000_000 +2
+N = 2_000_000 
 #N = 50_001
 #N = 3_000_000 + 5        # number of prior realizations (use e.g. 10_000 for a quick demo)
 inflateNoise = 2     # multiply the tTEM data std by this (0 = use as-is)
@@ -678,6 +679,64 @@ if compute(f_post_h5_3D):
     ig.integrate_posterior_stats(f_post_h5_3D, i_use_key=i_use_key, showInfo=1)
 
 # %%
+# 11c-2. Volumes from the 3D realizations with ``ig.query_volume``
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+#
+# By default the output of ``ig.integrate_rejection`` is 1D: the columns of
+# ``/i_use`` are independent from sounding to sounding. So the P5/P50/P95
+# volumes in 9 and 9b were found by adding up the P5 (P50, P95) of each
+# sounding, as if all soundings were at their P5 at the same time.
+#
+# ``ig.query_volume`` adds up a query (here the raw-material thickness,
+# ``query_raw_material``) times the Voronoi cell area over a set of soundings.
+# It can do this in two ways:
+#
+# - ``method='sounding'`` (default): the percentiles of each sounding are
+#   summed. This is the same as 9/9b and should give **the same numbers** as
+#   ``V_area_raw_material`` (grown areas) and ``prob_results`` (Mette's
+#   polygons). Both are checked below.
+# - ``method='realization'``: one total volume per realization (a column of
+#   ``/<i_use_key>``), and then the percentiles of those totals. With
+#   ``i_use_key='i_use_3d'`` every column is one 3D realization from
+#   jointsim, so this gives the 3D volumetric statistics. With ``'i_use'``
+#   (1D) it is shown for comparison only: there, the spread is too narrow.
+#
+# On ``/i_use`` both methods give the same mean. The 3D mean is only the same
+# if jointsim keeps each sounding's own posterior distribution, so comparing
+# the printed means is also a check of the 3D realizations.
+
+# %%
+label_3d = 'XLS_EM_BH'   # the posterior that f_post_h5_3D is made from
+V_qv_snd, V_qv_1d, V_qv_3d = [], [], []   # per grown area: P5/P50/P95, and V per 1D / 3D realization
+print("\nRaw-material volume with ig.query_volume [1000 m^3], P%s, grown areas (%s)" % (PCT, label_3d))
+for ia, area in enumerate(AREA_LIST[label_3d]):
+    V_snd, meta_snd = ig.query_volume(f_post_h5_3D, query_raw_material, area=area, showInfo=0)
+    V_1d, meta_1d = ig.query_volume(f_post_h5_3D, query_raw_material, area=area,
+                                    method='realization', showInfo=0)
+    V_3dr, meta_3d = ig.query_volume(f_post_h5_3D, query_raw_material, area=area,
+                                     method='realization', i_use_key=i_use_key, showInfo=0)
+    V_qv_snd.append(V_snd)
+    V_qv_1d.append(meta_1d['V_real'])
+    V_qv_3d.append(meta_3d['V_real'])
+    print("%-8s sounding %s (same as 9b: %s) | 1D realization %s | 3D realization %s | mean %.0f / %.0f / %.0f" % (
+        AREA_NAMES[ia], np.round(V_snd / 1000).astype(int),
+        np.allclose(V_snd, V_area_raw_material[label_3d][ia]),
+        np.round(V_1d / 1000).astype(int), np.round(V_3dr / 1000).astype(int),
+        meta_snd['mean'] / 1000, meta_1d['mean'] / 1000, meta_3d['mean'] / 1000))
+V_qv_3d = np.array(V_qv_3d)   # (n_area, N_SIM) [m^3]
+
+# Mette's polygons: method='sounding' should reproduce prob_results from 9
+for name, area in polygon_area.items():
+    V_snd, _ = ig.query_volume(f_post_h5_3D, query_raw_material, area=area, showInfo=0)
+    print("%-8s Mette polygon: sounding %s, same as 9: %s" % (
+        name, np.round(V_snd / 1000).astype(int),
+        np.allclose(V_snd, prob_results[label_3d][name]['raw_material'])))
+
+# Total over the three grown areas, per 3D realization
+print("Total, grown areas, 3D realizations: P%s = %s (1000 m^3)" % (
+    PCT, np.round(np.percentile(V_qv_3d.sum(axis=0), PCT) / 1000).astype(int)))
+
+# %%
 # 11d. Posterior statistics from the 1D and the 3D realizations, side by side.
 
 # %% Plot profiles of a) PRIOR relaization, b) 1D POSTERIOR realization, c) 3D POSTERIOR realization
@@ -765,6 +824,23 @@ label_3d = 'XLS_EM_BH'   # the posterior that f_post_h5_3D is made from
 V_3d, bodies_3d = rmu.connected_volume_3d(f_post_h5_3D, AREA_LIST[label_3d], raw_classes=raw_classes,
                                           i_use_key=i_use_key, return_bodies=True)   # V_3d: (n_area, N_SIM) [m^3]
 METTE_NAMES = ['Area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lies in Mette's 'Area i+1'
+
+# %%
+# Compare with ``ig.query_volume`` from 11c-2, realization by realization.
+# Both use the same 3D realizations (``/i_use_3d``), the same grown areas and
+# the same cell areas. ``connected_volume_3d`` counts only the raw material
+# connected to the seed, while ``ig.query_volume`` counts all raw material in
+# the area. So ``V_3d <= V_qv_3d``, and the two are the same only when all raw
+# material in the area is connected to the seed. (One small difference: here
+# the deepest depth cell is also counted, while ``ig.query_volume`` counts the
+# layers between the depth nodes.)
+
+# %%
+for ia, name in enumerate(METTE_NAMES):
+    frac = V_3d[ia] / np.where(V_qv_3d[ia] > 0, V_qv_3d[ia], np.nan)
+    print("%-8s 3D P%s [1000 m^3]: connected %s | all (query_volume) %s | connected/all median %.2f" % (
+        name, PCT, np.round(np.percentile(V_3d[ia], PCT) / 1000).astype(int),
+        np.round(np.percentile(V_qv_3d[ia], PCT) / 1000).astype(int), np.nanmedian(frac)))
 
 # %%
 # Compare per area: Mette (single number), 1D probabilistic in Mette's polygon,

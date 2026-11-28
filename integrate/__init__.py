@@ -169,6 +169,8 @@ from integrate.integrate_query import flag_edge_cells
 from integrate.integrate_query import grow_connected_region
 from integrate.integrate_query import find_coherent_area
 from integrate.integrate_query import region_volumes
+from integrate.integrate_query import query_volume
+from integrate.integrate_query import sounding_cell_area
 
 # Import gex module functions
 from integrate.gex import read_gex as read_gex2

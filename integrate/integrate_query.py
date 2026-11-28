@@ -203,7 +203,7 @@ def _collect_needed_ims(items):
     return needed
 
 
-def _load_query_inputs(f_post_h5, needed_ims):
+def _load_query_inputs(f_post_h5, needed_ims, i_use_key='i_use'):
     """
     Load posterior indices, coordinates, and prior model arrays.
 
@@ -213,6 +213,10 @@ def _load_query_inputs(f_post_h5, needed_ims):
         Path to the posterior HDF5 file.
     needed_ims : set of int
         Model indices to pre-load from the prior file.
+    i_use_key : str, optional
+        Dataset in ``f_post_h5`` holding the realization indices into the
+        prior, shape (N_data, N_real). Default ``'i_use'``; e.g. ``'i_use_3d'``
+        for 3D realizations.
 
     Returns
     -------
@@ -222,7 +226,13 @@ def _load_query_inputs(f_post_h5, needed_ims):
     N_data, N_post : int
     """
     with h5py.File(f_post_h5, 'r') as f:
-        i_use = f['i_use'][:]
+        if i_use_key not in f:
+            cand = [k for k in f.keys()
+                    if isinstance(f[k], h5py.Dataset) and f[k].ndim == 2
+                    and np.issubdtype(f[k].dtype, np.integer)]
+            raise KeyError("Dataset '/%s' not found in '%s'. 2-D integer datasets in the file: %s"
+                           % (i_use_key, f_post_h5, cand))
+        i_use = f[i_use_key][:]
         f_prior_h5 = str(f.attrs.get('f5_prior', ''))
         f_data_h5 = str(f.attrs.get('f5_data', ''))
         X = f['UTMX'][:] if 'UTMX' in f else None
@@ -263,7 +273,48 @@ def _build_scalar_vals(prior_models, idx):
     return scalar_vals
 
 
-def query_probability(f_post_h5, query_dict):
+def _query_values(prior_models, query_dict, idx):
+    """
+    Evaluate a query for the realizations of one sounding.
+
+    Parameters
+    ----------
+    prior_models : dict {im: (M, z, is_discrete)}
+        From :func:`_load_query_inputs`.
+    query_dict : dict
+        May hold ``"constraints"`` (list), ``"metric"`` (dict), or both.
+    idx : ndarray (N_real,)
+        Prior row indices of this sounding's realizations.
+
+    Returns
+    -------
+    values : ndarray (N_real,) or None
+        Metric value per realization; None if the query has no ``"metric"``.
+    valid : ndarray (N_real,) bool
+        True where all ``"constraints"`` hold (all True if there are none).
+    """
+    scalar_vals = _build_scalar_vals(prior_models, idx)
+    valid = np.ones(len(idx), dtype=bool)
+    for c in query_dict.get('constraints', []):
+        M, z, _ = prior_models[c['im']]
+        valid &= _evaluate_constraint(M[idx, :], z, c, scalar_model_values=scalar_vals)
+    values = None
+    if 'metric' in query_dict:
+        m = query_dict['metric']
+        M, z, _ = prior_models[m['im']]
+        values = _compute_metric(M[idx, :], z, m, scalar_model_values=scalar_vals)
+    return values, valid
+
+
+def _query_needed_ims(query_dict):
+    """Model indices referenced by the constraints and/or metric of a query."""
+    items = list(query_dict.get('constraints', []))
+    if 'metric' in query_dict:
+        items.append(query_dict['metric'])
+    return _collect_needed_ims(items)
+
+
+def query_probability(f_post_h5, query_dict, i_use_key='i_use'):
     """
     Compute per-data-point probability that posterior realizations satisfy a query.
 
@@ -273,6 +324,10 @@ def query_probability(f_post_h5, query_dict):
         Path to the posterior HDF5 file.
     query_dict : str or dict
         Path to a JSON file, or a dict with a ``"constraints"`` key.
+    i_use_key : str, optional
+        Dataset in ``f_post_h5`` with the realization indices, shape
+        (N_data, N_real). Default ``'i_use'``; any other name such as
+        ``'i_use_3d'`` or ``'i_3d_real'`` can be given.
 
     Returns
     -------
@@ -298,19 +353,15 @@ def query_probability(f_post_h5, query_dict):
         with open(query_dict, 'r') as fh:
             query_dict = json.load(fh)
 
-    constraints = query_dict['constraints']
-    needed_ims = _collect_needed_ims(constraints)
-    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims)
+    q_c = {'constraints': query_dict['constraints']}
+    needed_ims = _query_needed_ims(q_c)
+    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
 
     P = np.zeros(N_data)
     i_use_query = []
     for i in tqdm(range(N_data), desc='Evaluating probability query', unit='location'):
         idx = i_use[i]
-        valid = np.ones(N_post, dtype=bool)
-        scalar_vals = _build_scalar_vals(prior_models, idx)
-        for c in constraints:
-            M, z, _ = prior_models[c['im']]
-            valid &= _evaluate_constraint(M[idx, :], z, c, scalar_model_values=scalar_vals)
+        _, valid = _query_values(prior_models, q_c, idx)
         P[i] = valid.mean()
         i_use_query.append(idx[valid])
 
@@ -318,11 +369,12 @@ def query_probability(f_post_h5, query_dict):
         'X': X, 'Y': Y,
         'N_data': N_data, 'N_post': N_post,
         'i_use': i_use, 'i_use_query': i_use_query,
+        'i_use_key': i_use_key,
     }
     return P, meta
 
 
-def query_percentile(f_post_h5, query_dict):
+def query_percentile(f_post_h5, query_dict, i_use_key='i_use'):
     """
     Compute per-data-point percentiles of a metric over posterior realizations.
 
@@ -337,14 +389,21 @@ def query_percentile(f_post_h5, query_dict):
         Path to the posterior HDF5 file.
     query_dict : str or dict
         Path to a JSON file, or a dict with a ``"metric"`` key and an optional
-        ``"percentiles"`` key (default ``[5, 50, 95]``).
+        ``"percentiles"`` key (default ``[5, 50, 95]``). An optional
+        ``"constraints"`` list gates the metric: in realizations where the
+        constraints fail the metric counts as 0 (e.g. raw-material thickness
+        counted only where the overburden is thin).
+    i_use_key : str, optional
+        Dataset in ``f_post_h5`` with the realization indices, shape
+        (N_data, N_real). Default ``'i_use'``; any other name such as
+        ``'i_use_3d'`` or ``'i_3d_real'`` can be given.
 
     Returns
     -------
     percentile_values : ndarray (N_data, n_percentiles)
         Requested percentile values for each data location.
     meta : dict
-        Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'percentiles'.
+        Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_key', 'percentiles'.
 
     Examples
     --------
@@ -363,32 +422,27 @@ def query_percentile(f_post_h5, query_dict):
         with open(query_dict, 'r') as fh:
             query_dict = json.load(fh)
 
-    metric_def = query_dict['metric']
     percentiles = query_dict.get('percentiles', [5, 50, 95])
-    needed_ims = _collect_needed_ims(metric_def)
-    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims)
+    needed_ims = _query_needed_ims(query_dict)
+    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
 
-    M_main, z_main, _ = prior_models[metric_def['im']]
     n_pct = len(percentiles)
     result = np.zeros((N_data, n_pct))
 
     for i in tqdm(range(N_data), desc='Evaluating percentile query', unit='location'):
-        idx = i_use[i]
-        scalar_vals = _build_scalar_vals(prior_models, idx)
-        values = _compute_metric(M_main[idx, :], z_main, metric_def,
-                                 scalar_model_values=scalar_vals)
-        result[i, :] = np.percentile(values, percentiles)
+        values, valid = _query_values(prior_models, query_dict, i_use[i])
+        result[i, :] = np.percentile(values * valid, percentiles)
 
     meta = {
         'X': X, 'Y': Y,
         'N_data': N_data, 'N_post': N_post,
-        'i_use': i_use,
+        'i_use': i_use, 'i_use_key': i_use_key,
         'percentiles': percentiles,
     }
     return result, meta
 
 
-def query(f_post_h5, query_dict):
+def query(f_post_h5, query_dict, i_use_key='i_use'):
     """
     Dispatcher: route to query_probability() or query_percentile() based on query_dict.
 
@@ -403,6 +457,9 @@ def query(f_post_h5, query_dict):
     query_dict : str or dict
         Query definition.  See :func:`query_probability` and
         :func:`query_percentile` for the respective schemas.
+    i_use_key : str, optional
+        Dataset in ``f_post_h5`` with the realization indices. Default
+        ``'i_use'``; e.g. ``'i_use_3d'`` or ``'i_3d_real'``.
 
     Returns
     -------
@@ -416,8 +473,8 @@ def query(f_post_h5, query_dict):
         with open(query_dict, 'r') as fh:
             query_dict = json.load(fh)
     if 'metric' in query_dict:
-        return query_percentile(f_post_h5, query_dict)
-    return query_probability(f_post_h5, query_dict)
+        return query_percentile(f_post_h5, query_dict, i_use_key=i_use_key)
+    return query_probability(f_post_h5, query_dict, i_use_key=i_use_key)
 
 
 def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=None, title=None,
@@ -1737,6 +1794,48 @@ def voronoi_cells_ordered(X, Y, boundary):
     return cells
 
 
+def sounding_cell_area(X, Y, hull_ratio=0.10, polygon=None):
+    """Representative area of each sounding: its Voronoi cell clipped to the survey outline.
+
+    The survey outline is a concave hull of the soundings (convex-hull
+    fallback), so cells on the survey rim get a finite, meaningful area.
+
+    Parameters
+    ----------
+    X, Y : ndarray (N,) or (N, 1)
+        Sounding coordinates [m].
+    hull_ratio : float, optional
+        Concave-hull tightness for the survey outline (0 = tight, 1 = convex).
+    polygon : shapely geometry, optional
+        If given, the cells are also clipped to this polygon; soundings whose
+        cell lies outside it get area 0.
+
+    Returns
+    -------
+    cell_area : ndarray (N,)
+        Area [m^2] of each sounding's clipped cell.
+    cells : list
+        Clipped cell polygons, aligned with ``X``/``Y`` (None/empty if outside).
+    boundary : shapely Polygon
+        The survey outline.
+    """
+    X = np.asarray(X, dtype=float).ravel()
+    Y = np.asarray(Y, dtype=float).ravel()
+    XY = np.column_stack([X, Y])
+    boundary = concave_hull(MultiPoint(XY), ratio=hull_ratio)
+    if boundary.geom_type == "MultiPolygon":
+        boundary = max(boundary.geoms, key=lambda g: g.area)
+    if boundary.is_empty or boundary.geom_type != "Polygon":
+        boundary = Polygon(XY[ConvexHull(XY).vertices])         # convex-hull fallback
+    cells = voronoi_cells_ordered(X, Y, boundary)
+    if polygon is not None:
+        cells = [c.intersection(polygon) if (c is not None and not c.is_empty) else c
+                 for c in cells]
+    cell_area = np.array([c.area if (c is not None and not c.is_empty) else 0.0
+                          for c in cells])
+    return cell_area, cells, boundary
+
+
 def touching_neighbors(neighbors, cells, min_shared=1e-6):
     """Keep only neighbour pairs whose clipped Voronoi cells share an edge.
 
@@ -2010,15 +2109,7 @@ def find_coherent_area(X, Y, P, p_min, X_center=None, Y_center=None, max_area_m2
 
     # Voronoi adjacency graph + concave survey outline + per-sounding cells.
     vor, neighbors = voronoi_graph(X, Y)
-    XY = np.column_stack([X, Y])
-    boundary = concave_hull(MultiPoint(XY), ratio=hull_ratio)
-    if boundary.geom_type == "MultiPolygon":
-        boundary = max(boundary.geoms, key=lambda g: g.area)
-    if boundary.is_empty or boundary.geom_type != "Polygon":
-        boundary = Polygon(XY[ConvexHull(XY).vertices])         # convex-hull fallback
-    cells = voronoi_cells_ordered(X, Y, boundary)
-    cell_area = np.array([c.area if (c is not None and not c.is_empty) else 0.0
-                          for c in cells])
+    cell_area, cells, boundary = sounding_cell_area(X, Y, hull_ratio=hull_ratio)
     # Grow only through cells that still touch after clipping to the outline;
     # otherwise a region can jump across survey gaps and fall apart.
     neighbors = touching_neighbors(neighbors, cells)
@@ -2075,3 +2166,174 @@ def region_volumes(pct, area):
     """
     m = area['mask']
     return np.nansum(pct[m, :] * area['cell_area'][m, None], axis=0)
+
+
+def _resolve_volume_area(area, X, Y, N_data, hull_ratio=0.10):
+    """Turn the ``area`` argument of :func:`query_volume` into ``(mask, cell_area)``."""
+    def _xy():
+        if X is None or Y is None:
+            raise ValueError("No UTMX/UTMY in the posterior/data file: pass area={'mask', 'cell_area'}.")
+        return np.asarray(X, dtype=float).ravel(), np.asarray(Y, dtype=float).ravel()
+
+    if isinstance(area, dict):
+        mask = np.asarray(area['mask'], dtype=bool).ravel()
+        cell_area = np.asarray(area['cell_area'], dtype=float).ravel()
+    elif hasattr(area, 'geom_type'):                  # shapely polygon
+        cell_area, _, _ = sounding_cell_area(*_xy(), hull_ratio=hull_ratio, polygon=area)
+        mask = cell_area > 0
+    else:
+        cell_area, _, _ = sounding_cell_area(*_xy(), hull_ratio=hull_ratio)
+        if area is None:
+            mask = np.ones(N_data, dtype=bool)
+        else:
+            a = np.asarray(area).ravel()
+            if a.dtype == bool:
+                mask = a
+            else:
+                mask = np.zeros(N_data, dtype=bool)
+                mask[a.astype(int)] = True
+    if mask.size != N_data or cell_area.size != N_data:
+        raise ValueError("area mask/cell_area have length %d/%d, but the posterior has %d soundings"
+                         % (mask.size, cell_area.size, N_data))
+    return mask, cell_area
+
+
+def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key='i_use',
+                 percentiles=None, hull_ratio=0.10, showInfo=1):
+    """
+    Total volume (or area) of a query, summed over a set of soundings.
+
+    :func:`query` answers per sounding. This sums the answer over soundings,
+    weighting each sounding by the area it represents (its Voronoi cell), and
+    returns percentiles of the total.
+
+    What is summed, per sounding *i* and realization *r* (``A_i`` = cell area):
+
+    - ``"metric"`` only: ``metric[i,r] * A_i``. For a thickness metric this is
+      a volume [m^3], e.g. the volume of class 5 in M2.
+    - ``"constraints"`` only: ``valid[i,r] * A_i``, the area [m^2] where the
+      query holds.
+    - both: ``metric[i,r] * valid[i,r] * A_i``, the metric counted only where
+      the constraints hold, e.g. *producible* raw material: raw-material
+      thickness counted only where the overburden is thinner than 5 m.
+
+    Two ways to get percentiles of the total:
+
+    - ``method='sounding'`` (default): take the percentiles at each sounding,
+      multiply by ``A_i`` and sum. This treats all soundings as perfectly
+      correlated (all at their P5 at once), so the spread is an upper bound.
+      Equals ``region_volumes(query(...), area)`` for a metric query.
+    - ``method='realization'``: for each realization *r* (column of
+      ``/<i_use_key>``) sum over soundings to get one total ``V_r``, then take
+      percentiles over *r*. With spatially consistent realizations (e.g.
+      ``i_use_key='i_use_3d'``) this is the correct total uncertainty. With the
+      default ``'i_use'`` the columns are drawn independently per sounding, so
+      the spread is a lower bound.
+
+    For the same ``i_use_key`` both methods give the same mean.
+
+    Parameters
+    ----------
+    f_post_h5 : str
+        Path to the posterior HDF5 file.
+    query_dict : str or dict
+        Path to a JSON file, or a dict with ``"metric"`` and/or
+        ``"constraints"`` (same schema as :func:`query`), and optionally
+        ``"percentiles"``.
+    area : None, dict, array, or shapely Polygon, optional
+        Which soundings to sum over, and their areas:
+
+        - None (default): all soundings, Voronoi cell areas clipped to the
+          survey outline (:func:`sounding_cell_area`).
+        - dict with ``mask`` (N,) bool and ``cell_area`` (N,) [m^2], used as
+          given, e.g. the output of :func:`find_coherent_area`.
+        - bool mask (N,) or index array: those soundings, Voronoi cell areas.
+        - shapely Polygon: Voronoi cells clipped to the polygon.
+    method : {'sounding', 'realization'}, optional
+        See above. Default ``'sounding'``.
+    i_use_key : str, optional
+        Dataset in ``f_post_h5`` with the realization indices into the prior,
+        shape (N_data, N_real). Default ``'i_use'``; any other name such as
+        ``'i_use_3d'`` or ``'i_3d_real'`` can be given.
+    percentiles : list of float, optional
+        Percentiles of the total. Default ``query_dict['percentiles']`` or
+        ``[5, 50, 95]``.
+    hull_ratio : float, optional
+        Concave-hull tightness of the survey outline used for the cell areas.
+    showInfo : int, optional
+        0 = silent, 1 = progress bar and a summary line.
+
+    Returns
+    -------
+    V_pct : ndarray (n_percentiles,)
+        Percentiles of the total volume [m^3] (or area [m^2]).
+    meta : dict
+        ``V_real`` ((N_real,) total per realization, or None for
+        ``method='sounding'``), ``mean``, ``percentiles``, ``method``,
+        ``i_use_key``, ``unit`` ('m3', 'm2' or 'value*m2' for a scalar
+        metric), ``mask``, ``cell_area``, ``area_m2`` (summed area of the
+        selected soundings), ``n_sounding``, ``N_real``.
+
+    Examples
+    --------
+    >>> q = {"metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"}}
+    >>> V_pct, meta = ig.query_volume(f_post_h5, q)                          # all soundings
+    >>> V_pct, meta = ig.query_volume(f_post_h5, q, area=AREA,               # one area,
+    ...                               method='realization', i_use_key='i_use_3d')  # 3D realizations
+    >>> # producible: class 5 counted only where overburden (classes 1-2) is < 5 m thick
+    >>> q["constraints"] = [{"im": 2, "classes": [1, 2], "thickness_mode": "cumulative",
+    ...                      "thickness_comparison": "<", "thickness_threshold": 5.0}]
+    >>> V_pct, meta = ig.query_volume(f_post_h5, q)
+    """
+    if isinstance(query_dict, str):
+        with open(query_dict, 'r') as fh:
+            query_dict = json.load(fh)
+    if 'metric' not in query_dict and not query_dict.get('constraints'):
+        raise ValueError("query_dict needs a 'metric' and/or 'constraints'.")
+    if method not in ('sounding', 'realization'):
+        raise ValueError("method must be 'sounding' or 'realization', got %r" % (method,))
+    if percentiles is None:
+        percentiles = query_dict.get('percentiles', [5, 50, 95])
+    percentiles = list(percentiles)
+
+    needed_ims = _query_needed_ims(query_dict)
+    i_use, X, Y, prior_models, N_data, N_real = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
+    mask, cell_area = _resolve_volume_area(area, X, Y, N_data, hull_ratio=hull_ratio)
+    isel = np.where(mask & (cell_area > 0))[0]
+
+    if 'metric' in query_dict:
+        _, z_m, _ = prior_models[query_dict['metric']['im']]
+        unit = 'value*m2' if ((z_m[-1] - z_m[0]) == 0 or len(z_m) < 2) else 'm3'
+    else:
+        unit = 'm2'
+
+    V_real = np.zeros(N_real)
+    V_pct = np.zeros(len(percentiles))
+    for i in tqdm(isel, desc='Evaluating volume query', unit='location', disable=showInfo < 1):
+        values, valid = _query_values(prior_models, query_dict, i_use[i])
+        q = valid.astype(float) if values is None else values * valid
+        if method == 'realization':
+            V_real += q * cell_area[i]
+        else:
+            V_real[0] += q.mean() * cell_area[i]           # running total of the mean
+            V_pct += np.percentile(q, percentiles) * cell_area[i]
+
+    if method == 'realization':
+        mean = float(V_real.mean())
+        V_pct = np.percentile(V_real, percentiles)
+    else:
+        mean = float(V_real[0])
+        V_real = None
+
+    meta = {
+        'V_real': V_real, 'mean': mean, 'percentiles': percentiles,
+        'method': method, 'i_use_key': i_use_key, 'unit': unit,
+        'mask': mask, 'cell_area': cell_area,
+        'area_m2': float(cell_area[isel].sum()), 'n_sounding': int(isel.size),
+        'N_real': int(N_real),
+    }
+    if showInfo > 0:
+        print("query_volume (%s, /%s, %d soundings, %.3g m^2): P%s = %s %s, mean %.4g %s" % (
+            method, i_use_key, isel.size, meta['area_m2'], percentiles,
+            '[' + ', '.join('%.4g' % v for v in V_pct) + ']', unit, mean, unit))
+    return V_pct, meta

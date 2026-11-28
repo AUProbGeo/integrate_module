@@ -27,6 +27,19 @@ Both query types can be written by hand as Python dicts / JSON files, or
 translated automatically from plain English using an LLM via
 :func:`integrate.integrate_query.query_from_text`.
 
+Both query types give **one answer per sounding**. To get a total over a set
+of soundings, use :func:`integrate.integrate_query.query_volume`. It sums a
+query over the soundings, weighting each by the area of its Voronoi cell (see
+:ref:`query_volume`):
+
+* *Total volume of raw material (class 5) in the survey, P5/P50/P95*
+* *Producible volume: raw material only where the overburden is thin*
+* *Area where the probability query holds, in a grown area*
+
+All query functions read the posterior realizations from ``/i_use`` by
+default. Any other dataset of the same shape, such as ``/i_use_3d`` (3D
+realizations), can be used instead (see :ref:`query_i_use_key`).
+
 
 Core Functions
 --------------
@@ -42,6 +55,13 @@ Core Functions
 * ``ig.get_prior_model_info()`` — inspect model names, types, depth ranges, and class labels for one model
 * ``ig.prior_describe()`` — print a human-readable summary of all models in a prior HDF5 file
 * ``ig.query_test_llm()`` — verify that an LLM model and API key are working
+
+Volume and area over a set of soundings:
+
+* ``ig.query_volume()`` — total volume (or area) of a query over a set of soundings, P5/P50/P95 of the total
+* ``ig.sounding_cell_area()`` — area of each sounding: its Voronoi cell, clipped to the survey outline (and optionally to a polygon)
+* ``ig.find_coherent_area()`` — grow a connected area of high-probability soundings from a seed point
+* ``ig.region_volumes()`` — sum per-sounding thickness percentiles x cell area over an area
 
 
 Query Dict Format
@@ -203,6 +223,26 @@ to :func:`integrate.integrate_query.query_probability`.
 ``depth_min_im``.  For SCALAR models, only ``im`` is needed (no thickness
 fields).
 
+**Gating a metric with constraints**
+
+A percentile query may also have a ``"constraints"`` list. The metric is then
+counted only in realizations where all constraints hold, and is 0 in the
+others. For example, the raw-material thickness counted only where the
+overburden is less than 2 m thick:
+
+.. code-block:: python
+
+    query = {
+        "metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"},
+        "constraints": [
+            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "first_occurrence",
+             "thickness_comparison": "<", "thickness_threshold": 2.0}
+        ],
+        "percentiles": [5, 50, 95]
+    }
+
+Such a dict is routed to the percentile query (it has a ``"metric"``).
+
 
 Saving and Loading Queries
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -294,7 +334,7 @@ Executing a Probability Query
 ``meta``
     Dict with keys ``'X'``, ``'Y'``, ``'N_data'``, ``'N_post'``,
     ``'i_use'`` (all posterior indices), ``'i_use_query'`` (matching indices
-    per location).
+    per location), ``'i_use_key'`` (the dataset the indices were read from).
 
 
 Executing a Percentile Query
@@ -316,8 +356,139 @@ Executing a Percentile Query
 
 ``meta``
     Dict with keys ``'X'``, ``'Y'``, ``'N_data'``, ``'N_post'``,
-    ``'i_use'``, and ``'percentiles'`` (the list of requested percentile
-    values, e.g. ``[5, 50, 95]``).
+    ``'i_use'``, ``'i_use_key'``, and ``'percentiles'`` (the list of
+    requested percentile values, e.g. ``[5, 50, 95]``).
+
+
+.. _query_i_use_key:
+
+Choosing the Realizations: ``i_use_key``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``ig.query``, ``ig.query_probability``, ``ig.query_percentile`` and
+``ig.query_volume`` read the posterior realizations from the dataset
+``/<i_use_key>`` in ``f_post_h5``: one row per sounding, one column per
+realization, each value an index into the prior. The default is ``'i_use'``,
+the 1D posterior realizations from ``ig.integrate_rejection``. Any other
+dataset of the same form can be named instead, e.g. ``'i_use_3d'`` or
+``'i_3d_real'`` for 3D realizations:
+
+.. code-block:: python
+
+    P, meta = ig.query(f_post_h5, query)                           # /i_use (default)
+    P, meta = ig.query(f_post_h5, query, i_use_key='i_use_3d')     # 3D realizations
+
+If the dataset does not exist, a ``KeyError`` lists the 2-D integer datasets
+that the file does contain.
+
+The columns of ``/i_use`` are independent from sounding to sounding. This does
+not matter for per-sounding answers, but it does matter for totals over many
+soundings (see :ref:`query_volume`). 3D realizations, where neighbouring
+soundings are correlated, can be made with ``integrate_jointsim`` (in
+development), which writes them to ``/i_use_3d``.
+
+
+.. _query_volume:
+
+Executing a Volume Query
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+:func:`integrate.integrate_query.query_volume` sums a query over a set of
+soundings. Each sounding *i* is weighted by the area ``A_i`` of its Voronoi
+cell, clipped to the survey outline. It takes the same query dicts as
+``ig.query``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 40 30
+
+   * - Query dict has
+     - Summed per sounding *i*, realization *r*
+     - Result
+   * - ``"metric"``
+     - ``metric[i,r] * A_i``
+     - volume [m³] (e.g. raw material)
+   * - ``"constraints"``
+     - ``valid[i,r] * A_i``
+     - area [m²] where the query holds
+   * - both
+     - ``metric[i,r] * valid[i,r] * A_i``
+     - volume counted only where the constraints hold (e.g. producible raw material)
+
+.. code-block:: python
+
+    query = {"metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"}}
+
+    V_pct, meta = ig.query_volume(f_post_h5, query)          # all soundings, P5/P50/P95
+    print(V_pct, meta['unit'], meta['mean'])
+
+**Two methods for the percentiles of the total:**
+
+``method='sounding'`` *(default)*
+    Take the percentiles at each sounding, multiply by ``A_i`` and sum. This
+    is the same as ``ig.region_volumes(ig.query(...), area)``. It treats all
+    soundings as if they were at their P5 (P95) at the same time, so the
+    P5–P95 range of the total is too wide.
+
+``method='realization'``
+    For each realization *r* (a column of ``/<i_use_key>``), sum over the
+    soundings to get one total ``V_r``. Then take the percentiles of the
+    totals. With 3D realizations (``i_use_key='i_use_3d'``) this is the
+    correct range of the total. With the default ``'i_use'`` the columns are
+    independent from sounding to sounding, so the range is too narrow.
+
+For the same ``i_use_key`` both methods give the same mean.
+
+.. code-block:: python
+
+    V_snd, _ = ig.query_volume(f_post_h5, query)                                 # range too wide
+    V_1d, _  = ig.query_volume(f_post_h5, query, method='realization')           # range too narrow
+    V_3d, m  = ig.query_volume(f_post_h5, query, method='realization',
+                               i_use_key='i_use_3d')                             # 3D realizations
+    V_per_realization = m['V_real']                                              # (N_real,) [m^3]
+
+**Choosing the soundings: the** ``area`` **argument**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 30 35
+
+   * - ``area=``
+     - Soundings used
+     - Cell area ``A_i``
+   * - ``None`` (default)
+     - all
+     - Voronoi cells clipped to the survey outline
+   * - dict with ``mask`` and ``cell_area``, e.g. the output of ``ig.find_coherent_area``
+     - ``area['mask']``
+     - ``area['cell_area']``, as given
+   * - index array, e.g. ``AREA['idx']``
+     - those soundings
+     - Voronoi cells
+   * - boolean mask (N,), e.g. ``P > 0.5``
+     - where True
+     - Voronoi cells
+   * - shapely polygon
+     - cells that overlap it
+     - Voronoi cells cut to the polygon
+
+Soundings with zero cell area are skipped. The Voronoi cell areas can also be
+computed directly with ``ig.sounding_cell_area(X, Y, polygon=None)``.
+
+To combine several areas, sum ``meta['V_real']`` over the areas (with
+``method='realization'``) before taking percentiles, not the per-area P5/P95.
+
+**Returns:**
+
+``V_pct``
+    ``ndarray`` of shape ``(n_percentiles,)`` — percentiles of the total.
+
+``meta``
+    Dict with keys ``'V_real'`` (total per realization, ``(N_real,)``; None
+    for ``method='sounding'``), ``'mean'``, ``'percentiles'``, ``'method'``,
+    ``'i_use_key'``, ``'unit'`` (``'m3'``, ``'m2'``, or ``'value*m2'`` for a
+    SCALAR metric), ``'mask'``, ``'cell_area'``, ``'area_m2'`` (summed area of
+    the soundings used), ``'n_sounding'``, ``'N_real'``.
 
 
 Visualising Results
@@ -575,6 +746,51 @@ Example 7: Percentile Query — Cross-Model Depth Bound
                              text_panel=True)
 
 
+Example 8: Total Volume over All Soundings
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+*P5, P50, P95 of the total volume of Sand and Grus within 0–30 m, over the
+whole survey.*
+
+.. code-block:: python
+
+    query = {
+        "metric": {"im": 2, "classes": [1, 2], "thickness_mode": "cumulative",
+                   "depth_min": 0.0, "depth_max": 30.0},
+        "percentiles": [5, 50, 95]
+    }
+
+    V_pct, meta = ig.query_volume(f_post_h5, query)
+    print(f"Sand+Grus volume P5/P50/P95: {V_pct} m3 over {meta['area_m2']:.0f} m2")
+
+
+Example 9: Producible Volume in a Grown Area, from 3D Realizations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+*Raw material (class 5) counted only where the overburden is less than 2 m
+thick, summed over a connected area of soundings where raw material is
+likely, with the P5–P95 range from 3D realizations.*
+
+.. code-block:: python
+
+    # 1. Probability of raw material per sounding, and a connected area around a seed
+    P_raw, meta = ig.query(f_post_h5, {"constraints": [
+        {"im": 2, "classes": [5], "thickness_mode": "cumulative",
+         "thickness_comparison": ">", "thickness_threshold": 10.0}]})
+    X, Y = meta['X'], meta['Y']
+    AREA = ig.find_coherent_area(X, Y, P_raw, p_min=0.5, X_center=x0, Y_center=y0)
+
+    # 2. Producible volume in that area: one total per 3D realization
+    query = {
+        "metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"},
+        "constraints": [
+            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "first_occurrence",
+             "thickness_comparison": "<", "thickness_threshold": 2.0}]
+    }
+    V_pct, meta_v = ig.query_volume(f_post_h5, query, area=AREA,
+                                    method='realization', i_use_key='i_use_3d')
+
+
 LLM-Powered Query Tools
 -----------------------
 
@@ -825,23 +1041,47 @@ Quick Reference
         get_prior_model_info,   # Return metadata for one prior model
         prior_describe,         # Print a summary of all models in a prior file
         query_test_llm,         # Verify LLM model + API key connectivity
+        query_volume,           # Total volume/area of a query over a set of soundings
+        sounding_cell_area,     # Voronoi cell area per sounding
+        find_coherent_area,     # Grow a connected high-probability area
+        region_volumes,         # Sum per-sounding percentiles x cell area
     )
 
 **Key signatures:**
 
 .. code-block:: python
 
-    # Probability query
-    P, meta = ig.query_probability(f_post_h5, query_dict)
-    # meta keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_query'
+    # Probability query (i_use_key: dataset with the realizations, default 'i_use')
+    P, meta = ig.query_probability(f_post_h5, query_dict, i_use_key='i_use')
+    # meta keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_query', 'i_use_key'
 
-    # Percentile query
-    pct_values, meta = ig.query_percentile(f_post_h5, query_dict)
+    # Percentile query (an optional "constraints" list gates the metric)
+    pct_values, meta = ig.query_percentile(f_post_h5, query_dict, i_use_key='i_use')
     # pct_values shape: (N_data, n_percentiles)
     # meta adds 'percentiles' key
 
     # Dispatcher (auto-detects from dict structure)
-    result, meta = ig.query(f_post_h5, query_dict)
+    result, meta = ig.query(f_post_h5, query_dict, i_use_key='i_use')
+
+    # Total volume (or area) over a set of soundings
+    V_pct, meta = ig.query_volume(
+        f_post_h5, query_dict,
+        area=None,              # None (all) | dict(mask, cell_area) | indices | bool mask | polygon
+        method='sounding',      # 'sounding' (sum of per-sounding percentiles) | 'realization'
+        i_use_key='i_use',      # e.g. 'i_use_3d' for 3D realizations
+        percentiles=None,       # default query_dict['percentiles'] or [5, 50, 95]
+        hull_ratio=0.10, showInfo=1,
+    )
+    # meta keys: 'V_real', 'mean', 'percentiles', 'method', 'i_use_key', 'unit',
+    #            'mask', 'cell_area', 'area_m2', 'n_sounding', 'N_real'
+
+    cell_area, cells, boundary = ig.sounding_cell_area(X, Y, hull_ratio=0.10, polygon=None)
+
+    AREA = ig.find_coherent_area(X, Y, P, p_min, X_center=None, Y_center=None,
+                                 max_area_m2=None)
+    # AREA keys include 'idx', 'mask', 'cell_area', 'polygon', 'area', 'seed', 'neighbors'
+
+    V_pct = ig.region_volumes(pct_values, AREA)   # sum(pct[mask] * cell_area[mask])
 
     # LLM translation (auto-detects probability vs percentile from text)
     query_dict, interpretation, system_prompt = ig.query_from_text(
@@ -897,5 +1137,6 @@ Examples
 
 Runnable query examples:
 
-* :doc:`Query tool in use <auto_examples/60_query/integrate_query>`
+* :doc:`Query tool in use <auto_examples/60_query/integrate_query>` (Examples 8–9: volumes, also from 3D realizations)
+* :doc:`Raw-material volumes at Daugaard <auto_examples/85_rawmaterial/integrate_rawmaterial_daugaard>` (grown areas, 1D vs. 3D volumes)
 * :doc:`Competing priors, compared with the same data <auto_examples/50_hypothesis/integrate_daugaard_multi_prior>`

@@ -126,6 +126,7 @@ import integrate as ig
 # - ig.save_query()
 # - ig.load_query()
 # - ig.get_prior_model_info()
+# - ig.query_volume()  (total volume/area over a set of soundings)
 #
 # All helper functions and implementation details are in integrate/integrate_query.py
 
@@ -614,5 +615,104 @@ query_pct_wl_title = ig.title_from_json(query_pct_wl, f_prior_h5)
 ig.query_percentile_plot(pct_wl, meta_pct_wl,
                          query_text=query_pct_wl_title,
                          hardcopy='query_pct_sand_grus_above_wl')
+
+# %%
+# Example 8: Volume over all soundings
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#
+# ``ig.query_volume`` adds the answer of a query up over a set of soundings
+# (default: all of them). Each sounding is weighted by the area of its Voronoi
+# cell. With a ``"metric"`` the result is a volume [m^3]. With only
+# ``"constraints"`` it is the area [m^2] where the query holds.
+#
+# There are two ways to get percentiles of the total:
+#
+# - ``method='sounding'`` (default): P5/P50/P95 at each sounding x cell area,
+#   then summed. All soundings are assumed to be at their P5 at the same time,
+#   so the spread is an upper bound.
+# - ``method='realization'``: one total per realization (column of
+#   ``/i_use``), then percentiles over the totals. The ``/i_use`` columns are
+#   independent from sounding to sounding, so the spread is a lower bound. Use
+#   ``i_use_key='i_use_3d'`` (or any other name) for spatially consistent 3D
+#   realizations.
+#
+# Both methods give the same mean.
+
+# %%
+V_snd, meta_snd = ig.query_volume(f_post_h5, query_pct)
+V_real, meta_real = ig.query_volume(f_post_h5, query_pct, method='realization')
+
+# %%
+# Producible volume: Sand+Grus counted only in realizations with less than 2 m
+# of other material (all other classes) within the top 30 m.
+
+# %%
+query_prod = dict(query_pct, constraints=[{
+    "im": 2,
+    "classes": [0, 3, 4, 5, 6, 7, 8],
+    "thickness_mode": "cumulative",
+    "thickness_comparison": "<",
+    "thickness_threshold": 2.0,
+    "depth_min": 0.0,
+    "depth_max": 30.0,
+}])
+V_prod, meta_prod = ig.query_volume(f_post_h5, query_prod)
+
+# %%
+# Example 9: Volume from 3D realizations (jointsim)
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#
+# The output of ``ig.integrate_rejection`` is 1D: the columns of ``/i_use`` are
+# independent from sounding to sounding. ``integrate_jointsim`` (in development
+# in ~/PROGRAMMING/PROJECT_IDEAS/INTEGRATE_POST_3D/code) picks, for each of
+# ``N_SIM`` 3D realizations, one of each sounding's posterior realizations such
+# that neighbouring soundings are horizontally correlated, and writes the
+# indices to ``/i_use_3d``. ``ig.query_volume(..., method='realization',
+# i_use_key='i_use_3d')`` then gives one total volume per 3D realization, and
+# the percentiles of those totals are the 3D volumetric statistics.
+#
+# The 3D realizations are written to a copy of the posterior file. If jointsim
+# is not available, this example is skipped.
+
+# %%
+import sys
+sys.path.append(os.path.expanduser('~/PROGRAMMING/PROJECT_IDEAS/INTEGRATE_POST_3D/code'))
+try:
+    from jointsim import integrate_jointsim
+except ImportError:
+    integrate_jointsim = None
+    print("jointsim not available: skipping the 3D volume example")
+
+if integrate_jointsim is not None:
+    N_SIM = 50
+    i_use_key = 'i_use_3d'
+    f_post_3d_h5 = os.path.basename(f_post_h5).replace('.h5', '_N%d_3D.h5' % N_SIM)
+    has_3d = False
+    if os.path.isfile(f_post_3d_h5):
+        with h5py.File(f_post_3d_h5, 'r') as f:
+            has_3d = i_use_key in f
+    if not has_3d:
+        ig.copy_hdf5_file(f_post_h5, f_post_3d_h5)
+        # im_cont/im_disc: resistivity (/M1) and lithology (/M2)
+        integrate_jointsim(f_post_3d_h5, n_sim=N_SIM, im_cont=1, im_disc=2, range_h=200.0,
+                           i_use_key=i_use_key)
+
+    # Sand+Grus volume (0-30 m), all soundings: per sounding, 1D realizations
+    # and 3D realizations. The first two use /i_use and give the same mean.
+    # The 3D mean is only the same if jointsim keeps each sounding's own
+    # posterior distribution: compare the printed means to check.
+    V_snd, _ = ig.query_volume(f_post_3d_h5, query_pct)
+    V_1d, _ = ig.query_volume(f_post_3d_h5, query_pct, method='realization')
+    V_3d, meta_3d = ig.query_volume(f_post_3d_h5, query_pct, method='realization', i_use_key=i_use_key)
+
+    # Producible volume from the 3D realizations
+    V_prod_3d, meta_prod_3d = ig.query_volume(f_post_3d_h5, query_prod, method='realization',
+                                              i_use_key=i_use_key)
+
+    # The 3D realizations themselves, with the existing plot functions
+    for i_real in range(3):
+        ig.plot_feature_2d(f_post_3d_h5, im=2, key='realization', elevation=40, s=2,
+                           i_use_key=i_use_key, i_realization=i_real, hardcopy=True)
+    plt.show()
 
 # %%
