@@ -86,8 +86,8 @@ placed at random depths in ``[0, z_max]``. Each layer gets a resistivity from
                                         f_prior_h5='PRIOR.h5')
 
 Defaults: ``z_max=90``, ``dz=1``, ``RHO_min=0.1``, ``RHO_max=5000``. The
-``compression`` and ``compression_opts`` keywords are passed on to the HDF5
-writer (see :doc:`format`).
+``compression``, ``compression_opts`` and ``float_bits`` keywords are passed
+on to the HDF5 writer (see :doc:`format`).
 
 ``prior_model_smooth`` -- Smooth (L2)
 -------------------------------------

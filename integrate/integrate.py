@@ -571,6 +571,7 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
     import numpy as np
     from concurrent.futures import ThreadPoolExecutor
     from tqdm import tqdm
+    import integrate as ig
 
     showInfo = kwargs.get('showInfo', 0)
     if showInfo<0:
@@ -660,14 +661,9 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
 
     # Save N_UNIQUE to the HDF5 file
     with h5py.File(f_post_h5, 'a') as f_post:
-        if '/N_UNIQUE' not in f_post:
-            if showInfo > 0:
-                print('Creating /N_UNIQUE in %s' % f_post_h5)
-            f_post.create_dataset('/N_UNIQUE', data=N_UNIQUE)
-        else:
-            if showInfo > 0:
-                print('Updating /N_UNIQUE in %s' % f_post_h5)
-            f_post['/N_UNIQUE'][:] = N_UNIQUE
+        if showInfo > 0:
+            print('%s /N_UNIQUE in %s' % ('Updating' if '/N_UNIQUE' in f_post else 'Creating', f_post_h5))
+        ig.write_hdf5_dataset(f_post, '/N_UNIQUE', N_UNIQUE)
 
     # The statistics are computed for batches of Nbatch soundings at a time,
     # vectorized over the batch, and the batches are run in Ncpu threads.
@@ -767,26 +763,16 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
 
                 run_batches(compute_continuous, '%s-continuous' % name)
 
-                # Create datasets in h5 file
-                for stat in ['Mean', 'Median', 'Std', 'LogStd', 'LogMean', 'HarmonicMean']:
-                    if stat not in f_post:
-                        dset = '/%s/%s' % (name,stat)
-                        if dset not in f_post:
-                            if (showInfo>0):
-                                print('Creating %s in %s' % (dset,f_post_h5 ))
-                            f_post.create_dataset(dset, (nsounding,nm), dtype='f4')
-
-                f_post['/%s/%s' % (name,'LogMean')][:] = M_logmean
-                f_post['/%s/%s' % (name,'Mean')][:] = M_mean
-                f_post['/%s/%s' % (name,'Median')][:] = M_median
-                f_post['/%s/%s' % (name,'Std')][:] = M_std
-                f_post['/%s/%s' % (name,'LogStd')][:] = M_logstd
-                f_post['/%s/%s' % (name,'HarmonicMean')][:] = M_harmonicmean
+                # Write to h5 file (compressed, at most float_bits precision)
+                stats_out = {'LogMean': M_logmean, 'Mean': M_mean, 'Median': M_median,
+                             'Std': M_std, 'LogStd': M_logstd, 'HarmonicMean': M_harmonicmean}
                 if computeKL_continuous:
-                    dset = '/%s/KL' % name
-                    if dset not in f_post:
-                        f_post.create_dataset(dset, (nsounding, nm), dtype='f4')
-                    f_post[dset][:] = M_KL
+                    stats_out['KL'] = M_KL
+                for stat, data in stats_out.items():
+                    dset = '/%s/%s' % (name, stat)
+                    if (showInfo>0) and dset not in f_post:
+                        print('Creating %s in %s' % (dset, f_post_h5))
+                    ig.write_hdf5_dataset(f_post, dset, data)
 
             elif name.upper().startswith('M') and 'is_discrete' in dataset.attrs and dataset.attrs['is_discrete'] == 1:
                 if showInfo>2:
@@ -814,21 +800,6 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
                 if computeKL_discrete:
                     M_KL = np.full((nsounding, nm), np.nan)
 
-                # Create datasets in h5 file
-                for stat in ['Mode', 'Entropy']:
-                    if stat not in f_post:
-                        dset = '/%s/%s' % (name,stat)
-                        if dset not in f_post:
-                            if (showInfo>0):
-                                print('Creating %s in %s' % (dset,f_post_h5 ))
-                            f_post.create_dataset(dset, (nsounding,nm), dtype='f4')
-                for stat in ['P']:
-                    if stat not in f_post:
-                        dset = '/%s/%s' % (name,stat)
-                        if dset not in f_post:
-                            if (showInfo>0):
-                                print('Creating %s' % dset)
-                            f_post.create_dataset(dset, (nsounding,n_classes,nm), dtype='f4')
 
                 # Load all prior realizations into memory
                 M_all = dataset[:]
@@ -862,14 +833,15 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
 
                 run_batches(compute_discrete, '%s-discrete' % name)
 
-                f_post['/%s/%s' % (name,'Mode')][:] = M_mode
-                f_post['/%s/%s' % (name,'Entropy')][:] = M_entropy
-                f_post['/%s/%s' % (name,'P')][:] = M_P
+                # Write to h5 file (compressed, at most float_bits precision)
+                stats_out = {'Mode': M_mode, 'Entropy': M_entropy, 'P': M_P}
                 if computeKL_discrete:
-                    dset = '/%s/KL' % name
-                    if dset not in f_post:
-                        f_post.create_dataset(dset, (nsounding, nm), dtype='f4')
-                    f_post[dset][:] = M_KL
+                    stats_out['KL'] = M_KL
+                for stat, data in stats_out.items():
+                    dset = '/%s/%s' % (name, stat)
+                    if (showInfo>0) and dset not in f_post:
+                        print('Creating %s in %s' % (dset, f_post_h5))
+                    ig.write_hdf5_dataset(f_post, dset, data)
 
             else:
                 if (showInfo>1):
@@ -1370,7 +1342,7 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
 
     # f_prior = h5py.File(f_prior_data_h5, 'r+')
     with h5py.File(f_prior_data_h5, 'a') as f:
-        D = f[Mname]
+        D = f[Mname][:]
         # check if Dname exists, if so, delete it
         if Dname in f.keys():
             if forceDeleteExisting:
@@ -1379,12 +1351,9 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
             else:
                 print('Key %s already exists - doing nothing' % Dname)
                 return f_prior_data_h5, id
-        
-        dataset = f.create_dataset(Dname, data=D)  # 'i4' represents 32-bit integers
-        dataset.attrs['description'] = 'Identity of %s' % Mname
-        dataset.attrs['f5_forward'] = 'none'
-        dataset.attrs['with_noise'] = 0
-        #f_prior.close()
+
+    ig.save_prior_data(f_prior_data_h5, D, id=id, f5_forward='none', with_noise=0,
+                       attrs={'description': 'Identity of %s' % Mname}, showInfo=showInfo)
 
     ig.save_compute_time(f_prior_data_h5, Dname, time.time() - t0_compute, 'prior_data_identity', t0_compute)
     return f_prior_data_h5, id
@@ -1624,6 +1593,8 @@ def prior_model_layered(lay_dist='uniform', dz = 1, z_max = 90,
         save_kwargs['compression'] = kwargs['compression']
     if 'compression_opts' in kwargs:
         save_kwargs['compression_opts'] = kwargs['compression_opts']
+    if 'float_bits' in kwargs:
+        save_kwargs['float_bits'] = kwargs['float_bits']
 
     if showInfo > 1:
         print("Saving '/M1' prior model  %s" % f_prior_h5)
@@ -2320,6 +2291,8 @@ def prior_model_smooth(N=100000, regularization='L2',
         save_kwargs['compression'] = kwargs['compression']
     if 'compression_opts' in kwargs:
         save_kwargs['compression_opts'] = kwargs['compression_opts']
+    if 'float_bits' in kwargs:
+        save_kwargs['float_bits'] = kwargs['float_bits']
 
     if showInfo > 1:
         print("Saving '/M1' prior model  %s" % f_prior_h5)

@@ -103,6 +103,10 @@ from integrate.integrate_io import read_usf
 from integrate.integrate_io import read_usf_mul
 from integrate.integrate_io import test_read_usf
 from integrate.integrate_io import hdf5_info
+from integrate.integrate_io import hdf5_file_type
+from integrate.integrate_io import hdf5_compress
+from integrate.integrate_io import get_hdf5_settings
+from integrate.integrate_io import write_hdf5_dataset
 from integrate.integrate_io import read_borehole
 from integrate.integrate_io import write_borehole
 

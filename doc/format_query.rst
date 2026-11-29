@@ -893,7 +893,8 @@ Requirements
 
     pip install litellm
 
-For Claude, set the environment variable before running::
+For Claude, set the environment variable (see :doc:`environment` for other
+providers and Ollama) before running::
 
     export ANTHROPIC_API_KEY=sk-ant-...
 

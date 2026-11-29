@@ -573,23 +573,25 @@ def prior_data_simpeg(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True, im=1
                 print("Key '%s' already exists in %s. Use force_replace=True."
                       % (Dname, f_prior_data_h5))
                 return f_prior_data_h5
-        f[Dname] = D
-        a = f[Dname].attrs
-        a["method"] = "simpeg"
-        a["type"] = "TDEM"
-        a["im"] = im
-        a["id"] = id
-        a["is_log"] = bool(is_log)
-        a["altitude_bin_width"] = float(altitude_bin_width)
-        a["doCompress"] = bool(doCompress)
-        a["gate_integration"] = str(gate_integration)
-        a["gate_quad"] = int(gate_quad)
-        a["hankel_filter"] = str(hankel_filter)
-        a["time_filter"] = str(time_filter)
-        a["n_points_per_path"] = int(n_points_per_path)
-        a["simpeg_version"] = str(getattr(simpeg, "__version__", "unknown"))
-        if file_gex:
-            a["file_gex"] = os.path.basename(file_gex)
+
+    # Compressed, at most float_bits precision (float32 by default), see ig.save_prior_data
+    a = {}
+    a["method"] = "simpeg"
+    a["type"] = "TDEM"
+    a["im"] = im
+    a["id"] = id
+    a["is_log"] = bool(is_log)
+    a["altitude_bin_width"] = float(altitude_bin_width)
+    a["doCompress"] = bool(doCompress)
+    a["gate_integration"] = str(gate_integration)
+    a["gate_quad"] = int(gate_quad)
+    a["hankel_filter"] = str(hankel_filter)
+    a["time_filter"] = str(time_filter)
+    a["n_points_per_path"] = int(n_points_per_path)
+    a["simpeg_version"] = str(getattr(simpeg, "__version__", "unknown"))
+    if file_gex:
+        a["file_gex"] = os.path.basename(file_gex)
+    ig.save_prior_data(f_prior_data_h5, D, id=id, attrs=a, showInfo=showInfo)
 
     ig.save_compute_time(f_prior_data_h5, Dname, time.time() - t0_compute, "prior_data_simpeg", t0_compute)
     ig.integrate_update_prior_attributes(f_prior_data_h5)

@@ -37,10 +37,240 @@ import h5py
 import re
 from typing import Dict, List, Union, Any
 
-# Global default compression settings for HDF5 datasets
-# These can be modified to change default behavior module-wide
+# Global default storage settings for HDF5 datasets.
+# Precedence for every writer: explicit argument > environment variable > these defaults.
+# The defaults can be changed module-wide, e.g. ig.integrate_io.DEFAULT_FLOAT_BITS = 16
 DEFAULT_COMPRESSION = 'gzip'
 DEFAULT_COMPRESSION_OPTS = 1  # gzip level 1: optimal balance (78% faster than level 9, only 2% larger files)
+DEFAULT_FLOAT_BITS = 32       # maximum floating point precision stored (16, 32 or 64)
+
+# Environment variables that override the defaults above, e.g.
+#   export INTEGRATE_H5_COMPRESSION=gzip   (gzip | lzf | none)
+#   export INTEGRATE_H5_COMPRESSION_OPTS=9 (gzip level 0-9)
+#   export INTEGRATE_H5_FLOAT_BITS=16      (16 | 32 | 64)
+ENV_COMPRESSION = 'INTEGRATE_H5_COMPRESSION'
+ENV_COMPRESSION_OPTS = 'INTEGRATE_H5_COMPRESSION_OPTS'
+ENV_FLOAT_BITS = 'INTEGRATE_H5_FLOAT_BITS'
+
+# Datasets (last path component) whose floating point precision is never reduced:
+# map coordinates (float32 resolves UTM northings to ~0.5 m only), and the small
+# per-sounding POST diagnostics (EV is used to compare priors)
+HDF5_KEEP_PRECISION = ('UTMX', 'UTMY', 'ELEVATION', 'LINE',
+                       'T', 'T_all', 'EV', 'EV_all', 'EV_post', 'EV_post_mean',
+                       'CHI2', 'CHI2_all')
+
+_FLOAT16_MAX = float(np.finfo(np.float16).max)    # 65504
+_FLOAT16_TINY = float(np.finfo(np.float16).tiny)  # 6.1e-05, smallest normal float16
+
+
+def get_hdf5_settings(compression=None, compression_opts=None, float_bits=None):
+    """
+    Resolve the HDF5 compression and floating point precision to use.
+
+    Every HDF5 writer in INTEGRATE calls this function, so the storage of all
+    PRIOR, PRIOR_DATA, POST and DATA files can be controlled in one place.
+    Each setting is taken from, in order of precedence:
+
+    1. the explicit argument (if not None),
+    2. an environment variable (``INTEGRATE_H5_COMPRESSION``,
+       ``INTEGRATE_H5_COMPRESSION_OPTS``, ``INTEGRATE_H5_FLOAT_BITS``),
+    3. the module defaults ``DEFAULT_COMPRESSION`` (``'gzip'``),
+       ``DEFAULT_COMPRESSION_OPTS`` (``1``) and ``DEFAULT_FLOAT_BITS`` (``32``).
+
+    Parameters
+    ----------
+    compression : str, bool or None, optional
+        ``'gzip'``, ``'lzf'``, or ``'none'``/``False`` for no compression.
+    compression_opts : int or None, optional
+        gzip level 0-9 (9 = strongest and slowest). Ignored unless gzip.
+    float_bits : int or None, optional
+        Maximum precision of stored floating point arrays: 16, 32 or 64.
+        Floating point arrays are never stored with more bits than they have.
+
+    Returns
+    -------
+    compression : str or None
+    compression_opts : int or None
+    float_bits : int
+
+    Examples
+    --------
+    >>> import os
+    >>> os.environ['INTEGRATE_H5_COMPRESSION_OPTS'] = '9'   # strongest gzip everywhere
+    >>> ig.get_hdf5_settings()
+    ('gzip', 9, 32)
+    """
+    if compression is None:
+        compression = os.environ.get(ENV_COMPRESSION, '').strip() or DEFAULT_COMPRESSION
+    if compression is False or (isinstance(compression, str)
+                                and compression.strip().lower() in ('none', 'false', 'off', '0')):
+        compression = None
+    if compression is not None:
+        compression = str(compression).strip().lower()
+        if compression not in ('gzip', 'lzf'):
+            raise ValueError("compression must be 'gzip', 'lzf' or None, got %r" % compression)
+
+    if compression == 'gzip':
+        if compression_opts is None:
+            env_opts = os.environ.get(ENV_COMPRESSION_OPTS, '').strip()
+            compression_opts = int(env_opts) if env_opts else DEFAULT_COMPRESSION_OPTS
+        compression_opts = int(compression_opts)
+        if not 0 <= compression_opts <= 9:
+            raise ValueError('gzip compression_opts must be 0-9, got %d' % compression_opts)
+    else:
+        compression_opts = None
+
+    if float_bits is None:
+        env_bits = os.environ.get(ENV_FLOAT_BITS, '').strip()
+        float_bits = int(env_bits) if env_bits else DEFAULT_FLOAT_BITS
+    float_bits = int(float_bits)
+    if float_bits not in (16, 32, 64):
+        raise ValueError('float_bits must be 16, 32 or 64, got %d' % float_bits)
+
+    return compression, compression_opts, float_bits
+
+
+def _h5_stats(a):
+    """Value range of an array, as needed by _h5_storage_dtype.
+
+    Returns (vmin, vmax, min_abs_nonzero) over the finite values, or Nones.
+    """
+    a = np.asarray(a)
+    if a.size == 0 or a.dtype.kind not in 'fiu':
+        return None, None, None
+    if a.dtype.kind == 'f':
+        a = a[np.isfinite(a)]
+        if a.size == 0:
+            return None, None, None
+        nz = np.abs(a[a != 0])
+        return float(a.min()), float(a.max()), (float(nz.min()) if nz.size else None)
+    return int(a.min()), int(a.max()), None
+
+
+def _h5_merge_stats(s1, s2):
+    """Combine two _h5_stats results (for reading a dataset block by block)."""
+    def pick(x, y, fun):
+        if x is None:
+            return y
+        if y is None:
+            return x
+        return fun(x, y)
+    return (pick(s1[0], s2[0], min), pick(s1[1], s2[1], max), pick(s1[2], s2[2], min))
+
+
+def _h5_needs_stats(dtype, float_bits):
+    """True if _h5_storage_dtype needs the value range to decide (float16 or int64)."""
+    dtype = np.dtype(dtype)
+    return ((dtype.kind == 'f' and float_bits == 16 and dtype.itemsize > 2)
+            or (dtype.kind in 'iu' and dtype.itemsize > 4))
+
+
+def _h5_storage_dtype(dtype, float_bits, stats=None, name=''):
+    """
+    Choose the dtype an array is stored with.
+
+    - Floating point: ``min(current bits, float_bits)``; never upcast. float16
+      is only used when all finite values fit in its range (``stats`` given,
+      ``|x| <= 65504`` and nonzero ``|x| >= 6.1e-5``); otherwise float32 is
+      used and a warning is printed.
+    - Integers wider than 32 bit are stored as (u)int32 when ``stats`` shows
+      that the values fit (lossless).
+    - Anything else is unchanged.
+    """
+    dtype = np.dtype(dtype)
+    if dtype.kind == 'f':
+        bits = min(dtype.itemsize * 8, float_bits)
+        if bits == 16:
+            vmin, vmax, min_abs = stats if stats is not None else (None, None, None)
+            fits = (stats is not None
+                    and (vmin is None or max(abs(vmin), abs(vmax)) <= _FLOAT16_MAX)
+                    and (min_abs is None or min_abs >= _FLOAT16_TINY))
+            if not fits:
+                if stats is not None:
+                    print("WARNING: '%s' does not fit in float16 (range [%g, %g], smallest |x|=%g); using float32"
+                          % (name, vmin, vmax, min_abs if min_abs is not None else 0))
+                bits = min(dtype.itemsize * 8, 32)
+        return np.dtype('f%d' % (bits // 8))
+    if dtype.kind in 'iu' and dtype.itemsize > 4 and stats is not None:
+        vmin, vmax, _ = stats
+        target = np.dtype('i4' if dtype.kind == 'i' else 'u4')
+        info = np.iinfo(target)
+        if vmin is None or (vmin >= info.min and vmax <= info.max):
+            return target
+    return dtype
+
+
+def _h5_filter_kwargs(shape, dtype, compression, compression_opts):
+    """create_dataset() keyword arguments for compression.
+
+    Only numeric/boolean arrays with at least one element are compressed
+    (scalars cannot be chunked). The HDF5 shuffle filter is not used: on
+    layered prior models it made gzip files ~25% larger.
+    """
+    dtype = np.dtype(dtype)
+    if compression is None or len(shape) == 0 or int(np.prod(shape)) == 0 or dtype.kind not in 'fiub':
+        return {}
+    kw = {'compression': compression}
+    if compression_opts is not None:
+        kw['compression_opts'] = compression_opts
+    return kw
+
+
+def write_hdf5_dataset(f, key, data, compression=None, compression_opts=None,
+                       float_bits=None, replace=True):
+    """
+    Write an array to an open HDF5 file with INTEGRATE's storage settings.
+
+    This is the single place where INTEGRATE decides how arrays are stored:
+    floating point arrays are cast to at most ``float_bits`` bits, wide integer
+    arrays are stored as 32 bit when lossless, and the dataset is compressed.
+    Settings default to :func:`get_hdf5_settings` (arguments > environment
+    variables > module defaults). Datasets named in ``HDF5_KEEP_PRECISION``
+    (coordinates UTMX/UTMY/..., and POST diagnostics T/EV/CHI2) keep their
+    floating point precision.
+
+    Parameters
+    ----------
+    f : h5py.File or h5py.Group
+        Open, writable HDF5 file or group.
+    key : str
+        Dataset name.
+    data : array_like
+        Data to write.
+    compression, compression_opts, float_bits : optional
+        See :func:`get_hdf5_settings`.
+    replace : bool, optional
+        If the dataset exists: overwrite it (default). An existing dataset of
+        the same shape and storage dtype is written in place, so repeated
+        writes do not grow the file. If False, a ValueError is raised.
+
+    Returns
+    -------
+    h5py.Dataset
+        The written dataset.
+    """
+    compression, compression_opts, float_bits = get_hdf5_settings(
+        compression, compression_opts, float_bits)
+    if key.split('/')[-1] in HDF5_KEEP_PRECISION:
+        float_bits = 64
+    data = np.asarray(data)
+    if data.dtype.kind in 'fiu':
+        stats = _h5_stats(data) if _h5_needs_stats(data.dtype, float_bits) else None
+        dtype = _h5_storage_dtype(data.dtype, float_bits, stats, name=key)
+        if dtype != data.dtype:
+            data = data.astype(dtype)
+
+    if key in f:
+        if not replace:
+            raise ValueError("Dataset '%s' already exists" % key)
+        dset = f[key]
+        if isinstance(dset, h5py.Dataset) and dset.shape == data.shape and dset.dtype == data.dtype:
+            dset[...] = data
+            return dset
+        del f[key]
+
+    return f.create_dataset(key, data=data,
+                            **_h5_filter_kwargs(data.shape, data.dtype, compression, compression_opts))
 
 def load_prior(f_prior_h5, N_use=0, idx = [], Randomize=False, ii=None):
     """
@@ -175,8 +405,9 @@ def save_prior_model(f_prior_h5, M_new,
                      im=None,
                      force_replace=False,
                      delete_if_exist=False,
-                     compression='gzip',
-                     compression_opts=1,
+                     compression=None,
+                     compression_opts=None,
+                     float_bits=None,
                      **kwargs):
     """
     Save model parameter arrays to prior HDF5 file.
@@ -201,22 +432,16 @@ def save_prior_model(f_prior_h5, M_new,
     delete_if_exist : bool, optional
         Whether to delete the entire HDF5 file before saving. Use with
         caution as this removes all existing data (default is False).
-    compression : str or None, optional
-        Compression filter to use. Options: 'gzip', 'lzf', or None.
-
-        - 'gzip': Good compression ratio, moderate speed (default)
-        - 'lzf': Faster but lower compression ratio
-        - None: No compression, fastest read/write
-
-        Default is 'gzip'. Set to None for temporary files or fast iteration.
+    compression : str, bool or None, optional
+        Compression filter: 'gzip', 'lzf', or False/'none' for no compression.
+        Default None uses :func:`get_hdf5_settings` (env var
+        ``INTEGRATE_H5_COMPRESSION``, else 'gzip').
     compression_opts : int, optional
-        Compression level for gzip (1-9). Higher = better compression but slower.
-
-        - 1: Fast compression, excellent balance (NEW DEFAULT, changed from 9)
-        - 4: Good compression, moderate speed
-        - 9: Maximum compression, very slow (OLD DEFAULT)
-
-        Only used when compression='gzip'. Default is 1.
+        gzip level 0-9 (9 = strongest, slowest). Default None uses env var
+        ``INTEGRATE_H5_COMPRESSION_OPTS``, else 1.
+    float_bits : int, optional
+        Maximum floating point precision stored (16, 32 or 64). Default None
+        uses env var ``INTEGRATE_H5_FLOAT_BITS``, else 32.
     **kwargs : dict
         Additional arguments:
 
@@ -232,9 +457,10 @@ def save_prior_model(f_prior_h5, M_new,
     Notes
     -----
     Model data is stored as HDF5 datasets with keys '/M1', '/M2', etc.
-    Data type optimization is performed automatically:
-    - Floating-point arrays are converted to float32 for memory efficiency
-    - Integer arrays are preserved as appropriate integer types
+    Data type optimization is performed automatically (see
+    :func:`write_hdf5_dataset`):
+    - Floating-point arrays are stored with at most ``float_bits`` bits (float32 by default)
+    - Integer arrays are stored as int32 when the values fit
 
     Compression settings (based on performance tests with N=50000):
     - compression=None: Fastest (baseline), but 3.6x larger files
@@ -255,15 +481,6 @@ def save_prior_model(f_prior_h5, M_new,
     """
     import h5py
     import numpy as np
-
-    # Handle compression parameter: False means explicitly disable compression
-    if compression is False:
-        compression = None
-
-    # LZF compression doesn't accept compression_opts
-    if compression == 'lzf':
-        compression_opts = None
-
     import os
 
     showInfo = kwargs.get('showInfo', 0)
@@ -302,31 +519,9 @@ def save_prior_model(f_prior_h5, M_new,
                 print("Key '%s' already exists. Use force_replace=True to overwrite." % key)
                 return False
 
-        # Write the new data
-        # Convert to 32-bit float for better memory efficiency if the data is floating point
-        if np.issubdtype(M_new.dtype, np.floating):
-            M_new_32 = M_new.astype(np.float32)
-            if compression is None:
-                f_prior.create_dataset(key, data=M_new_32)
-            elif compression_opts is None:
-                f_prior.create_dataset(key, data=M_new_32, compression=compression)
-            else:
-                f_prior.create_dataset(key, data=M_new_32, compression=compression, compression_opts=compression_opts)
-        elif np.issubdtype(M_new.dtype, np.integer):
-            M_new_32 = M_new.astype(np.int32)
-            if compression is None:
-                f_prior.create_dataset(key, data=M_new_32)
-            elif compression_opts is None:
-                f_prior.create_dataset(key, data=M_new_32, compression=compression)
-            else:
-                f_prior.create_dataset(key, data=M_new_32, compression=compression, compression_opts=compression_opts)
-        else:
-            if compression is None:
-                f_prior.create_dataset(key, data=M_new)
-            elif compression_opts is None:
-                f_prior.create_dataset(key, data=M_new, compression=compression)
-            else:
-                f_prior.create_dataset(key, data=M_new, compression=compression, compression_opts=compression_opts)
+        # Write the new data (reduced precision and compression, see write_hdf5_dataset)
+        write_hdf5_dataset(f_prior, key, M_new, compression=compression,
+                           compression_opts=compression_opts, float_bits=float_bits)
 
         # if 'name' is not set in kwargs, set it to 'XXX'
         if 'name' not in kwargs:
@@ -467,7 +662,7 @@ def load_prior_data(f_prior_h5, id_use=[], idx=[], N_use=0, Randomize=False, **k
     return D, idx
 
 def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
-                    compression='gzip', compression_opts=1, **kwargs):
+                    compression=None, compression_opts=None, float_bits=None, **kwargs):
     """
     Save forward-modeled data arrays to prior HDF5 file.
 
@@ -488,20 +683,25 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
     force_delete : bool, optional
         Whether to delete existing data with the same identifier before
         saving. If False, raises error when key exists (default is False).
-    compression : str or None, optional
-        Compression filter to use. Options: 'gzip', 'lzf', or None.
-        Default is 'gzip' for good compression with reasonable speed.
-        Set to None to disable compression (fastest I/O, largest files).
+    compression : str, bool or None, optional
+        Compression filter: 'gzip', 'lzf', or False/'none' for no compression.
+        Default None uses :func:`get_hdf5_settings` (env var
+        ``INTEGRATE_H5_COMPRESSION``, else 'gzip').
     compression_opts : int, optional
-        Compression level (0-9 for gzip). Default is 1 (optimal balance:
-        about 78% faster writes than level 9, with only about 2% larger files).
-        Only used when compression='gzip'. Ignored if compression is None.
+        gzip level 0-9 (9 = strongest, slowest). Default None uses env var
+        ``INTEGRATE_H5_COMPRESSION_OPTS``, else 1.
+    float_bits : int, optional
+        Maximum floating point precision stored (16, 32 or 64). Default None
+        uses env var ``INTEGRATE_H5_FLOAT_BITS``, else 32. float16 is only
+        used if all values fit (e.g. log10 data); otherwise float32.
     **kwargs : dict
         Additional arguments:
 
         - showInfo : int, verbosity level (0=silent, >0=verbose)
         - name, label, unit : str, optional attributes. ``name`` is used in titles;
           ``label`` (default ``name``) and ``unit`` give axis labels 'LABEL (UNIT)'.
+        - method, type, im, Nhank, Nfreq, f5_forward, with_noise : optional attributes.
+        - attrs : dict, any further attributes to set on the dataset.
 
     Returns
     -------
@@ -514,9 +714,10 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
     representing different data types (e.g., electromagnetic frequencies,
     measurement systems, or processing variants).
 
-    Data type optimization is performed automatically:
-    - Floating-point arrays are converted to float32 for memory efficiency
-    - Integer arrays are preserved as appropriate integer types
+    Data type optimization is performed automatically (see
+    :func:`write_hdf5_dataset`):
+    - Floating-point arrays are stored with at most ``float_bits`` bits (float32 by default)
+    - Integer arrays are stored as int32 when the values fit
 
     Compression settings (default: gzip level 1):
     - Provides 3.5x file size reduction vs no compression
@@ -529,14 +730,6 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
 
     import h5py
     import numpy as np
-
-    # Handle compression parameter: False means explicitly disable compression
-    if compression is False:
-        compression = None
-
-    # LZF compression doesn't accept compression_opts
-    if compression == 'lzf':
-        compression_opts = None
 
     with h5py.File(f_prior_h5, 'a') as f_prior:
         if id is None:
@@ -559,23 +752,9 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
         if D_new.ndim == 1:
             D_new = D_new.reshape(-1, 1)
 
-        # Write the new data
-        # Convert to 32-bit float for better memory efficiency if the data is floating point
-        if np.issubdtype(D_new.dtype, np.floating):
-            D_new_32 = D_new.astype(np.float32)
-            if compression is None:
-                f_prior.create_dataset(key, data=D_new_32)
-            else:
-                f_prior.create_dataset(key, data=D_new_32,
-                                     compression=compression,
-                                     compression_opts=compression_opts)
-        else:
-            if compression is None:
-                f_prior.create_dataset(key, data=D_new)
-            else:
-                f_prior.create_dataset(key, data=D_new,
-                                     compression=compression,
-                                     compression_opts=compression_opts)
+        # Write the new data (reduced precision and compression, see write_hdf5_dataset)
+        write_hdf5_dataset(f_prior, key, D_new, compression=compression,
+                           compression_opts=compression_opts, float_bits=float_bits)
         if showInfo>1:
             print("New prior data '%s' saved to file: %s " % (key,f_prior_h5))
         # if kwarg has keyy 'method' then write it to the file as att
@@ -596,6 +775,8 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
             f_prior[key].attrs['f5_forward'] = kwargs['f5_forward']
         if 'with_noise' in kwargs:
             f_prior[key].attrs['with_noise'] = kwargs['with_noise']
+        for _k, _v in (kwargs.get('attrs') or {}).items():
+            f_prior[key].attrs[_k] = _v
 
     return id
 
@@ -2368,6 +2549,10 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
     :param loadToMemory: Whether to load the entire dataset to memory before slicing. Default is True.
     :type loadToMemory: bool, optional
     :param compress: Whether to compress the output dataset. Default is True.
+        Compression and floating point precision follow :func:`get_hdf5_settings`
+        (env vars / module defaults: gzip level 1, float32), and can be set with
+        the kwargs ``compression``, ``compression_opts`` and ``float_bits``.
+        Floating point precision of DATA files is kept (coordinates need float64).
     :type compress: bool, optional
     :param randomize: When N < N_in, pick N realizations at random (True, default)
         or copy the first N sequentially (False). Sequential copies made from the
@@ -2380,7 +2565,10 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
     
     showInfo = kwargs.get('showInfo', 0)
     delay_after_close = kwargs.get('delay_after_close', 0.1)
-    
+    compression = kwargs.get('compression', None) if compress else False
+    compression_opts = kwargs.get('compression_opts', None)
+    float_bits = kwargs.get('float_bits', None)
+
     # Check and close any open HDF5 file handles for these files
     try:
         # Get all open file objects
@@ -2417,6 +2605,8 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
 
     try:
         with h5py.File(input_filename, 'r') as input_file, h5py.File(output_filename, 'w') as output_file:
+            # DATA files keep their floating point precision (UTMX/UTMY need float64)
+            float_bits_copy = 64 if hdf5_file_type(input_file) == 'DATA' else float_bits
             # Copy each group/dataset from the input file to the output file
             i_use = []
             for name in input_file:
@@ -2450,15 +2640,11 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
                         # Read directly from HDF5 file
                         data = input_file[name][i_use]
 
-                    # Create new dataset in output file with compression
-                    # Convert floating point data to 32-bit precision
-                    if data.dtype.kind == 'f':
-                        data = data.astype(np.float32)
-
-                    if compress:
-                        output_dataset = output_file.create_dataset(name, data=data, compression="gzip", compression_opts=4)
-                    else:
-                        output_dataset = output_file.create_dataset(name, data=data)
+                    # Create new dataset in output file with compression and
+                    # reduced floating point precision (see write_hdf5_dataset)
+                    output_dataset = write_hdf5_dataset(
+                        output_file, name, data, compression=compression,
+                        compression_opts=compression_opts, float_bits=float_bits_copy)
                     # Copy the attributes of the dataset
                     for key, value in input_file[name].attrs.items():
                         output_dataset.attrs[key] = value
@@ -2515,7 +2701,9 @@ def copy_prior(input_filename, output_filename, idx=None, N_use=None, loadtomem=
         This can significantly speed up copying large subsets of data but
         increases memory consumption. Default is False.
     **kwargs : dict
-        Additional keyword arguments (e.g., `showInfo`, `compress`).
+        Additional keyword arguments: `showInfo`, `compress` (default True),
+        and `compression`, `compression_opts`, `float_bits` (see
+        :func:`get_hdf5_settings`; default gzip level 1 and float32).
 
     Returns
     -------
@@ -2534,6 +2722,9 @@ def copy_prior(input_filename, output_filename, idx=None, N_use=None, loadtomem=
     showInfo = kwargs.get('showInfo', 0)
     delay_after_close = kwargs.get('delay_after_close', 0.1)
     compress = kwargs.get('compress', True)
+    compression = kwargs.get('compression', None) if compress else False
+    compression_opts = kwargs.get('compression_opts', None)
+    float_bits = kwargs.get('float_bits', None)
 
     # Open the input file to determine dataset size if needed, then copy
     try:
@@ -2596,15 +2787,11 @@ def copy_prior(input_filename, output_filename, idx=None, N_use=None, loadtomem=
                             # Copy all data
                             data = dataset[:]
 
-                        # Convert floating point data to 32-bit precision
-                        if data.dtype.kind == 'f':
-                            data = data.astype(np.float32)
-
-                        # Create new dataset in output file with compression
-                        if compress:
-                            output_dataset = output_file.create_dataset(name, data=data, compression="gzip", compression_opts=4)
-                        else:
-                            output_dataset = output_file.create_dataset(name, data=data)
+                        # Create new dataset in output file with compression and
+                        # reduced floating point precision (see write_hdf5_dataset)
+                        output_dataset = write_hdf5_dataset(
+                            output_file, name, data, compression=compression,
+                            compression_opts=compression_opts, float_bits=float_bits)
 
                         # Copy all attributes of the dataset
                         for key, value in dataset.attrs.items():
@@ -3274,12 +3461,14 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
         Plots label the axis 'LABEL (UNIT)', or 'LABEL' if no unit is set (default is None).
     compression : str or None, optional
         Compression filter to use. Options: 'gzip', 'lzf', or None.
-        If None (default), uses global DEFAULT_COMPRESSION setting.
+        If None (default), uses :func:`get_hdf5_settings` (env var
+        ``INTEGRATE_H5_COMPRESSION``, else DEFAULT_COMPRESSION='gzip').
         Set to False to explicitly disable compression.
     compression_opts : int, optional
-        Compression level (0-9 for gzip). If None (default), uses global
-        DEFAULT_COMPRESSION_OPTS setting. Level 1 provides 78% faster writes
-        than level 9 with only 2% larger files.
+        Compression level (0-9 for gzip). If None (default), uses env var
+        ``INTEGRATE_H5_COMPRESSION_OPTS``, else DEFAULT_COMPRESSION_OPTS=1.
+        Floating point precision of DATA files is never reduced, as
+        coordinates (UTMX, UTMY) need float64.
     **kwargs : dict
         Additional metadata parameters:
         - showInfo : int, verbosity level
@@ -3324,13 +3513,8 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
     showInfo = kwargs.get('showInfo', 0)
     f_gex = kwargs.get('f_gex', '')
 
-    # Handle compression parameters
-    if compression is None:
-        compression = DEFAULT_COMPRESSION
-    elif compression is False:
-        compression = None
-    if compression_opts is None:
-        compression_opts = DEFAULT_COMPRESSION_OPTS
+    # Compression settings: argument > environment variable > module default
+    compression, compression_opts, _ = get_hdf5_settings(compression, compression_opts)
 
     # Delete entire file if requested
     if delete_if_exist:
@@ -3424,16 +3608,11 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
         if showInfo>-1:
             print('Adding group %s:%s ' % (f_data_h5,D_str))
 
-        # Helper function to create dataset with optional compression
+        # Helper function to create a compressed dataset. DATA files keep their
+        # floating point precision (float_bits=64: never reduced)
         def create_ds(name, data):
-            # Scalar datasets cannot have compression
-            data_arr = np.asarray(data)
-            if compression is None or data_arr.ndim == 0:
-                f.create_dataset(name, data=data)
-            elif compression_opts is None:
-                f.create_dataset(name, data=data, compression=compression)
-            else:
-                f.create_dataset(name, data=data, compression=compression, compression_opts=compression_opts)
+            write_hdf5_dataset(f, name, data, compression=compression,
+                               compression_opts=compression_opts, float_bits=64)
 
         create_ds('/%s/d_obs' % D_str, D_obs)
         create_ds('/%s/i_use' % D_str, i_use)
@@ -3939,17 +4118,8 @@ def save_data_multinomial(D_obs, i_use=None, id=[],  id_prior=None, f_data_h5='d
     """
     showInfo = kwargs.get('showInfo', 0)
 
-    # Handle compression parameters
-    if compression is None:
-        compression = DEFAULT_COMPRESSION
-    elif compression is False:
-        compression = None
-    if compression_opts is None:
-        compression_opts = DEFAULT_COMPRESSION_OPTS
-
-    # LZF compression doesn't accept compression_opts
-    if compression == 'lzf':
-        compression_opts = None
+    # Compression settings: argument > environment variable > module default
+    compression, compression_opts, _ = get_hdf5_settings(compression, compression_opts)
 
     if np.ndim(D_obs)==1:
         D_obs = np.atleast_2d(D_obs).T
@@ -4001,16 +4171,11 @@ def save_data_multinomial(D_obs, i_use=None, id=[],  id_prior=None, f_data_h5='d
         if showInfo>-1:
             print('Adding group %s:%s ' % (f_data_h5,D_str))
 
-        # Helper function to create dataset with optional compression
+        # Helper function to create a compressed dataset. DATA files keep their
+        # floating point precision (float_bits=64: never reduced)
         def create_ds(name, data):
-            # Scalar datasets cannot have compression
-            data_arr = np.asarray(data)
-            if compression is None or data_arr.ndim == 0:
-                f.create_dataset(name, data=data)
-            elif compression_opts is None:
-                f.create_dataset(name, data=data, compression=compression)
-            else:
-                f.create_dataset(name, data=data, compression=compression, compression_opts=compression_opts)
+            write_hdf5_dataset(f, name, data, compression=compression,
+                               compression_opts=compression_opts, float_bits=64)
 
         create_ds('/%s/d_obs' % D_str, D_obs)
         create_ds('/%s/i_use' % D_str, i_use)
@@ -4405,9 +4570,9 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
 
     # Write the merged data to             
     with h5py.File(f_post_merged_h5, 'w') as f:
-        f.create_dataset('i_use', data=i_use)
-        f.create_dataset('T', data=T)
-        f.create_dataset('EV', data=EV)
+        write_hdf5_dataset(f, 'i_use', i_use)
+        write_hdf5_dataset(f, 'T', T)
+        write_hdf5_dataset(f, 'EV', EV)
         f.attrs['f5_prior'] = f_prior_h5
         f.attrs['f5_data'] = f_data_merged_h5
         # ALSOE WRITE AN ATTRIBUET 'f5_data_mul' to the merged file
@@ -4570,7 +4735,7 @@ def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
 
     with h5py.File(f_post_merged_h5, 'w') as f:
         for key, data in merged.items():
-            f.create_dataset(key, data=data)
+            write_hdf5_dataset(f, key, data)
         f.attrs['f5_prior'] = f_prior_h5
         f.attrs['f5_data'] = f_data_h5
         # data types and temperature settings (columns of T_all/EV_all/CHI2_all)
@@ -4600,7 +4765,7 @@ def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
 
 
 def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0,
-                max_block_mb=256):
+                max_block_mb=256, compression=None, compression_opts=None, float_bits=None):
     """
     Merge multiple prior model files into a single combined HDF5 file.
 
@@ -4629,6 +4794,10 @@ def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0
         The files are copied in blocks of rows of at most this size [MB], so
         the memory use does not depend on the number of samples. Peak memory
         is a few times this (default is 256).
+    compression, compression_opts, float_bits : optional
+        Storage of the merged arrays, see :func:`get_hdf5_settings`
+        (default: env vars, else gzip level 1 and float32). Floating point
+        arrays are never stored with more bits than the input files have.
 
     Returns
     -------
@@ -4751,6 +4920,22 @@ def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0
             if not np.issubdtype(dtype_out[key], np.floating):
                 dtype_out[key] = np.result_type(dtype_out[key], np.float32)
 
+    # Storage dtype (at most float_bits; float16/int32 only if the values fit)
+    compression, compression_opts, float_bits = get_hdf5_settings(
+        compression, compression_opts, float_bits)
+    for key in keys:
+        stats = None
+        if _h5_needs_stats(dtype_out[key], float_bits):
+            stats = (None, None, None)
+            for i, f_prior_h5 in enumerate(f_prior_h5_files):
+                if n_cols_file[key][i] is None:
+                    continue
+                with h5py.File(f_prior_h5, 'r') as f:
+                    n_block = max(1, int(max_block_mb * 1e6 // (n_cols_file[key][i] * f[key].dtype.itemsize)))
+                    for r in range(0, sample_counts[i], n_block):
+                        stats = _h5_merge_stats(stats, _h5_stats(f[key][r:r + n_block]))
+        dtype_out[key] = _h5_storage_dtype(dtype_out[key], float_bits, stats, name=key)
+
     # Determine next available model parameter number
     existing_m_params = [key for key in keys if key.startswith('M') and key[1:].isdigit()]
     if existing_m_params:
@@ -4795,7 +4980,9 @@ def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0
         for key in keys:
             nc = n_cols[key]
             dtype = dtype_out[key]
-            dset_out = f_out.create_dataset(key, (total_samples, nc), dtype=dtype)
+            dset_out = f_out.create_dataset(key, (total_samples, nc), dtype=dtype,
+                                            **_h5_filter_kwargs((total_samples, nc), dtype,
+                                                                compression, compression_opts))
             n_block = max(1, int(max_block_mb * 1e6 // (nc * dtype.itemsize)))
             for i, f_prior_h5 in enumerate(f_prior_h5_files):
                 if showInfo > 1:
@@ -4803,19 +4990,21 @@ def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0
                 with h5py.File(f_prior_h5, 'r') as f:
                     for r in range(0, sample_counts[i], n_block):
                         r1 = min(sample_counts[i], r + n_block)
-                        data = np.full((r1 - r, nc), np.nan, dtype=dtype)
+                        data = np.full((r1 - r, nc), np.nan if dtype.kind == 'f' else 0, dtype=dtype)
                         if n_cols_file[key][i] is not None:
                             data[:, :n_cols_file[key][i]] = f[key][r:r1]
                         write_rows(dset_out, sample_offsets[i] + r, data)
 
         # The new model parameter (source file indices, 1-based for discrete
         # compatibility) - must be shape (Ntotal, 1)
-        dset_out = f_out.create_dataset(next_param_key, (total_samples, 1), dtype=np.int64)
-        n_block = max(1, int(max_block_mb * 1e6 // 8))
+        dset_out = f_out.create_dataset(next_param_key, (total_samples, 1), dtype=np.int32,
+                                        **_h5_filter_kwargs((total_samples, 1), np.int32,
+                                                            compression, compression_opts))
+        n_block = max(1, int(max_block_mb * 1e6 // 4))
         for i in range(nf):
             for r in range(0, sample_counts[i], n_block):
                 r1 = min(sample_counts[i], r + n_block)
-                write_rows(dset_out, sample_offsets[i] + r, np.full((r1 - r, 1), i + 1, dtype=np.int64))
+                write_rows(dset_out, sample_offsets[i] + r, np.full((r1 - r, 1), i + 1, dtype=np.int32))
 
         # Copy attributes from first file and update
         with h5py.File(f_prior_h5_files[0], 'r') as f_first:
@@ -5475,6 +5664,180 @@ def _detect_file_type(f, datasets):
         return 'FORWARD'
     else:
         return 'UNKNOWN'
+
+
+def hdf5_file_type(f_h5):
+    """
+    Identify the type of an INTEGRATE HDF5 file.
+
+    Parameters
+    ----------
+    f_h5 : str or h5py.File
+        File name, or an open HDF5 file.
+
+    Returns
+    -------
+    str
+        One of
+
+        - ``'POST'``: posterior file (root dataset ``i_use``)
+        - ``'PRIOR_DATA'``: prior realizations ``/M*`` and forward data ``/D*``
+        - ``'PRIOR'``: prior realizations ``/M*`` only
+        - ``'DATA'``: observed data (groups ``/D*/d_obs``, geometry ``UTMX`` ...)
+        - ``'FORWARD'`` or ``'UNKNOWN'``
+    """
+    if not isinstance(f_h5, (h5py.File, h5py.Group)):
+        with h5py.File(f_h5, 'r') as f:
+            return hdf5_file_type(f)
+    f = f_h5
+
+    def is_dataset(key):
+        return f.get(key, getclass=True) is h5py.Dataset
+
+    root = list(f.keys())
+    if 'i_use' in root and is_dataset('i_use'):
+        return 'POST'
+    has_m = any(re.fullmatch(r'M\d+', k) and is_dataset(k) for k in root)
+    has_d = any(re.fullmatch(r'D\d+', k) and is_dataset(k) for k in root)
+    if has_m or has_d:
+        return 'PRIOR_DATA' if has_d else 'PRIOR'
+    if 'UTMX' in root or any(re.fullmatch(r'D\d+', k) for k in root):
+        return 'DATA'
+    datasets = []
+    f.visititems(lambda name, obj: datasets.append(name) if isinstance(obj, h5py.Dataset) else None)
+    return _detect_file_type(f, datasets)
+
+
+
+def hdf5_compress(f_h5, f_out_h5=None, compression=None, compression_opts=None,
+                  float_bits=None, file_type=None, keep_precision=HDF5_KEEP_PRECISION,
+                  max_block_mb=256, showInfo=1):
+    """
+    Compress an existing PRIOR, PRIOR_DATA, POST or DATA HDF5 file.
+
+    Rewrites every dataset of the file with compression and at most
+    ``float_bits`` floating point precision, which is how INTEGRATE writes new
+    files. Use it to shrink files written by older versions or other tools
+    (uncompressed float64 files are typically 3-6 times larger), or to compress
+    more strongly than the default (``compression_opts=9``,
+    ``float_bits=16``). Groups, attributes and all other content are kept.
+
+    The file is rewritten to a temporary file, which then replaces ``f_h5``
+    (or is saved as ``f_out_h5``). Rewriting is needed, as HDF5 does not give
+    back the space of deleted or replaced datasets.
+
+    Parameters
+    ----------
+    f_h5 : str
+        HDF5 file to compress.
+    f_out_h5 : str, optional
+        Output file. Default None compresses ``f_h5`` in place.
+    compression : str, bool or None, optional
+        'gzip', 'lzf' or False/'none'. Default None uses
+        :func:`get_hdf5_settings` (env var ``INTEGRATE_H5_COMPRESSION``,
+        else 'gzip').
+    compression_opts : int, optional
+        gzip level 0-9; 9 is the strongest. Default None uses env var
+        ``INTEGRATE_H5_COMPRESSION_OPTS``, else 1.
+    float_bits : int, optional
+        Maximum floating point precision: 64, 32 (default, via env var
+        ``INTEGRATE_H5_FLOAT_BITS``) or 16. Arrays are never upcast.
+        float16 (about 3 significant digits) is only used for arrays whose
+        values all fit its range (``|x| <= 65504``, nonzero ``|x| >= 6.1e-5``),
+        e.g. log10 data and resistivities; others are stored as float32.
+        The precision of DATA files is never reduced.
+    file_type : str, optional
+        'PRIOR', 'PRIOR_DATA', 'POST' or 'DATA'. Default None detects it
+        with :func:`hdf5_file_type`.
+    keep_precision : sequence of str, optional
+        Dataset names (last path component) whose floating point precision
+        is kept. Default ``HDF5_KEEP_PRECISION``: map coordinates (UTMX,
+        UTMY, ELEVATION, LINE) and POST diagnostics (T, EV, CHI2, ...).
+    max_block_mb : float, optional
+        Datasets are copied in blocks of rows of at most this size [MB], so
+        the memory use does not depend on the file size (default 256).
+    showInfo : int, optional
+        0: silent, 1: summary (default), 2: one line per dataset.
+
+    Returns
+    -------
+    str
+        The compressed file name.
+
+    Examples
+    --------
+    >>> ig.hdf5_compress('PRIOR_DATA.h5')                     # default: gzip 1, float32
+    >>> ig.hdf5_compress('PRIOR_DATA.h5', compression_opts=9, float_bits=16)
+    >>> ig.hdf5_compress('POST.h5', f_out_h5='POST_small.h5')
+    """
+    compression, compression_opts, float_bits = get_hdf5_settings(
+        compression, compression_opts, float_bits)
+    if file_type is None:
+        file_type = hdf5_file_type(f_h5)
+    file_type = str(file_type).upper()
+    if file_type not in ('PRIOR', 'PRIOR_DATA', 'POST', 'DATA'):
+        raise ValueError("%s: file type '%s' is not PRIOR, PRIOR_DATA, POST or DATA; "
+                         "set file_type to compress it anyway" % (f_h5, file_type))
+    # Observed data are small, and their coordinates need float64
+    float_bits_use = 64 if file_type == 'DATA' else float_bits
+    keep_precision = set(keep_precision or ())
+
+    f_out_h5 = f_h5 if f_out_h5 is None else f_out_h5
+    f_tmp = f_out_h5 + '.compress_tmp'
+    size_in = os.path.getsize(f_h5)
+    if showInfo > 0:
+        print('hdf5_compress: %s (%s, %.1f MB): compression=%s, level=%s, float_bits=%d'
+              % (f_h5, file_type, size_in / 1e6, compression, compression_opts, float_bits_use))
+
+    def copy_attrs(src, dst):
+        for k, v in src.attrs.items():
+            dst.attrs[k] = v
+
+    def copy_dataset(name, src, f_in, f_out):
+        fb = 64 if name.split('/')[-1] in keep_precision else float_bits_use
+        if src.ndim == 0 or src.size == 0 or src.dtype.kind not in 'fiub':
+            # scalars, strings, compound, ...: copied unchanged
+            f_in.copy(src, f_out, name=name)
+            return
+        row_bytes = src.dtype.itemsize * int(np.prod(src.shape[1:]))
+        n_block = max(1, int(max_block_mb * 1e6 // max(1, row_bytes)))
+        stats = None
+        if _h5_needs_stats(src.dtype, fb):
+            stats = (None, None, None)
+            for r in range(0, src.shape[0], n_block):
+                stats = _h5_merge_stats(stats, _h5_stats(src[r:r + n_block]))
+        dtype = _h5_storage_dtype(src.dtype, fb, stats, name=name)
+        dst = f_out.create_dataset(name, shape=src.shape, dtype=dtype,
+                                   **_h5_filter_kwargs(src.shape, dtype, compression, compression_opts))
+        for r in range(0, src.shape[0], n_block):
+            dst[r:r + n_block] = src[r:r + n_block].astype(dtype, copy=False)
+        copy_attrs(src, dst)
+        if showInfo > 1:
+            print('  %-24s %-18s %-8s %-6s -> %-8s %s' % (
+                name, src.shape, src.dtype, src.compression or 'none',
+                dtype, compression or 'none'))
+
+    try:
+        with h5py.File(f_h5, 'r') as f_in, h5py.File(f_tmp, 'w') as f_out:
+            copy_attrs(f_in, f_out)
+
+            def visit(name, obj):
+                if isinstance(obj, h5py.Group):
+                    copy_attrs(obj, f_out.require_group(name))
+                elif isinstance(obj, h5py.Dataset):
+                    copy_dataset(name, obj, f_in, f_out)
+            f_in.visititems(visit)
+        os.replace(f_tmp, f_out_h5)
+    except BaseException:
+        if os.path.exists(f_tmp):
+            os.remove(f_tmp)
+        raise
+
+    size_out = os.path.getsize(f_out_h5)
+    if showInfo > 0:
+        print('hdf5_compress: %s: %.1f MB -> %.1f MB (%.1fx smaller)'
+              % (f_out_h5, size_in / 1e6, size_out / 1e6, size_in / max(size_out, 1)))
+    return f_out_h5
 
 
 def _analyze_data_file(f, print_line, load_data=False):

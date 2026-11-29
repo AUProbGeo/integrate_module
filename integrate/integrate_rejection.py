@@ -526,17 +526,14 @@ def integrate_rejection(f_prior_h5='prior.h5',
     #  /T, /EV, /CHI2      : (Ndp,)      all data types combined
     #  /T_all, /EV_all,
     #  /CHI2_all           : (Ndp, Ndt)  per data type, column k is data type /D{id_use[k]}
+    #  Stored compressed, with at most float_bits precision (ig.write_hdf5_dataset)
     with h5py.File(f_post_h5, 'w') as f_post:
-        f_post.create_dataset('i_use', data=i_use_all)
-        f_post.create_dataset('T', data=T_all)
-        f_post.create_dataset('T_all', data=T_types_all)
-        f_post.create_dataset('EV', data=EV_all)
-        f_post.create_dataset('EV_all', data=EV_types_all)
-        f_post.create_dataset('EV_post', data=EV_post_all)
-        f_post.create_dataset('EV_post_mean', data=EV_post_all_mean)
-        f_post.create_dataset('CHI2', data=CHI2_comb_all)
-        f_post.create_dataset('CHI2_all', data=CHI2_all)
-        f_post.create_dataset('N_UNIQUE', data=N_UNIQUE_all)
+        for key, data in (('i_use', i_use_all), ('T', T_all), ('T_all', T_types_all),
+                          ('EV', EV_all), ('EV_all', EV_types_all),
+                          ('EV_post', EV_post_all), ('EV_post_mean', EV_post_all_mean),
+                          ('CHI2', CHI2_comb_all), ('CHI2_all', CHI2_all),
+                          ('N_UNIQUE', N_UNIQUE_all)):
+            ig.write_hdf5_dataset(f_post, key, data)
         #f_post.create_dataset('ip_range', data=ip_range)
         f_post.attrs['date_start'] = date_start
         f_post.attrs['date_end'] = date_end

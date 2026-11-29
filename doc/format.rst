@@ -614,99 +614,126 @@ Written for each discrete model parameter ``/Mx`` (``is_discrete=1``) by
      - KL divergence D_KL(posterior ∥ prior) normalised to [0, 1] using log_base = Nclass (read from ``class_name`` attribute if available, otherwise from ``class_id``). 0 = posterior equals prior; 1 = completely certain about one class.
 
 
-Compression in HDF5 files
-=========================
- 
-HDF5 files written by INTEGRATE are compressed by default to reduce file sizes while keeping I/O reasonable. The default is ``gzip`` level 1:
+.. _hdf5-compression:
 
-- **Default**: ``gzip`` level 1 (about 3.5× file size reduction, about 78% faster than level 9)
-- **Performance**: Write overhead of about 3× compared to no compression, but much smaller files
-- **Customizable**: Set ``compression`` and ``compression_opts`` per call. The
-  defaults differ by function, see below.
+Compression and precision in HDF5 files
+=======================================
+
+All HDF5 files written by INTEGRATE (PRIOR, PRIOR_DATA, POST and DATA) are
+stored the same way, decided in one place (``ig.write_hdf5_dataset``):
+
+- **Compression**: ``gzip`` level 1 by default.
+- **Floating point precision**: at most 32 bit (float32) by default. Arrays are
+  never upcast, and wide integer arrays (e.g. ``i_use``) are stored as int32
+  when the values fit (lossless).
+- **Kept at full precision**: map coordinates (``UTMX``, ``UTMY``,
+  ``ELEVATION``, ``LINE``) and the per-sounding POST diagnostics (``T``,
+  ``EV``, ``CHI2``, ...). The precision of DATA files is never reduced.
+
+Each setting is taken from, in order of precedence:
+
+1. the argument of the function call (``compression``, ``compression_opts``,
+   ``float_bits``),
+2. an environment variable,
+3. the module default in ``integrate_io.py``.
+
+""""""""""""""""""""""""""""""
+Environment variables
+""""""""""""""""""""""""""""""
+
+``INTEGRATE_H5_COMPRESSION`` (``gzip``, ``lzf``, ``none``),
+``INTEGRATE_H5_COMPRESSION_OPTS`` (gzip level ``0``-``9``) and
+``INTEGRATE_H5_FLOAT_BITS`` (``16``, ``32``, ``64``) change how all files are
+written, without changing any code. They are listed with all other
+environment variables in :doc:`environment`.
+
+For example, in a shell::
+
+    export INTEGRATE_H5_COMPRESSION_OPTS=9   # strongest gzip
+    export INTEGRATE_H5_FLOAT_BITS=16        # half precision where possible
+
+or in Python, before writing files::
+
+    import os
+    os.environ['INTEGRATE_H5_FLOAT_BITS'] = '16'
+
+    ig.get_hdf5_settings()   # ('gzip', 1, 16): the settings now in effect
+
+``float_bits=16`` (about 3 significant digits) is only used for arrays whose
+values all fit in float16 (``|x| <= 65504``, nonzero ``|x| >= 6.1e-5``), such as
+resistivities and log10 data. Other arrays, such as EM data in linear units
+(1e-12 V/Am^4), are stored as float32, with a warning.
 
 """""""""""""""""""""""""""
-Per-function Configuration
+Per-call configuration
 """""""""""""""""""""""""""
 
 Example usage::
 
     import integrate as ig
 
-    # Use default compression (gzip level 1)
+    # Default (gzip level 1, float32)
     ig.prior_model_layered(N=50000)
 
-    # Custom compression level
-    ig.prior_model_layered(N=50000, compression='gzip', compression_opts=4)
+    # Stronger compression and half precision
+    ig.prior_model_layered(N=50000, compression_opts=9, float_bits=16)
 
-    # Fast LZF compression
+    # Fast LZF compression, or no compression for temporary files
     ig.prior_model_layered(N=50000, compression='lzf')
-
-    # Disable compression for temporary files
     ig.prior_model_layered(N=50000, compression=False)
 
-    # Same parameters work for data functions
+    # Same parameters for the other writers
+    ig.save_prior_data(f_prior_h5, D, compression_opts=4)
     ig.save_data_gaussian(D_obs, compression='gzip', compression_opts=9)
 
-The prior-file writers ``save_prior_model`` and ``save_prior_data`` default to
-``gzip`` level 1. ``prior_model_layered`` passes ``compression`` on only when
-you give it. To compress prior files differently, pass the setting explicitly.
+""""""""""""""""""""""""""""""""""""
+Compressing existing files
+""""""""""""""""""""""""""""""""""""
 
-"""""""""""""""""""""""""""""
-Global Default Configuration
-"""""""""""""""""""""""""""""
+``ig.hdf5_compress`` rewrites an existing PRIOR, PRIOR_DATA, POST or DATA file
+(the type is detected with ``ig.hdf5_file_type``) with the settings above.
+Use it on files written by older versions or other tools, or to compress
+more strongly::
 
-The module-wide defaults in ``integrate_io.py`` are used only by the data
-writers ``save_data_gaussian`` and ``save_data_multinomial`` when no
-``compression`` argument is given::
+    ig.hdf5_compress('PRIOR_DATA.h5')                     # in place, defaults
+    ig.hdf5_compress('PRIOR_DATA.h5', 'PRIOR_DATA_small.h5',
+                     compression_opts=9, float_bits=16)
 
-    import integrate.integrate_io as io
+""""""""""""""""""""""""""""""""""""
+Compression performance
+""""""""""""""""""""""""""""""""""""
 
-    io.DEFAULT_COMPRESSION = 'lzf'        # Options: 'gzip', 'lzf', or None
-    io.DEFAULT_COMPRESSION_OPTS = 4       # For gzip: 1-9 (1=fastest, 9=smallest)
+A PRIOR_DATA file with N=2,000,000 realizations (``M1``, ``M2``: 90 values,
+``D1``: 40 values), originally stored as uncompressed float64 (3520 MB):
 
-    # Uses lzf from now on
-    ig.save_data_gaussian(D_obs)
++-------------------------------------------+-----------+------------+-------------+
+| Setting                                   | File size | Write time | Read D1+M1  |
++===========================================+===========+============+=============+
+| uncompressed float64 (original)           | 3520 MB   |            | 0.2 s       |
++-------------------------------------------+-----------+------------+-------------+
+| **default**: gzip 1, float32              | 810 MB    | 20 s       | 3.8 s       |
++-------------------------------------------+-----------+------------+-------------+
+| ``compression_opts=9``                    | 738 MB    | 278 s      | 3.7 s       |
++-------------------------------------------+-----------+------------+-------------+
+| ``compression_opts=9, float_bits=16``     | 573 MB    | 190 s      | 2.9 s       |
++-------------------------------------------+-----------+------------+-------------+
 
-    # Prior files are not affected; they still default to gzip level 1
-    ig.prior_model_layered(N=50000)
-
-"""""""""""""""""""""""""""""""""""
-Compression Performance Comparison
-"""""""""""""""""""""""""""""""""""
-
-Based on benchmarks with N=50,000 models:
-
-+-----------------------------------+-------------+-----------+------------------------+
-| Setting                           | Write Speed | File Size | Best For               |
-+===================================+=============+===========+========================+
-| ``compression=False``             | Fastest     | 19.7 MB   | Temporary files        |
-+-----------------------------------+-------------+-----------+------------------------+
-| ``compression='gzip'``            | Fast        | 5.6 MB    | **Default** (best      |
-| ``compression_opts=1``            |             | (3.5×)    | balance)               |
-+-----------------------------------+-------------+-----------+------------------------+
-| ``compression='lzf'``             | Very Fast   | ~6-7 MB   | Speed-critical         |
-|                                   |             | (2-3×)    | workflows              |
-+-----------------------------------+-------------+-----------+------------------------+
-| ``compression='gzip'``            | Medium      | 5.5 MB    | Good alternative       |
-| ``compression_opts=4``            |             | (3.6×)    |                        |
-+-----------------------------------+-------------+-----------+------------------------+
-| ``compression='gzip'``            | Slowest     | 5.5 MB    | Long-term archival     |
-| ``compression_opts=9``            | (1.51s)     | (3.6×)    | (diminishing returns)  |
-+-----------------------------------+-------------+-----------+------------------------+
-
-**Note**: The difference between gzip levels 1 and 9 is only ~2% in file size but 4.6× difference in write time. Level 1 is recommended for most use cases.
+The read time of the uncompressed file is from the operating system's file
+cache. gzip level 9 is much slower to write and only slightly smaller than
+level 1; most of the reduction comes from float32 and gzip level 1.
 
 """""""""""""""""""""""""""""""""
-Functions Supporting Compression
+Functions using these settings
 """""""""""""""""""""""""""""""""
 
-All HDF5 write functions accept ``compression`` and ``compression_opts`` parameters:
-
-- ``save_prior_model()`` - Model parameter arrays (default gzip level 1)
-- ``save_prior_data()`` - Forward-modeled data (default gzip level 1)
-- ``save_data_gaussian()`` - Observed data with Gaussian noise model (module default)
-- ``save_data_multinomial()`` - Observed data with multinomial noise model (module default)
-- ``prior_model_layered()`` - Passes ``compression`` and ``compression_opts`` to its internal saves when given
+- ``save_prior_model()``, ``save_prior_data()``: model and forward data arrays
+- ``prior_data_gaaem()``, ``prior_data_anemone()``, ``prior_data_simpeg()``,
+  ``prior_data_identity()``: forward data, through ``save_prior_data()``
+- ``prior_model_layered()`` and the other prior generators, through ``save_prior_model()``
+- ``copy_hdf5_file()``, ``copy_prior()``, ``merge_prior()``
+- ``integrate_rejection()``, ``integrate_posterior_stats()``, ``merge_posterior()``: POST files
+- ``save_data_gaussian()``, ``save_data_multinomial()``: DATA files (compression only)
+- ``hdf5_compress()``: existing files
 
 
 

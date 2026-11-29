@@ -86,6 +86,7 @@ Contents
    :maxdepth: 3
 
    install
+   environment
    gettingstarted
    format
    format_wells

@@ -698,14 +698,10 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
             else:
                 print("Key '%s' already exists in %s. Use force_replace=True to overwrite." % (Dname, f_prior_data_h5))
                 return f_prior_data_h5
-        f_prior[Dname] = D
 
-        # Add method, type, file_ex, and im as attributes to '/D1'
-        f_prior[Dname].attrs['method'] = method
-        f_prior[Dname].attrs['type'] = type
-        f_prior[Dname].attrs['im'] = im
-        f_prior[Dname].attrs['Nhank'] = Nhank
-        f_prior[Dname].attrs['Nfreq'] = Nfreq
+    # Compressed, at most float_bits precision (float32 by default), see ig.save_prior_data
+    ig.save_prior_data(f_prior_data_h5, D, id=id, method=method, type=type, im=im,
+                       Nhank=Nhank, Nfreq=Nfreq, showInfo=showInfo)
 
     ig.save_compute_time(f_prior_data_h5, Dname, time.time() - t0_compute, "prior_data_gaaem", t0_compute)
     ig.integrate_update_prior_attributes(f_prior_data_h5)

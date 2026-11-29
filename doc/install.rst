@@ -222,43 +222,10 @@ independently:
   backend, including compile times and ``XLA_FLAGS``.
 
 Instead of passing ``method=``, ``device=`` and ``backend=`` to every call,
-the defaults can be set once with environment variables. An explicit
-argument always overrides the environment variable.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 25 20 55
-
-   * - Variable
-     - Values
-     - Effect
-   * - ``EM_FORWARD_METHOD``
-     - ``anemone`` (default when installed), ``ga-aem``, ``simpeg``
-     - Forward method used by ``prior_data_em()`` / ``forward_em()`` when
-       ``method`` is not given.
-   * - ``EM_FORWARD_DEVICE``
-     - ``cpu`` (default), ``cuda``
-     - Torch device used by the ``anemone`` forward method when ``device``
-       is not given. Ignored by the other methods.
-   * - ``REJECTION_BACKEND``
-     - ``numpy`` (default), ``jax``
-     - Backend used by ``integrate_rejection()`` and the
-       ``integrate_rejection`` CLI when ``backend`` / ``--backend`` is not
-       given.
-   * - ``JAX_PLATFORMS``
-     - ``cuda``, ``cpu``
-     - Standard JAX variable. Forces JAX onto the GPU or CPU; if unset, JAX
-       uses the GPU when one is available.
-   * - ``XLA_FLAGS``
-     - see :doc:`rejection`
-     - Optional. Reduces JAX's first-run compile time.
-   * - ``CUDA_ROOT``
-     - path
-     - Normally leave unset: INTEGRATE points it at the pip-installed CUDA
-       toolkit automatically. If the first JAX run on GPU takes many minutes
-       and lots of RAM, XLA is probably using an old system ``ptxas``; check
-       that ``CUDA_ROOT`` is unset or points at a directory containing
-       ``bin/ptxas`` from the same CUDA version as JAX.
+the defaults can be set once with the environment variables
+``EM_FORWARD_METHOD``, ``EM_FORWARD_DEVICE`` and ``REJECTION_BACKEND``. An
+explicit argument always overrides the environment variable. These, and the
+JAX/CUDA variables, are described in :doc:`environment`.
 
 A full GPU setup, from the shell before starting Python::
 

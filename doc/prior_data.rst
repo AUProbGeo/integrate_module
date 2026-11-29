@@ -69,7 +69,8 @@ The backend is resolved in this order:
 
 1. the ``method=`` keyword (``'ga-aem'``/``'gaaem'``, ``'anemone'`` or
    ``'simpeg'``; case-insensitive);
-2. the ``EM_FORWARD_METHOD`` environment variable (same values);
+2. the ``EM_FORWARD_METHOD`` environment variable (same values, see
+   :doc:`environment`);
 3. otherwise, auto-selection of the first *installed* backend, in the order
    ``'anemone'`` -> ``'ga-aem'`` -> ``'simpeg'``.
 

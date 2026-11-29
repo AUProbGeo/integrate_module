@@ -1291,31 +1291,33 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
                 print("Key '%s' already exists in %s. Use force_replace=True."
                       % (Dname, f_prior_data_h5))
                 return f_prior_data_h5
-        f[Dname] = D
-        a = f[Dname].attrs
-        a["method"] = "anemone"
-        a["type"] = "TDEM"
-        a["im"] = im
-        a["id"] = id
-        a["is_log"] = bool(is_log)
-        a["altitude_bin_width"] = float(altitude_bin_width)
-        a["rescale_height"] = bool(rescale_height)
-        a["device"] = str(device)
-        a["batch_size"] = int(batch_size or 0)
-        a["calibration"] = str(cal.get("mode") or "gex")
-        a["anemone_version"] = str(getattr(anemone, "__version__", "unknown"))
-        sr2_used = getattr(forward_anemone, "last_sr2", None)
-        if sr2_used:
-            a["sr2"] = str(sr2_used)
-            a["sr_filters"] = bool(sr_filters)
-        a["n_previous_pulses"] = int(n_previous_pulses or 0)
-        a["rx_coil_filter"] = str(rx_coil_filter)
-        a["gate_integration"] = str(gate_integration)
-        a["tolerance"] = "none" if tolerance is None else float(tolerance)
-        for name, kval in (cal.get("k") or {}).items():
-            a["calibration_factor_%s" % name] = float(kval)
-        for name, rval in (cal.get("residual") or {}).items():
-            a["calibration_residual_%s" % name] = float(rval)
+
+    # Compressed, at most float_bits precision (float32 by default), see ig.save_prior_data
+    a = {}
+    a["method"] = "anemone"
+    a["type"] = "TDEM"
+    a["im"] = im
+    a["id"] = id
+    a["is_log"] = bool(is_log)
+    a["altitude_bin_width"] = float(altitude_bin_width)
+    a["rescale_height"] = bool(rescale_height)
+    a["device"] = str(device)
+    a["batch_size"] = int(batch_size or 0)
+    a["calibration"] = str(cal.get("mode") or "gex")
+    a["anemone_version"] = str(getattr(anemone, "__version__", "unknown"))
+    sr2_used = getattr(forward_anemone, "last_sr2", None)
+    if sr2_used:
+        a["sr2"] = str(sr2_used)
+        a["sr_filters"] = bool(sr_filters)
+    a["n_previous_pulses"] = int(n_previous_pulses or 0)
+    a["rx_coil_filter"] = str(rx_coil_filter)
+    a["gate_integration"] = str(gate_integration)
+    a["tolerance"] = "none" if tolerance is None else float(tolerance)
+    for name, kval in (cal.get("k") or {}).items():
+        a["calibration_factor_%s" % name] = float(kval)
+    for name, rval in (cal.get("residual") or {}).items():
+        a["calibration_residual_%s" % name] = float(rval)
+    ig.save_prior_data(f_prior_data_h5, D, id=id, attrs=a, showInfo=showInfo)
 
     ig.save_compute_time(f_prior_data_h5, Dname, time.time() - t0_compute, "prior_data_anemone", t0_compute)
     ig.integrate_update_prior_attributes(f_prior_data_h5)

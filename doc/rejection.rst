@@ -193,6 +193,8 @@ Backends: ``numpy`` (default) vs. ``jax`` (experimental)
 Choosing the default backend: ``REJECTION_BACKEND``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+All environment variables used by INTEGRATE are listed in :doc:`environment`.
+
 Passing ``backend=`` explicitly (Python) or ``--backend`` (CLI) always
 wins. If it is *not* given, the backend is taken from the
 ``REJECTION_BACKEND`` environment variable, and only falls back to
