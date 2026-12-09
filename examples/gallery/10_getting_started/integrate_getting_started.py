@@ -145,8 +145,8 @@ ig.plot_data_xy(f_data_h5, data_channel=15, cmap='jet');
 
     # %%
 # Select how many prior model realizations (N) should be generated
-N=2_000_000
-#N=1_000_000
+#N=2_000_000
+N=1_000_000
 #N=100_000
 
 #f_prior_h5 = ig.prior_model_layered(N=N,lay_dist='chi2', NLAY_deg=3, RHO_min=1, RHO_max=3000, f_prior_h5=f'PRIOR_N{N}.h5',
