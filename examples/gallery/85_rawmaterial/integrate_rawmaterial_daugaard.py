@@ -2,11 +2,11 @@
 Daugaard: probabilistic raw-material assessment with INTEGRATE
 ==============================================================
 
-GEUS previously assessed raw-material (sand/gravel) potential at three
+WSP previously assessed raw-material (sand/gravel) potential at three
 target sub-areas in Daugaard ("Delområde 1/2/3") using a **sequential,
 deterministic** workflow: invert the tTEM data to a single best-fit
 resistivity model, interpret lithology, and hand-estimate overburden and
-raw-material volumes per sub-area (Mette's results, from
+raw-material volumes per sub-area (WSP's results, from
 ``Sdr Felding og Daugard til Integrate.pptx``).
 
 This example redoes the assessment probabilistically, in a linear order:
@@ -24,7 +24,7 @@ This example redoes the assessment probabilistically, in a linear order:
 6. Plot the posteriors, and compare the generic posterior with the
    deterministic WorkBench inversion.
 7. Estimate the producible raw-material volume and compare it with
-   Mette's results.
+   WSP's results.
 
 Every expensive step writes to a fixed file name. With ``reuse_h5 = True``
 a step is skipped when its file already exists, so the script can be
@@ -72,9 +72,10 @@ import integrate_rawmaterial_utils as rmu
 hardcopy = True
 
 N = 2_000_000 +2
-N = 2_000_000 
+#N = 5_000_00 
 #N = 50_001
-#N = 3_000_000 + 5        # number of prior realizations (use e.g. 10_000 for a quick demo)
+N = 5_000_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
+N = 11_000
 inflateNoise = 2     # multiply the tTEM data std by this (0 = use as-is)
 reuse_h5 = False      # True: reuse existing HDF5 files; False: delete them and recompute everything
 
@@ -147,7 +148,7 @@ print(f"Filtered boreholes: {N_before} -> {N_after} (kept those within {min_dis}
 #
 # A west-to-east profile through a band of boreholes is used for all
 # profile plots below (``id_line``). ``pl_data`` are two example soundings
-# used for single-sounding plots. Mette's target polygons (Delområde 1/2/3)
+# used for single-sounding plots. WSP's target polygons (Delområde 1/2/3)
 # are matched to their names by polygon area.
 
 # %%
@@ -494,7 +495,7 @@ fine_classes = query_raw['constraints'][1]['classes']   # everything else: overb
 
 # %%
 # For each XLS posterior: the raw-material probability map ``P_raw``, and the
-# P5/P50/P95 overburden and raw-material volume inside each of Mette's
+# P5/P50/P95 overburden and raw-material volume inside each of WSP's
 # polygons (sum of thickness percentile x area of each sounding's footprint
 # inside the polygon).
 
@@ -535,7 +536,7 @@ for label in xls_labels:
 # 9b. Data-driven raw-material areas (region growing)
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 #
-# Instead of using Mette's hand-drawn polygons, let an area grow from a seed
+# Instead of using WSP's hand-drawn polygons, let an area grow from a seed
 # point into neighbouring soundings (Voronoi neighbours) as long as
 # ``P_raw >= P_MIN``. This is done separately for each XLS posterior, so each
 # case (EM, BH, EM+BH) gets its own areas, from its own ``P_raw`` map. Soundings
@@ -551,7 +552,7 @@ POS_CENTER = [(543039.3, 6175796.0),
 P_MIN = 0.05          # keep growing while the next sounding has P_raw >= this
 #P_MIN = 0.1          # keep growing while the next sounding has P_raw >= this
 MAX_AREA_M2 = None   # optional hard cap on the area [m^2]
-AREA_NAMES = ['Area %d' % i for i in range(len(POS_CENTER))]
+AREA_NAMES = ['Grown area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lies in WSP's 'Area i+1'
 
 AREA_LIST = {}            # AREA_LIST[label] = grown areas, one per seed in POS_CENTER
 V_area_raw_material = {}  # V_area_raw_material[label] = P5/P50/P95 volume, one per area
@@ -570,35 +571,35 @@ for label in xls_labels:
             label, name, AREA['area'], PCT, np.round(V_raw).astype(int)))
 
     # Voronoi cells coloured by P_raw (grey hatch = edge-affected, dropped)
-    # with Mette's polygons (blue). Saved twice: BEFORE the grown areas are
+    # with WSP's polygons (blue). Saved twice: BEFORE the grown areas are
     # drawn (P_raw map only; does not depend on P_MIN), and AFTER, with the
     # grown areas (black/dark grey outline, open circle = seed).
     fig, ax, mappable = ig.plot_voronoi_cells(AREA_LIST[label][0], P=P_raw[label], vmin=0, vmax=1)
     for name, polygon in polygons.items():
-        ax.plot(*polygon.exterior.xy, 'b-', lw=1, label='Mette: %s' % name)
+        ax.plot(*polygon.exterior.xy, 'b-', lw=1, label='WSP: %s' % name)
     ax.set_xlabel('UTM X (m)')
     ax.set_ylabel('UTM Y (m)')
-    ax.set_title("P_raw (%s) and Mette's polygons" % label)
+    ax.set_title("P_raw (%s) and WSP's polygons" % label)
     fig.colorbar(mappable, ax=ax, label='P_raw')
     ax.legend(fontsize=8, loc='best')
     if hardcopy:   # BEFORE
-        fig.savefig('daugaard_voronoi_P_raw_vs_mette_%s%s.png' % (label, SUFFIX), dpi=200, bbox_inches='tight')
+        fig.savefig('daugaard_voronoi_P_raw_vs_wsp_%s%s.png' % (label, SUFFIX), dpi=200, bbox_inches='tight')
 
     for i, (name, AREA) in enumerate(zip(AREA_NAMES, AREA_LIST[label])):
         shade = str(0.35 * i / max(len(AREA_LIST[label]) - 1, 1))   # 0 = black ... 0.35 = dark grey
         ax.plot(*AREA['polygon'].exterior.xy, color=shade, lw=3, label=name)
         ax.plot(AREA['X_center'], AREA['Y_center'], 'o', ms=12, mfc='none', mec=shade, mew=2.5)   # open circle
-    ax.set_title("P_raw (%s): grown areas (P_MIN = %g) vs. Mette's polygons" % (label, P_MIN))
+    ax.set_title("P_raw (%s): grown areas (P_MIN = %g) vs. WSP's polygons" % (label, P_MIN))
     ax.legend(fontsize=8, loc='best')
     if hardcopy:   # AFTER
-        fig.savefig('daugaard_voronoi_areas_vs_mette_%s%s_Pmin%g.png' % (label, SUFFIX, P_MIN), dpi=200, bbox_inches='tight')
+        fig.savefig('daugaard_voronoi_areas_vs_wsp_%s%s_Pmin%g.png' % (label, SUFFIX, P_MIN), dpi=200, bbox_inches='tight')
     plt.show()
 
 # %%
-# 10. Comparison with Mette's results
-# -----------------------------------
+# 10. Comparison with WSP's results
+# ---------------------------------
 #
-# Mette's deterministic single-number estimates per target polygon, against
+# WSP's deterministic single-number estimates per target polygon, against
 # the probabilistic P5/P50/P95 estimates from the three XLS posteriors.
 
 # %%
@@ -614,11 +615,12 @@ for label in xls_labels:
     print("=== %s ===" % label)
     rmu.compare_to_reference(prob_results[label], DAUGAARD_REFERENCE,
                              quantities=('overburden', 'raw_material'), hardcopy=hardcopy,
+                             reference_label='WSP (deterministic)',
                              f_name='daugaard_rawmaterial_comparison_%s%s' % (label, SUFFIX))
 
 # %%
 # Raw-material volume per target polygon: one bar per XLS posterior
-# (bar = P50, whiskers = P5-P95) next to Mette's estimate, and on the right
+# (bar = P50, whiskers = P5-P95) next to WSP's estimate, and on the right
 # the grown areas from 9b, one hatched bar per XLS posterior (each posterior's
 # own area).
 
@@ -632,14 +634,14 @@ for k, label in enumerate(xls_labels):
     ax.bar(x + (k - 1.5) * width, V[:, 1], width, yerr=[V[:, 1] - V[:, 0], V[:, 2] - V[:, 1]],
            capsize=4, color='C%d' % k, label=label)
 ax.bar(x + 1.5 * width, [DAUGAARD_REFERENCE[n]['raw_material'] for n in names], width,
-       color='0.5', label='Mette (deterministic)')
+       color='0.5', label='WSP (deterministic)')
 xa = len(names) + np.arange(len(AREA_NAMES))
 for k, label in enumerate(xls_labels):
     V = np.vstack(V_area_raw_material[label])
     ax.bar(xa + (k - 1) * width, V[:, 1], width, yerr=[V[:, 1] - V[:, 0], V[:, 2] - V[:, 1]],
            capsize=4, color='C%d' % k, hatch='//', label='grown areas (%s)' % label)
 ax.set_xticks(np.concatenate((x, xa)))
-ax.set_xticklabels(names + AREA_NAMES, rotation=30, ha='right')
+ax.set_xticklabels(['%s (WSP polygon)' % n for n in names] + AREA_NAMES, rotation=30, ha='right')
 ax.set_ylabel('Raw-material volume (m$^3$)')
 ax.set_title('Raw-material volume  (bar = P50, whiskers = P5-P95)')
 ax.grid(True, axis='y', ls='--', alpha=0.4)
@@ -664,8 +666,10 @@ plt.show()
 import sys
 sys.path.append(os.path.expanduser('~/PROGRAMMING/PROJECT_IDEAS/INTEGRATE_POST_3D/code'))
 from jointsim import integrate_jointsim
+import os
+os.environ["JOINTSIM_BACKEND"] = "jax"
 
-N_SIM = 50   # number of 3D realizations
+N_SIM = 500   # number of 3D realizations
 i_use_key='i_use_3d'
 
 f_post_h5_org = f_post['XLS_EM_BH']
@@ -674,7 +678,10 @@ if compute(f_post_h5_3D):
     # 11a. Copy the joint (tTEM + borehole) posterior file
     ig.copy_hdf5_file(f_post_h5_org, f_post_h5_3D)
     # 11b. Simulate N_SIM 3D realizations -> f_post_h5_3D:/i_use_3d
-    integrate_jointsim(f_post_h5_3D, n_sim=N_SIM, range_h=200.0, i_use_key=i_use_key)
+    # backend='jax': simulate on the GPU; parallel=True: compute the paths/neighbours/kriging
+    # weights of the realizations on all CPU cores, so the GPU is not left waiting
+    integrate_jointsim(f_post_h5_3D, n_sim=N_SIM, range_h=200.0, i_use_key=i_use_key,
+                       backend='jax', parallel=True)
     # 11c. Posterior statistics from /i_use_3d instead of /i_use
     ig.integrate_posterior_stats(f_post_h5_3D, i_use_key=i_use_key, showInfo=1)
 
@@ -693,7 +700,7 @@ if compute(f_post_h5_3D):
 #
 # - ``method='sounding'`` (default): the percentiles of each sounding are
 #   summed. This is the same as 9/9b and should give **the same numbers** as
-#   ``V_area_raw_material`` (grown areas) and ``prob_results`` (Mette's
+#   ``V_area_raw_material`` (grown areas) and ``prob_results`` (WSP's
 #   polygons). Both are checked below.
 # - ``method='realization'``: one total volume per realization (a column of
 #   ``/<i_use_key>``), and then the percentiles of those totals. With
@@ -725,10 +732,10 @@ for ia, area in enumerate(AREA_LIST[label_3d]):
         meta_snd['mean'] / 1000, meta_1d['mean'] / 1000, meta_3d['mean'] / 1000))
 V_qv_3d = np.array(V_qv_3d)   # (n_area, N_SIM) [m^3]
 
-# Mette's polygons: method='sounding' should reproduce prob_results from 9
+# WSP's polygons: method='sounding' should reproduce prob_results from 9
 for name, area in polygon_area.items():
     V_snd, _ = ig.query_volume(f_post_h5_3D, query_raw_material, area=area, showInfo=0)
-    print("%-8s Mette polygon: sounding %s, same as 9: %s" % (
+    print("%-8s WSP polygon: sounding %s, same as 9: %s" % (
         name, np.round(V_snd / 1000).astype(int),
         np.allclose(V_snd, prob_results[label_3d][name]['raw_material'])))
 
@@ -823,7 +830,7 @@ for label, f_post_h5 in [('1D', f_post_h5_org), ('3D', f_post_h5_3D)]:
 label_3d = 'XLS_EM_BH'   # the posterior that f_post_h5_3D is made from
 V_3d, bodies_3d = rmu.connected_volume_3d(f_post_h5_3D, AREA_LIST[label_3d], raw_classes=raw_classes,
                                           i_use_key=i_use_key, return_bodies=True)   # V_3d: (n_area, N_SIM) [m^3]
-METTE_NAMES = ['Area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lies in Mette's 'Area i+1'
+WSP_NAMES = ['Area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lies in WSP's 'Area i+1'
 
 # %%
 # Compare with ``ig.query_volume`` from 11c-2, realization by realization.
@@ -836,21 +843,21 @@ METTE_NAMES = ['Area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i l
 # layers between the depth nodes.)
 
 # %%
-for ia, name in enumerate(METTE_NAMES):
+for ia, name in enumerate(WSP_NAMES):
     frac = V_3d[ia] / np.where(V_qv_3d[ia] > 0, V_qv_3d[ia], np.nan)
     print("%-8s 3D P%s [1000 m^3]: connected %s | all (query_volume) %s | connected/all median %.2f" % (
         name, PCT, np.round(np.percentile(V_3d[ia], PCT) / 1000).astype(int),
         np.round(np.percentile(V_qv_3d[ia], PCT) / 1000).astype(int), np.nanmedian(frac)))
 
 # %%
-# Compare per area: Mette (single number), 1D probabilistic in Mette's polygon,
+# Compare per area: WSP (single number), 1D probabilistic in WSP's polygon,
 # 1D probabilistic in the grown area, and the 3D realizations in the grown area
 # (P5/P50/P95; the 3D volumes are also shown one dot per realization).
 
 # %%
 print("\nRaw-material volume [1000 m^3], P5 / P50 / P95 (%s, P_MIN = %g)" % (label_3d, P_MIN))
-print("%-8s %10s %22s %22s %22s" % ('area', 'Mette', '1D Mette polygon', '1D grown area', '3D grown area'))
-for ia, name in enumerate(METTE_NAMES):
+print("%-8s %10s %22s %22s %22s" % ('area', 'WSP', '1D WSP polygon', '1D probabilistic', '3D probabilistic'))
+for ia, name in enumerate(WSP_NAMES):
     V_1d_pol = prob_results[label_3d][name]['raw_material'] / 1000
     V_1d_area = V_area_raw_material[label_3d][ia] / 1000
     V_3d_pct = np.percentile(V_3d[ia], PCT) / 1000
@@ -858,9 +865,9 @@ for ia, name in enumerate(METTE_NAMES):
           '%.0f / %.0f / %.0f' % tuple(V_1d_pol), '%.0f / %.0f / %.0f' % tuple(V_1d_area),
           '%.0f / %.0f / %.0f' % tuple(V_3d_pct)))
 
-fig, axs = plt.subplots(1, len(METTE_NAMES), figsize=(13, 4.5))
-methods = ['1D\nMette polygon', '1D\ngrown area', '3D\ngrown area']
-for ia, (ax, name) in enumerate(zip(axs, METTE_NAMES)):
+fig, axs = plt.subplots(1, len(WSP_NAMES), figsize=(13, 4.5))
+methods = ['1D\nWSP polygon', '1D\nprobabilistic', '3D\nprobabilistic']
+for ia, (ax, name) in enumerate(zip(axs, WSP_NAMES)):
     V_all = [prob_results[label_3d][name]['raw_material'],
              V_area_raw_material[label_3d][ia],
              np.percentile(V_3d[ia], PCT)]
@@ -869,7 +876,7 @@ for ia, (ax, name) in enumerate(zip(axs, METTE_NAMES)):
                     color='C%d' % k, lw=2)
     ax.plot(2 + 0.15 * np.random.default_rng(ia).uniform(-1, 1, N_SIM), V_3d[ia], '.',
             color='C2', alpha=0.4, label='3D realizations')
-    ax.axhline(DAUGAARD_REFERENCE[name]['raw_material'], color='k', ls='--', label='Mette (deterministic)')
+    ax.axhline(DAUGAARD_REFERENCE[name]['raw_material'], color='k', ls='--', label='WSP (deterministic)')
     ax.set_xticks(range(len(methods)))
     ax.set_xticklabels(methods)
     ax.set_xlim(-0.5, len(methods) - 0.5)
@@ -889,36 +896,78 @@ plt.show()
 # realization, so its P5-P95 is the true range of the total. For 1D the P5
 # (P95) values are simply added, as if all soundings were at P5 (P95) at once,
 # so that range is too wide.
+#
+# Two figures, both with WSP's deterministic estimate:
+#
+# - in WSP's polygons: 1D and 3D. The 3D volume is all raw material in the
+#   polygon, per 3D realization (``ig.query_volume``, as for 1D).
+# - in the grown areas: 1D and 3D ("probabilistic"). The 3D volume is the
+#   raw-material body connected to the seed (``connected_volume_3d`` above).
 
 # %%
-V_tot = {'Mette': [DAUGAARD_REFERENCE[n]['raw_material'] * np.ones(3) for n in METTE_NAMES],
-         '1D\nMette polygon': [prob_results[label_3d][n]['raw_material'] for n in METTE_NAMES],
-         '1D\ngrown area': [V_area_raw_material[label_3d][ia] for ia in range(len(METTE_NAMES))],
-         '3D\ngrown area': [np.percentile(V_3d[ia], PCT) for ia in range(len(METTE_NAMES))]}
-fig, ax = plt.subplots(figsize=(8, 5))
-for k, (method, V) in enumerate(V_tot.items()):
-    V = np.vstack(V)   # (n_area, 3) = P5/P50/P95 per area
-    bottom = 0
-    for ia, name in enumerate(METTE_NAMES):
-        ax.bar(k, V[ia, 1], bottom=bottom, color='C%d' % ia, edgecolor='k', label=name if k == 0 else None)
-        bottom += V[ia, 1]
-    lo, hi = V[:, 0].sum(), V[:, 2].sum()
-    if method.startswith('3D'):
-        lo, hi = np.percentile(V_3d.sum(axis=0), [PCT[0], PCT[2]])   # total per realization
-    if method != 'Mette':
-        ax.errorbar(k, bottom, yerr=[[bottom - lo], [hi - bottom]], color='k', capsize=8, lw=2)
-    ax.text(k, max(hi, bottom), '%.1f M' % (bottom / 1e6), ha='center', va='bottom')
-    print("%-20s total raw material P50 = %.0f m^3, P5-P95 = %.0f - %.0f m^3" % (
-        method.replace('\n', ' '), bottom, lo, hi))
-ax.set_xticks(range(len(V_tot)))
-ax.set_xticklabels(list(V_tot))
-ax.set_ylabel('Total raw-material volume (m$^3$)')
-ax.set_title('Total raw material, Areas 1-3 (%s)' % label_3d)
-ax.grid(True, axis='y', ls='--', alpha=0.4)
-ax.legend()
-if hardcopy:
-    fig.savefig('daugaard_rawmat_volume_total%s_Pmin%g.png' % (SUFFIX, P_MIN), dpi=200, bbox_inches='tight')
-plt.show()
+# 3D realizations, WSP's polygons: one total volume per 3D realization
+V_pol_3d = np.array([ig.query_volume(f_post_h5_3D, query_raw_material, area=polygon_area[n],
+                                     method='realization', i_use_key=i_use_key, showInfo=0)[1]['V_real']
+                     for n in WSP_NAMES])   # (n_area, N_SIM) [m^3]
+
+WSP_LABEL = 'WSP\n(deterministic)'
+V_wsp = [DAUGAARD_REFERENCE[n]['raw_material'] * np.ones(3) for n in WSP_NAMES]
+V_tot_polygon = {WSP_LABEL: V_wsp,
+                 '1D\nWSP polygon': [prob_results[label_3d][n]['raw_material'] for n in WSP_NAMES],
+                 '3D\nWSP polygon': V_pol_3d}
+V_tot_grown = {WSP_LABEL: V_wsp,
+               '1D\nprobabilistic': [V_area_raw_material[label_3d][ia] for ia in range(len(WSP_NAMES))],
+               '3D\nprobabilistic': V_3d}
+
+
+def total_volume(V):
+    """V: list of P5/P50/P95 per area (1D, deterministic), or an (n_area, N_SIM) array of
+    volumes per 3D realization. Returns P (n_area, 3) = P5/P50/P95 per area, and lo, hi =
+    P5, P95 of the total: per realization for 3D, the sum of the P5 (P95) values for 1D."""
+    if isinstance(V, np.ndarray):   # 3D realizations
+        return (np.percentile(V, PCT, axis=1).T,) + tuple(np.percentile(V.sum(axis=0), [PCT[0], PCT[2]]))
+    P = np.vstack(V)
+    return P, P[:, 0].sum(), P[:, 2].sum()
+
+
+def plot_total_volume(V_tot, title, f_png, ymax=None):
+    """Stacked bars (P50 per area) of the total raw-material volume, whiskers = P5-P95 of the
+    total (see total_volume). V_tot = {method: V}."""
+    fig, ax = plt.subplots(figsize=(6.5, 5))
+    for k, (method, V) in enumerate(V_tot.items()):
+        P, lo, hi = total_volume(V)
+        bottom = 0
+        for ia, name in enumerate(WSP_NAMES):
+            ax.bar(k, P[ia, 1], bottom=bottom, color='C%d' % ia, edgecolor='k', label=name if k == 0 else None)
+            bottom += P[ia, 1]
+        if method != WSP_LABEL:
+            ax.errorbar(k, bottom, yerr=[[bottom - lo], [hi - bottom]], color='k', capsize=8, lw=2)
+        ax.annotate('%.1f M' % (bottom / 1e6), xy=(k, max(hi, bottom)), xytext=(0, 5),
+                    textcoords='offset points', ha='center', va='bottom')
+        print("%-20s total raw material P50 = %.0f m^3, P5-P95 = %.0f - %.0f m^3" % (
+            method.replace('\n', ' '), bottom, lo, hi))
+    ax.set_xticks(range(len(V_tot)))
+    ax.set_xticklabels(list(V_tot))
+    ax.set_ylabel('Total raw-material volume (m$^3$)')
+    ax.set_title(title)
+    if ymax is not None:
+        ax.set_ylim(0, ymax)
+    ax.grid(True, axis='y', ls='--', alpha=0.4)
+    ax.legend()
+    if hardcopy:
+        fig.savefig(f_png, dpi=200, bbox_inches='tight')
+    plt.show()
+
+
+# Same y-axis in both figures, so they can be compared side by side
+ymax = 1.12 * max(max(total_volume(V)[0][:, 1].sum(), total_volume(V)[2])
+                  for V in list(V_tot_polygon.values()) + list(V_tot_grown.values()))
+print("\nTotal raw material, WSP's polygons (%s)" % label_3d)
+plot_total_volume(V_tot_polygon, "Total raw material, WSP's polygons, Areas 1-3 (%s)" % label_3d,
+                  'daugaard_rawmat_volume_total_wsp_polygon%s.png' % SUFFIX, ymax=ymax)
+print("\nTotal raw material, grown areas (%s, P_MIN = %g)" % (label_3d, P_MIN))
+plot_total_volume(V_tot_grown, 'Total raw material, grown areas 1-3 (%s)' % label_3d,
+                  'daugaard_rawmat_volume_total_grown%s_Pmin%g.png' % (SUFFIX, P_MIN), ymax=ymax)
 
 # %%
 # 13. Movie of the 3D raw-material bodies
@@ -945,7 +994,7 @@ columns['values'] = np.zeros_like(columns['values'])   # keep all cells
 grid = ig.voronoi_columns_to_grid(columns)
 
 tree = cKDTree(np.column_stack((X, Y)))
-colors = [to_hex('C%d' % k) for k in range(len(METTE_NAMES))]   # same colours as the figures above
+colors = [to_hex('C%d' % k) for k in range(len(WSP_NAMES))]   # same colours as the figures above
 
 os.makedirs('movie_3d_bodies', exist_ok=True)
 pl = pv.Plotter(off_screen=True, window_size=(1920, 1080))
@@ -956,7 +1005,7 @@ for k, area in enumerate(AREA_LIST[label_3d]):   # grown-area outlines, on the s
     xy = np.array(area['polygon'].exterior.coords)
     pl.add_mesh(pv.lines_from_points(np.column_stack((xy, ELEVATION[tree.query(xy)[1]] + 1.0))),
                 color=colors[k], line_width=4)
-pl.add_legend([(n, c) for n, c in zip(METTE_NAMES, colors)], bcolor='white', size=(0.1, 0.12), loc='upper right')
+pl.add_legend([(n, c) for n, c in zip(WSP_NAMES, colors)], bcolor='white', size=(0.1, 0.12), loc='upper right')
 pl.add_text('Daugaard: connected raw-material bodies (class 5), %s, 3D realizations (vertical exaggeration 10x)'
             % label_3d, position='upper_left', font_size=14, color='k')
 pl.view_vector((0.15, -1, 0.9), viewup=(0, 0, 1))   # from the south, obliquely down
@@ -977,7 +1026,7 @@ for r in range(N_SIM):
     pl.add_mesh(body, scalars='area_id', cmap=ListedColormap(colors), clim=[0.5, len(colors) + 0.5],
                 show_scalar_bar=False, name='bodies')
     pl.add_text('Realization %2d / %d\n' % (r + 1, N_SIM) + '\n'.join(
-        '%s: %.2f million m³' % (n, V_3d[k, r] / 1e6) for k, n in enumerate(METTE_NAMES)),
+        '%s: %.2f million m³' % (n, V_3d[k, r] / 1e6) for k, n in enumerate(WSP_NAMES)),
         position='lower_left', font_size=16, color='k', name='info')
     pl.camera_position = cam
     pl.screenshot('movie_3d_bodies/frame_%03d.png' % r)
@@ -993,7 +1042,7 @@ print("Wrote %d frames to movie_3d_bodies/" % N_SIM)
 # estimate is, sub-area by sub-area, and how much the boreholes and the tTEM
 # data each contribute (BH vs. EM vs. EM+BH).
 #
-# Mette's deterministic estimate was capped at the depth documented by the
+# WSP's deterministic estimate was capped at the depth documented by the
 # raw-material boreholes, even where the tTEM inversion suggested raw
 # material could extend deeper. The probabilistic estimate is not capped
 # this way, so a larger estimate is expected -- a methodological difference,

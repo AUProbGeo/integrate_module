@@ -408,7 +408,8 @@ def posterior_volume_montecarlo(f_post_h5, polygon, raw_classes, coarse_classes,
 # ----------------------------------------------------------------------
 
 def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw_material', 'coarser'),
-                          quantity_labels=None, hardcopy=False, f_name='comparison'):
+                          quantity_labels=None, hardcopy=False, f_name='comparison',
+                          reference_label='Old (deterministic)'):
     """
     Print a comparison table and plot an error-bar chart of the old
     deterministic single-number estimates against the new probabilistic
@@ -430,6 +431,9 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
     hardcopy : bool
     f_name : str
         Base filename for the saved figure (if hardcopy).
+    reference_label : str
+        Label of the reference estimates in the table and the legend,
+        e.g. 'WSP (deterministic)'.
 
     Returns
     -------
@@ -454,7 +458,7 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
     print("=" * 100)
     for q in quantities:
         print("\n-- %s --" % quantity_labels.get(q, q))
-        print("%-20s %18s %28s" % ("Area", "Old (deterministic)", "New: P5 / P50 / P95 (probabilistic)"))
+        print("%-20s %18s %28s" % ("Area", reference_label, "New: P5 / P50 / P95 (probabilistic)"))
         for name in names:
             old_val = reference[name].get(q, np.nan)
             p5, p50, p95 = prob_results[name][q]
@@ -475,7 +479,7 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
         p95 = np.array([prob_results[n][q][2] for n in names])
 
         fig, ax = plt.subplots(figsize=(7, 5))
-        ax.bar(x - width / 2, old_vals, width, color='0.7', label='Old (deterministic)')
+        ax.bar(x - width / 2, old_vals, width, color='0.7', label=reference_label)
         ax.bar(x + width / 2, p50, width, color='C0', label='New (probabilistic, P50, P5-P95)',
                yerr=[p50 - p5, p95 - p50], capsize=4, ecolor='k')
         ax.set_xticks(x)

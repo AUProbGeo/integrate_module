@@ -155,7 +155,7 @@ for i in range(0, len(BHOLES), n_plots_per_figure):
 # by area.
 
 # %%
-f_shp_sdrfelding = os.path.join('ReferenceProjects', 'Integrate_Daugaard_Sdr_Felding', 'Sdr_Felding_delområde.shp')
+f_shp_sdrfelding = os.path.join('Integrate_Daugaard_Sdr_Felding', 'Sdr_Felding_delområde.shp')
 polygons = rmu.load_target_polygons(f_shp_sdrfelding, name_field='Delområde')
 # Give the single sub-area a clearer name for the comparison table
 polygons = {'Sdr. Felding': list(polygons.values())[0]}
