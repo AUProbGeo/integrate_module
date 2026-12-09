@@ -75,7 +75,8 @@ N = 2_000_000 +2
 #N = 5_000_00 
 #N = 50_001
 N = 5_000_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
-N = 11_000
+N = 100_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
+N = 4_000_000
 inflateNoise = 2     # multiply the tTEM data std by this (0 = use as-is)
 reuse_h5 = False      # True: reuse existing HDF5 files; False: delete them and recompute everything
 
