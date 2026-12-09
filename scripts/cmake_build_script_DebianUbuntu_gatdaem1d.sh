@@ -26,11 +26,25 @@ $PREFIX sh -c '
 		apt-get autoremove -y'
 
 ## 1. Clone the ga-aem repository from Github
+# A ga-aem directory without CMakeLists.txt is a leftover from an interrupted
+# or failed clone; remove it if it is not a git checkout, so it can be re-cloned.
+if test -d ga-aem && ! test -f ga-aem/CMakeLists.txt && ! test -d ga-aem/.git
+then
+	echo "ga-aem exists but contains no source (leftover from a failed clone) - removing it"
+	rm -rf ga-aem
+fi
 if ! test -d ga-aem
 then
 	git clone --recursive https://github.com/GeoscienceAustralia/ga-aem.git
 fi
 cd ga-aem
+# Make sure submodules are present (e.g. if the repo was cloned without --recursive)
+git submodule update --init --recursive
+if ! test -f CMakeLists.txt
+then
+	echo "ERROR: $PWD has no CMakeLists.txt - delete the ga-aem directory and rerun this script"
+	exit 1
+fi
 
 ## 2. Compile GA-AEM
 
