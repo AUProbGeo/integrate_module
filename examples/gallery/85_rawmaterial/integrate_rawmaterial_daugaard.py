@@ -982,8 +982,8 @@ plot_total_volume(V_tot_grown, 'Total raw material, grown areas 1-3 (%s)' % labe
 # elevation. Fixed
 # camera, so the frames differ only by the bodies. The frames are written to
 # ``<f_post_h5_3D without .h5>_bodies_Pmin<P_MIN>/frame_###.png`` (e.g.
-# ``DAUGAARD_POST_XLS_EM_BH...N50_3D_bodies_Pmin0.05/``) and assembled into an
-# MP4 afterwards (e.g. in FilmCraft, 0.5 s per frame).
+# ``DAUGAARD_POST_XLS_EM_BH...N50_3D_bodies_Pmin0.05/``), and then encoded with
+# ffmpeg into ``<same name>.mp4`` (2 frames per second).
 
 # %%
 import pyvista as pv
@@ -1038,6 +1038,24 @@ for r in range(N_SIM):
     pl.screenshot(os.path.join(d_movie, 'frame_%03d.png' % r))
 pl.close()
 print("Wrote %d frames to %s/" % (N_SIM, d_movie))
+
+# %%
+# Encode the frames as an MP4 with ffmpeg (same name as the frame folder,
+# + ``.mp4``). Without ffmpeg only the frames are written.
+
+# %%
+import shutil
+import subprocess
+
+FPS = 2   # frames per second (2 -> 0.5 s per realization)
+f_mp4 = d_movie + '.mp4'
+if shutil.which('ffmpeg'):
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS),
+                    '-i', os.path.join(d_movie, 'frame_%03d.png'),
+                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', f_mp4], check=True)
+    print("Wrote %s (%d frames, %g fps)" % (f_mp4, N_SIM, FPS))
+else:
+    print("ffmpeg not found: frames only, in %s/" % d_movie)
 
 # %%
 # Discussion
