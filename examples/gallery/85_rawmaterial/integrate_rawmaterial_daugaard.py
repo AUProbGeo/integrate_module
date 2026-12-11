@@ -71,12 +71,13 @@ import integrate_rawmaterial_utils as rmu
 
 hardcopy = True
 
-N = 2_000_000 +2
-#N = 5_000_00 
 #N = 50_001
-N = 5_000_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
 N = 100_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
-N = 4_000_000
+N = 500_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
+#N = 2_000_000 
+#N = 4_000_000
+#N = 5_000_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
+
 inflateNoise = 2     # multiply the tTEM data std by this (0 = use as-is)
 reuse_h5 = False      # True: reuse existing HDF5 files; False: delete them and recompute everything
 
@@ -671,6 +672,8 @@ import os
 os.environ["JOINTSIM_BACKEND"] = "jax"
 
 N_SIM = 500   # number of 3D realizations
+range_h = 200.0   # m; horizontal correlation range for the 3D realizations
+range_h = 1000.0   # m; horizontal correlation range for the 3D realizations
 i_use_key='i_use_3d'
 
 f_post_h5_org = f_post['XLS_EM_BH']
@@ -681,7 +684,7 @@ if compute(f_post_h5_3D):
     # 11b. Simulate N_SIM 3D realizations -> f_post_h5_3D:/i_use_3d
     # backend='jax': simulate on the GPU; parallel=True: compute the paths/neighbours/kriging
     # weights of the realizations on all CPU cores, so the GPU is not left waiting
-    integrate_jointsim(f_post_h5_3D, n_sim=N_SIM, range_h=200.0, i_use_key=i_use_key,
+    integrate_jointsim(f_post_h5_3D, n_sim=N_SIM, range_h=range_h, i_use_key=i_use_key,
                        backend='jax', parallel=True)
     # 11c. Posterior statistics from /i_use_3d instead of /i_use
     ig.integrate_posterior_stats(f_post_h5_3D, i_use_key=i_use_key, showInfo=1)
@@ -978,8 +981,9 @@ plot_total_volume(V_tot_grown, 'Total raw material, grown areas 1-3 (%s)' % labe
 # areas (from section 12), with the grown-area outlines drawn at the surface
 # elevation. Fixed
 # camera, so the frames differ only by the bodies. The frames are written to
-# ``movie_3d_bodies/frame_###.png`` and assembled into an MP4 afterwards
-# (e.g. in FilmCraft, 0.5 s per frame).
+# ``<f_post_h5_3D without .h5>_bodies_Pmin<P_MIN>/frame_###.png`` (e.g.
+# ``DAUGAARD_POST_XLS_EM_BH...N50_3D_bodies_Pmin0.05/``) and assembled into an
+# MP4 afterwards (e.g. in FilmCraft, 0.5 s per frame).
 
 # %%
 import pyvista as pv
@@ -997,7 +1001,8 @@ grid = ig.voronoi_columns_to_grid(columns)
 tree = cKDTree(np.column_stack((X, Y)))
 colors = [to_hex('C%d' % k) for k in range(len(WSP_NAMES))]   # same colours as the figures above
 
-os.makedirs('movie_3d_bodies', exist_ok=True)
+d_movie = f_post_h5_3D.replace('.h5', '_bodies_Pmin%g' % P_MIN)   # one frame folder per 3D posterior and P_MIN
+os.makedirs(d_movie, exist_ok=True)
 pl = pv.Plotter(off_screen=True, window_size=(1920, 1080))
 pl.set_background('white')
 pl.enable_depth_peeling()
@@ -1030,9 +1035,9 @@ for r in range(N_SIM):
         '%s: %.2f million m³' % (n, V_3d[k, r] / 1e6) for k, n in enumerate(WSP_NAMES)),
         position='lower_left', font_size=16, color='k', name='info')
     pl.camera_position = cam
-    pl.screenshot('movie_3d_bodies/frame_%03d.png' % r)
+    pl.screenshot(os.path.join(d_movie, 'frame_%03d.png' % r))
 pl.close()
-print("Wrote %d frames to movie_3d_bodies/" % N_SIM)
+print("Wrote %d frames to %s/" % (N_SIM, d_movie))
 
 # %%
 # Discussion
