@@ -567,7 +567,7 @@ Written for each continuous model parameter ``/Mx`` (``is_discrete=0``) by
    * - /Mx/Median
      - [Np, Nm]
      - always
-     - Median of the posterior realizations.
+     - Median of the posterior realizations. Like the other statistics it is NaN where any realization is NaN (e.g. the unused layers of the sparse layer parameters in /M2).
    * - /Mx/Std
      - [Np, Nm]
      - always

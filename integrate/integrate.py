@@ -732,18 +732,25 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
                     # One sort serves both the median and the trimmed harmonic
                     # mean. 1/m is decreasing, so trimming the sorted m
                     # symmetrically trims the same samples as sorting 1/m.
-                    m_sorted = np.sort(np.maximum(m_post, 1e-10), axis=1)
+                    m_sorted = np.sort(m_post, axis=1)
+                    # NaN sorts last: the order statistics are NaN, as the other
+                    # statistics, if any realization is NaN
+                    has_nan = np.isnan(m_sorted[:, -1, :])
+                    if nr % 2 == 1:
+                        median = m_sorted[:, i_mid, :]
+                    else:
+                        median = 0.5 * (m_sorted[:, i_mid - 1, :] + m_sorted[:, i_mid, :])
+                    M_median[ip_batch, :] = np.where(has_nan, np.nan, median)
+                    # log and 1/m need positive values (clipping keeps the order)
+                    m_sorted = np.maximum(m_sorted, 1e-10)
                     log_m = np.log(m_sorted)                              # one log for LogMean and LogStd
                     M_mean[ip_batch, :] = np.mean(m_post, axis=1)
                     M_std[ip_batch, :] = np.std(m_post, axis=1)
-                    if nr % 2 == 1:
-                        M_median[ip_batch, :] = m_sorted[:, i_mid, :]
-                    else:
-                        M_median[ip_batch, :] = 0.5 * (m_sorted[:, i_mid - 1, :] + m_sorted[:, i_mid, :])
                     # float64 accumulation: float32 sums of logs lose ~1e-5 relative accuracy
                     M_logmean[ip_batch, :] = np.exp(np.mean(log_m, axis=1, dtype=np.float64))
                     M_logstd[ip_batch, :] = np.std(log_m, axis=1, dtype=np.float64) / np.log(10.0)
-                    M_harmonicmean[ip_batch, :] = 1.0 / np.mean(1.0 / m_sorted[:, k_trim:nr - k_trim, :], axis=1, dtype=np.float64)
+                    harmonicmean = 1.0 / np.mean(1.0 / m_sorted[:, k_trim:nr - k_trim, :], axis=1, dtype=np.float64)
+                    M_harmonicmean[ip_batch, :] = np.where(has_nan, np.nan, harmonicmean)
                     if computeKL_continuous:
                         # Posterior histograms for all soundings in the batch at
                         # once, with the same bins as np.histogram: [b_i, b_i+1),

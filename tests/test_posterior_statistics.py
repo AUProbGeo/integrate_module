@@ -41,3 +41,22 @@ def test_plot_cumulative_thickness_uses_im(tmp_path):
     fig = ig.plot_posterior_cumulative_thickness(f_post_h5, im=1, icat=[1])
     np.testing.assert_allclose(fig.axes[0].collections[0].get_array(), [40, 20])
     plt.close(fig)
+
+
+@pytest.mark.parametrize("nr", [20, 21])
+def test_continuous_statistics(tmp_path, nr):
+    rng = np.random.default_rng(1)
+    M = rng.normal(-5, 2, (100, 3))             # negative values, e.g. an elevation
+    M[:, 1] = rng.lognormal(4, 1, 100)          # positive
+    M[:, 2] = rng.lognormal(4, 1, 100)
+    M[::2, 2] = np.nan                          # NaN padding
+    i_use = np.stack([rng.choice(100, nr), np.arange(1, 2 * nr, 2)])   # sounding 1: no NaN
+    f_post_h5 = _post(tmp_path, i_use, M1=(M, dict(is_discrete=0)))
+    ig.integrate_posterior_stats(f_post_h5, showInfo=-1)
+    with h5py.File(f_post_h5, "r") as f:
+        median, mean, harmonic = (f["M1/" + k][:] for k in ("Median", "Mean", "HarmonicMean"))
+    expected = np.median(M[i_use], axis=1)
+    assert np.isnan(expected[0, 2]) and np.isfinite(expected[1, 2])
+    np.testing.assert_allclose(median, expected, rtol=1e-5)
+    np.testing.assert_allclose(mean, np.mean(M[i_use], axis=1), rtol=1e-5)
+    np.testing.assert_array_equal(np.isnan(harmonic), np.isnan(expected))
