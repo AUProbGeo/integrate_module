@@ -195,7 +195,8 @@ Cross-model depth bounds
     model.  For each realization, the value of that scalar model is used as
     the maximum / minimum depth of the interval.  This enables constraints like "Sand
     above the water table" where the depth cutoff varies per realization.
-    These may be combined with fixed ``depth_min`` / ``depth_max``.
+    These may be combined with fixed ``depth_min`` / ``depth_max``: the tighter
+    of the two bounds is then used for each realization.
 
 
 Percentile Query Format

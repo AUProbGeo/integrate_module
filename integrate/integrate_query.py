@@ -116,6 +116,23 @@ def _first_occurrence_thickness(condition, t):
     return metric
 
 
+def _depth_bound(metric_def, field, tightest, scalar_model_values):
+    """
+    Depth bound of a query: ``field`` (fixed), ``field + '_im'`` (per realization, from
+    a scalar model), or the ``tightest`` (np.minimum/np.maximum) of both if both are given.
+    None if there is no bound.
+    """
+    fixed = metric_def.get(field, None)
+    im = metric_def.get(field + '_im', None)
+    if im is None:
+        return fixed
+    if not scalar_model_values or im not in scalar_model_values:
+        raise ValueError("%s_im=%s in query: model M%s is not a scalar model (one value per "
+                         "realization)" % (field, im, im))
+    values = scalar_model_values[im]
+    return values if fixed is None else tightest(values, fixed)
+
+
 def _compute_metric(M_samples, z, metric_def, scalar_model_values=None):
     """
     Compute the raw per-realization metric value for a model.
@@ -142,14 +159,8 @@ def _compute_metric(M_samples, z, metric_def, scalar_model_values=None):
         ('first_occurrence'), or the block that starts at the surface or at
         ``depth_min`` ('from_surface', 0 if there is none).
     """
-    depth_min = metric_def.get('depth_min', None)
-    depth_max = metric_def.get('depth_max', None)
-
-    if scalar_model_values:
-        if 'depth_max_im' in metric_def:
-            depth_max = scalar_model_values.get(metric_def['depth_max_im'], depth_max)
-        if 'depth_min_im' in metric_def:
-            depth_min = scalar_model_values.get(metric_def['depth_min_im'], depth_min)
+    depth_min = _depth_bound(metric_def, 'depth_min', np.maximum, scalar_model_values)
+    depth_max = _depth_bound(metric_def, 'depth_max', np.minimum, scalar_model_values)
 
     t, layer_mask = _get_clipped_thickness(z, depth_min, depth_max)
     n_layers = len(z) - 1
@@ -230,7 +241,7 @@ def _collect_needed_ims(items):
     for c in items:
         needed.add(c['im'])
         for field in ('depth_max_im', 'depth_min_im'):
-            if field in c:
+            if c.get(field) is not None:
                 needed.add(c[field])
     return needed
 
