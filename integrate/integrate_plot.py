@@ -464,6 +464,7 @@ def plot_xy(values, X=None, Y=None,
         ax.set_ylabel(ylabel)
     ax.set_aspect('equal')
     ax.grid(True, linestyle='--', alpha=0.5)
+    fig.sca(ax)         # plt.plot() after this call draws on the map, not the colorbar
 
     # --- Hardcopy ---
     if hardcopy:
@@ -1007,6 +1008,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         cbar.ax.invert_yaxis()
         if fontsize is not None:
             cbar.ax.tick_params(labelsize=fontsize)
+        fig.sca(ax)     # plt.plot() after this call draws on the map, not the colorbar
 
     print(title)
 
