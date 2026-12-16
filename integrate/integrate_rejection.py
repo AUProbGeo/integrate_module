@@ -1188,7 +1188,7 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
             else:
                 T_i = float(T_base_arr[i])
             T_types[i] = T_i
-            # T_i is inf only if all L_i are NaN: then data type i is left out
+            # T_i is inf only if no L_i is finite: then data type i is left out
             if np.isfinite(T_i):
                 L_T += L_i / T_i
         T = np.nanmax(T_types) if np.any(~np.isnan(T_types)) else np.nan

@@ -157,12 +157,13 @@ def _logl_T_est_jax(L, N_above, P_acc_lev):
 
     Estimates an annealing temperature from the log-likelihood vector L.
     Uses jax.lax.dynamic_index_in_dim for a data-dependent index that is
-    still JIT-safe.  Returns jnp.inf when all L values are NaN, enforces T>=1
-    otherwise.
+    still JIT-safe.  Only finite values are used (see logl_T_est).  Returns
+    jnp.inf when there are none, enforces T>=1 otherwise.
     """
-    L_norm = L - jnp.nanmax(L)                            # shift so max = 0
+    L_finite = jnp.where(jnp.isfinite(L), L, jnp.nan)
+    L_norm = L_finite - jnp.nanmax(L_finite)              # shift so max = 0
     sorted_L = jnp.sort(L_norm)                           # NaN sorts to end in XLA
-    n_valid = jnp.sum(~jnp.isnan(L)).astype(jnp.int32)
+    n_valid = jnp.sum(jnp.isfinite(L)).astype(jnp.int32)
     idx = jnp.maximum(jnp.array(0, jnp.int32), n_valid - N_above - 1)
     logL_lev = jax.lax.dynamic_index_in_dim(sorted_L, idx, axis=0, keepdims=False)
     T_est = logL_lev / jnp.log(P_acc_lev)

@@ -143,17 +143,18 @@ def logl_T_est(logL, N_above=10, P_acc_lev=0.2):
 
     Notes
     -----
-    The function sorts the logL array in ascending order after normalizing the data 
-    by subtracting the maximum value from each element. It then removes any NaN values 
-    from the sorted array. If the sorted array is not empty, it calculates T_est based 
-    on the N_above+1th last element in the sorted array and the natural logarithm of 
-    P_acc_lev. If the sorted array is empty, it sets T_est to infinity.
+    Only finite values are used: logL is NaN or -inf for realizations that cannot
+    explain the data (zero likelihood), whatever the temperature. The finite values are
+    sorted, relative to their maximum, and T_est is set from the (N_above+1)th largest
+    and the natural logarithm of P_acc_lev. With N_above or fewer finite values the
+    smallest of them is used. If there are no finite values, T_est is infinity.
     """
-    sorted_logL = np.sort(logL - np.nanmax(logL))
-    sorted_logL = sorted_logL[~np.isnan(sorted_logL)]
-    
+    logL = np.asarray(logL)
+    sorted_logL = np.sort(logL[np.isfinite(logL)])
+
     if sorted_logL.size > 0:
-        logL_lev = sorted_logL[-N_above-1]
+        sorted_logL = sorted_logL - sorted_logL[-1]
+        logL_lev = sorted_logL[max(sorted_logL.size - N_above - 1, 0)]
         T_est = logL_lev / np.log(P_acc_lev)
         T_est = np.nanmax([1, T_est])
     else:
