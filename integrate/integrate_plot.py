@@ -1481,6 +1481,19 @@ def _profile_mesh(xaxis, ii, X, Y, ELEVATION, z):
     return x, Xc, Zc
 
 
+def _not_inverted(f_post):
+    """
+    True for each sounding that was not inverted (e.g. outside ``ip_range``).
+
+    ``/i_use`` holds random prior indices there. T alone does not tell: it can also be NaN
+    for an inverted sounding without active data, but then the evidence EV is finite.
+    """
+    out = np.isnan(np.asarray(f_post['/T'][:], dtype=float).ravel())
+    if '/EV' in f_post:
+        out &= np.isnan(np.asarray(f_post['/EV'][:], dtype=float).ravel())
+    return out
+
+
 def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=None, seed=None,
                          plot_prior=False, i_use_key='i_use', i_realization=None):
     """
@@ -1498,9 +1511,12 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
     (all soundings, subset by ``ii``).
     If ``plot_prior`` is True, the indices are replaced by random prior indices of the same
     shape, so the panel shows prior (not posterior) realizations.
+
+    Soundings that were not inverted are NaN when the indices come from ``/i_use``.
     """
     ii = np.asarray(ii, dtype=int)
     n_loc = len(ii)
+    skip = np.zeros(n_loc, dtype=bool)
 
     if i_plot_realization is None:
         with h5py.File(f_post_h5, 'r') as f_post:
@@ -1508,6 +1524,8 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
                 raise KeyError("'%s' has no /%s dataset; run the posterior sampling first "
                                "or pass i_plot_realization" % (f_post_h5, i_use_key))
             i_use = f_post[i_use_key][:]
+            if i_use_key == 'i_use' and not plot_prior and '/T' in f_post:
+                skip = _not_inverted(f_post)[ii]
         nd, nr = i_use.shape
         rng = np.random.default_rng(seed)
         if plot_prior:
@@ -1546,7 +1564,11 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
             M_u = f_prior[Mstr][:][u, :]
         else:
             M_u = f_prior[Mstr][u, :]
-    return M_u[inv].T
+    M = M_u[inv]
+    if skip.any():
+        M = M.astype(float)
+        M[skip] = np.nan
+    return M.T
 
 
 def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index', gap_threshold=None, panels=None, **kwargs):
@@ -4566,6 +4588,10 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
 
         if i_plot < 0 or i_plot >= n_data:
             print("plot_post_stats: i_plot=%d out of bounds [0, %d)" % (i_plot, n_data))
+            return
+
+        if '/T' in f_post and _not_inverted(f_post)[i_plot]:
+            print("plot_post_stats: data point i_plot=%d was not inverted, nothing to plot" % i_plot)
             return
 
         # Get accepted indices for this data point
