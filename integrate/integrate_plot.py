@@ -3617,9 +3617,9 @@ def plot_data_prior(f_prior_data_h5,
     if 'hardcopy' not in kwargs:
         kwargs['hardcopy'] = True
     if kwargs['hardcopy']:
-        # strip the filename from f_data_h5
+        # in the folder of f_data_h5
         pt_tag = '_'.join(plot_type)
-        plt.savefig('%s_%s_id%d_%s_%s.png' % (os.path.splitext(f_data_h5)[0],os.path.splitext(f_prior_data_h5)[0],id,d_str,pt_tag), bbox_inches='tight')
+        plt.savefig('%s_%s_id%d_%s_%s.png' % (os.path.splitext(f_data_h5)[0],os.path.splitext(os.path.basename(f_prior_data_h5))[0],id,d_str,pt_tag), bbox_inches='tight')
     plt.show()
     
     return True
@@ -3690,7 +3690,7 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
     
     ## Check if the data file f_data_h5 exists
     if not os.path.exists(f_post_h5):
-        print("plot_data: File %s does not exist" % f_data_h5)
+        print("plot_data_prior_post: File %s does not exist" % f_post_h5)
         return
 
 
@@ -3765,79 +3765,61 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
                 else:
                     d_std = np.zeros(d_obs.shape)
 
-            if i_plot==-1:
-                # get 400 random unique index of d_obs
-                i_use = np.random.choice(d_obs.shape[0], nr, replace=False)
+            ns, ndata = d_obs.shape
+            if i_plot>-1:
+                if _not_inverted(f_post)[i_plot]:
+                    print("plot_data_prior_post: data point i_plot=%d was not inverted, nothing to plot" % i_plot)
+                    return
+                i_use = f_post['/i_use'][i_plot].flatten()[0:nr]
+                nr = len(i_use)
+                d_post = np.zeros((nr,ndata))
+                for i in range(nr):
+                    d_post[i]=f_prior[Dkey][i_use[i],:]
             else:
-                nr = np.min([nr,d_obs.shape[0]])
-                i_use = f_post['/i_use'][i_plot,0:nr]
-                i_use = i_use.flatten()
-            nr=len(i_use)
+                # random data points, and no posterior
+                i_d = np.random.choice(ns, min(nr, ns), replace=False)
 
-            ns,ndata = f_data['/%s' % Dkey]['d_obs'].shape
-            d_post = np.zeros((nr,ndata))
-            d_prior = np.zeros((nr,ndata))
-
+            # random prior realizations
             N = f_prior[Dkey].shape[0]
-            # set id_plot to be nr random locagtions in 1:ndata
             i_prior_plot = np.random.randint(0,N,nr)
+            d_prior = np.zeros((nr,ndata))
             for i in range(nr):
                 d_prior[i]=f_prior[Dkey][i_prior_plot[i],:]
-                if i_plot>-1:
-                    d_post[i]=f_prior[Dkey][i_use[i],:]
 
-            #i_plot=[]
             fig, ax = plt.subplots(1,1,figsize=(7,7))
             if ndata>1:
-                if is_log:
-                    if showInfo>1:
-                        print('plot_data_prior_post: Plotting log10(d_prior)')
-                        print('This is not implemented yet')
-                    ax.plot(d_prior.T,'-',linewidth=.2, label='d_prior', color=cols[0])
-                    ax.plot(d_post.T,'-',linewidth=.2, label='d_prior', color=cols[1])
-                    ax.plot(d_obs[i_plot,:],'.',markersize=6, label='d_obs', color=cols[2])
+                plot = ax.plot if is_log else ax.semilogy
+                plot(d_prior.T,'-',linewidth=.2, label='d_prior', color=cols[0])
+
+                if i_plot>-1:
+                    plot(d_post.T,'-',linewidth=.2, label='d_post', color=cols[1])
+                    plot(d_obs[i_plot,:],'.',markersize=6, label='d_obs', color=cols[2])
                     try:
-                        ax.plot(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                        ax.plot(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
+                        plot(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
+                        plot(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
                     except:
                         pass
-                    plt.ylabel(data_label, **fs_kw)
                 else:
-                    ax.semilogy(d_prior.T,'-',linewidth=.2, label='d_prior', color=cols[0])
+                    plot(d_obs[i_d,:].T,'-',linewidth=1, label='d_obs', color=cols[2])
+                    plot(d_obs[i_d,:].T,'*',linewidth=1, label='d_obs', color=cols[2])
 
-                    if i_plot>-1:
-                        ax.semilogy(d_post.T,'-',linewidth=.2, label='d_prior', color=cols[1])
-
-                        ax.semilogy(d_obs[i_plot,:],'.',markersize=6, label='d_obs', color=cols[2])
-                        try:
-                            ax.semilogy(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                            ax.semilogy(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                        except:
-                            pass
-                    else:
-                        # select nr random unqiue index of d_obs
-                        i_d = np.random.choice(d_obs.shape[0], nr, replace=False)
-                        if is_log:
-                            ax.plot(d_obs[i_d,:].T,'-',linewidth=.1, label='d_obs', color=cols[2])
-                            ax.plot(d_obs[i_d,:].T,'*',linewidth=.1, label='d_obs', color=cols[2])
-                        else:
-                            ax.semilogy(d_obs[i_d,:].T,'-',linewidth=1, label='d_obs', color=cols[2])
-                            ax.semilogy(d_obs[i_d,:].T,'*',linewidth=1, label='d_obs', color=cols[2])
-
-                    if ylim is not None:
-                        plt.ylim(ylim)
-                    plt.ylabel(data_label, **fs_kw)
-                    plt.xlabel('Data #', **fs_kw)
-                    if fontsize is not None:
-                        ax.tick_params(labelsize=fontsize)
-                    plt.grid()
-
+                if ylim is not None:
+                    plt.ylim(ylim)
+                plt.ylabel(data_label, **fs_kw)
+                plt.xlabel('Data #', **fs_kw)
+                if fontsize is not None:
+                    ax.tick_params(labelsize=fontsize)
+                plt.grid()
 
             else:
                 # nadat=1
                 plt.hist(d_prior.flatten(), bins=50, alpha=0.5, color=cols[0], label='d_prior', density=True)
-                plt.hist(d_post.flatten(), bins=50, alpha=0.5, color=cols[1], label='d_post', density=True)
-                plt.plot([d_obs[i_plot],d_obs[i_plot]], [0, plt.ylim()[1]], 'r-', label='d_obs', linewidth=2)
+                if i_plot>-1:
+                    plt.hist(d_post.flatten(), bins=50, alpha=0.5, color=cols[1], label='d_post', density=True)
+                    plt.plot([d_obs[i_plot],d_obs[i_plot]], [0, plt.ylim()[1]], 'r-', label='d_obs', linewidth=2)
+                else:
+                    d_obs_plot = d_obs[i_d].flatten()
+                    plt.hist(d_obs_plot[np.isfinite(d_obs_plot)], bins=50, alpha=0.5, color=cols[2], label='d_obs', density=True)
 
                 plt.xlabel(data_label, **fs_kw)
                 plt.ylabel('PDF', **fs_kw)
