@@ -57,6 +57,40 @@ def _get_clipped_thickness(z, depth_min, depth_max):
         return t, t > 0
 
 
+_COMPARISONS = {'<': np.less, '<=': np.less_equal, '>': np.greater, '>=': np.greater_equal}
+
+# Values accepted in queries, for callers that validate a query before running it
+COMPARISONS = tuple(_COMPARISONS)
+THICKNESS_MODES = ('cumulative', 'first_occurrence', 'from_surface')
+
+
+def _compare(values, comparison, threshold):
+    """Compare values with a threshold; raise ValueError if the operator is unknown."""
+    if comparison not in _COMPARISONS:
+        raise ValueError("Unknown comparison %r in query: use one of %s"
+                         % (comparison, ', '.join(COMPARISONS)))
+    return _COMPARISONS[comparison](values, threshold)
+
+
+def _from_surface_thickness(condition, t):
+    """
+    Thickness of the contiguous True run that starts at the top, per sample row.
+
+    Parameters
+    ----------
+    condition : ndarray (N_samples, N_layers) bool
+    t : ndarray (N_layers,) or (N_samples, N_layers) float
+        Thickness inside the depth interval. Layers with thickness 0 are outside it.
+
+    Returns
+    -------
+    metric : ndarray (N_samples,) float
+        0 where the first layer in the interval is not True.
+    """
+    run = np.logical_and.accumulate(condition | (t <= 0), axis=1)
+    return (run * t).sum(axis=1)
+
+
 def _first_occurrence_thickness(condition, t):
     """
     Thickness of the first contiguous True run per sample row.
@@ -103,8 +137,10 @@ def _compute_metric(M_samples, z, metric_def, scalar_model_values=None):
     -------
     metric : ndarray (N_samples,)
         For scalar models: raw model value per realization.
-        For depth models: cumulative or first-occurrence thickness [m] of
-        layers satisfying the class/value condition.
+        For depth models: thickness [m] of layers satisfying the class/value
+        condition: all ('cumulative'), the first contiguous block at any depth
+        ('first_occurrence'), or the block that starts at the surface or at
+        ``depth_min`` ('from_surface', 0 if there is none).
     """
     depth_min = metric_def.get('depth_min', None)
     depth_max = metric_def.get('depth_max', None)
@@ -132,15 +168,19 @@ def _compute_metric(M_samples, z, metric_def, scalar_model_values=None):
     if 'classes' in metric_def:
         condition = np.isin(np.round(M_sel).astype(int), metric_def['classes'])
     else:
-        v_cmp = metric_def.get('value_comparison', '<')
-        v_thr = metric_def.get('value_threshold', 0.0)
-        condition = M_sel < v_thr if v_cmp == '<' else M_sel > v_thr
+        condition = _compare(M_sel, metric_def.get('value_comparison', '<'),
+                             metric_def.get('value_threshold', 0.0))
 
     mode = metric_def.get('thickness_mode', 'cumulative')
     if mode == 'cumulative':
         return (condition * t_sel).sum(axis=1)
-    else:
-        return _first_occurrence_thickness(condition, t_sel)
+    elif mode == 'first_occurrence':
+        # only layers inside the depth interval can start the first block
+        return _first_occurrence_thickness(condition & (t_sel > 0), t_sel)
+    elif mode == 'from_surface':
+        return _from_surface_thickness(condition, t_sel)
+    raise ValueError("Unknown thickness_mode %r in query: use one of %s"
+                     % (mode, ', '.join(THICKNESS_MODES)))
 
 
 def _evaluate_constraint(M_samples, z, constraint, scalar_model_values=None):
@@ -173,19 +213,11 @@ def _evaluate_constraint(M_samples, z, constraint, scalar_model_values=None):
         if 'classes' in constraint:
             valid = np.isin(np.round(raw).astype(int), constraint['classes'])
         else:
-            v_cmp = constraint.get('value_comparison', '<')
-            v_thr = constraint.get('value_threshold', 0.0)
-            valid = raw < v_thr if v_cmp == '<' else raw > v_thr
+            valid = _compare(raw, constraint.get('value_comparison', '<'),
+                             constraint.get('value_threshold', 0.0))
     else:
-        t_cmp = constraint.get('thickness_comparison', '>')
-        t_thr = constraint.get('thickness_threshold', 0.0)
-        _ops = {
-            '>':  lambda m: m > t_thr,
-            '<':  lambda m: m < t_thr,
-            '>=': lambda m: m >= t_thr,
-            '<=': lambda m: m <= t_thr,
-        }
-        valid = _ops.get(t_cmp, _ops['>'])(raw)
+        valid = _compare(raw, constraint.get('thickness_comparison', '>'),
+                         constraint.get('thickness_threshold', 0.0))
 
     return ~valid if constraint.get('negate', False) else valid
 
@@ -1073,7 +1105,7 @@ def _build_llm_system_prompt(f_prior_h5, context=None):
                 lines.append("    (Class IDs not available in prior file)")
         else:
             lines = [f"  Model im={im}: {name} (CONTINUOUS), depth {depth_min:.1f}–{depth_max:.1f} m, {n_layers} layers"]
-            lines.append("    Use 'value_comparison' ('<' or '>') and 'value_threshold' for this model.")
+            lines.append("    Use 'value_comparison' ('<', '<=', '>' or '>=') and 'value_threshold' for this model.")
 
         model_sections.append('\n'.join(lines))
 
@@ -1165,9 +1197,9 @@ A constraint list contains one or more constraint objects combined with logical 
 |----------------------|-------------|-------------------|-------------------------------------|--------------------------------------------------|
 | im                   | int         | always            | 1, 2, 3, ...                        | Prior model index (see Available Models below)   |
 | classes              | list[int]   | discrete only     | class IDs from the model            | Match any of these class IDs (discrete models)   |
-| value_comparison     | str         | continuous only   | "<" or ">"                          | Compare model value against threshold            |
+| value_comparison     | str         | continuous only   | "<", "<=", ">" or ">="              | Compare model value against threshold            |
 | value_threshold      | float       | continuous only   | any float                           | Threshold for continuous value comparison        |
-| thickness_mode       | str         | depth models only | "cumulative" or "first_occurrence"  | How to aggregate thickness of matching layers    |
+| thickness_mode       | str         | depth models only | "cumulative", "first_occurrence" or "from_surface" | How to aggregate thickness of matching layers |
 | thickness_comparison | str         | depth models only | ">", "<", ">=", "<="                | Operator applied to the computed thickness       |
 | thickness_threshold  | float       | depth models only | any float (meters)                  | Thickness threshold in meters                    |
 | depth_min            | float       | optional          | any float                           | Upper boundary of depth interval [m]             |
@@ -1184,7 +1216,9 @@ A constraint list contains one or more constraint objects combined with logical 
 
 ### thickness_mode explained
 - "cumulative": sum the thickness of ALL matching layers within the depth interval
-- "first_occurrence": thickness of the FIRST contiguous block of matching layers
+- "first_occurrence": thickness of the FIRST contiguous block of matching layers, at ANY depth within the interval
+- "from_surface": thickness of the contiguous block of matching layers that STARTS at the surface (or at depth_min).
+  It is 0 if the top layer does not match. Use this for overburden, cover and top layers.
 
 ### Scalar models (marked SCALAR or SCALAR-DISCRETE above)
 These store a single value per realization, not a depth profile. For scalar models:
@@ -1204,9 +1238,9 @@ It uses the same fields as a constraint, minus: thickness_comparison, thickness_
 |------------------|-----------|-------------------|-------------------------------------|-----------------------------------------------|
 | im               | int       | always            | 1, 2, 3, ...                        | Prior model index                             |
 | classes          | list[int] | DISCRETE only     | class IDs from the model            | Thickness of these classes is measured        |
-| value_comparison | str       | CONTINUOUS only   | "<" or ">"                          | Condition on value before measuring thickness |
+| value_comparison | str       | CONTINUOUS only   | "<", "<=", ">" or ">="              | Condition on value before measuring thickness |
 | value_threshold  | float     | CONTINUOUS only   | any float                           | Threshold for the value condition             |
-| thickness_mode   | str       | depth models only | "cumulative" or "first_occurrence"  | How to aggregate thickness                    |
+| thickness_mode   | str       | depth models only | "cumulative", "first_occurrence" or "from_surface" | How to aggregate thickness     |
 | depth_min        | float     | optional          | any float                           | Upper depth boundary [m]                      |
 | depth_max        | float     | optional          | any float                           | Lower depth boundary [m]                      |
 | depth_max_im     | int       | optional          | SCALAR model im                     | Per-realization depth_max from scalar model   |
@@ -1294,17 +1328,17 @@ Query: "Probability that clay > 5 m within 0–20 m AND resistivity > 500 ohm-m 
 }}
 ```
 
-### Example 4: First-occurrence with negation
-Query: "Probability that the first occurrence of clay at the surface is less than 3 m thick"
+### Example 4: Layer at the surface
+Query: "Probability that the clay layer at the surface is less than 3 m thick"
 ```json
 {{
-  "interpretation": "Probability that the first contiguous block of clay (class 2) starting from the surface is less than 3 m thick, within 0–30 m depth.",
+  "interpretation": "Probability that the block of clay (class 2) starting at the surface is less than 3 m thick (0 m if there is no clay at the surface), within 0–30 m depth.",
   "query_type": "probability",
   "constraints": [
     {{
       "im": 2,
       "classes": [2],
-      "thickness_mode": "first_occurrence",
+      "thickness_mode": "from_surface",
       "thickness_comparison": "<",
       "thickness_threshold": 3.0,
       "depth_min": 0.0,
@@ -1408,7 +1442,7 @@ Query: "What is the total volume of Sand and Grus within the top 30 m?"
 Query: "How much Sand and Grus can be extracted where the overburden is less than 2 m thick?"
 ```json
 {{
-  "interpretation": "P5/P50/P95 of the total volume of Sand (class 1) and Grus (class 2), counted only where the first block of other material from the surface (the overburden) is less than 2 m thick.",
+  "interpretation": "P5/P50/P95 of the total volume of Sand (class 1) and Grus (class 2), counted only where the block of other material starting at the surface (the overburden) is less than 2 m thick.",
   "query_type": "volume",
   "metric": {{
     "im": 2,
@@ -1420,7 +1454,7 @@ Query: "How much Sand and Grus can be extracted where the overburden is less tha
     {{
       "im": 2,
       "classes": [3, 4, 5],
-      "thickness_mode": "first_occurrence",
+      "thickness_mode": "from_surface",
       "thickness_comparison": "<",
       "thickness_threshold": 2.0,
       "depth_min": 0.0,

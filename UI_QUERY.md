@@ -120,7 +120,7 @@ words and classes the LLM will understand.
        sum over is not part of the JSON; the GUI passes it to `ig.query(..., area=...)`.
    - Tables of the constraint and metric fields: `im`, `classes`,
      `value_comparison`/`value_threshold`, `thickness_mode`
-     (`cumulative` | `first_occurrence`), `thickness_comparison`/`thickness_threshold`,
+     (`cumulative` | `first_occurrence` | `from_surface`), `thickness_comparison`/`thickness_threshold`,
      `depth_min`/`depth_max`, `depth_min_im`/`depth_max_im` (depth bounds taken per
      realization from a scalar model, e.g. the water table), and `negate`.
    - **The available prior models, generated from the file:** for each model its

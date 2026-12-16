@@ -88,13 +88,13 @@ import integrate as ig
 #      - Class IDs to match (discrete only)
 #    * - ``value_comparison``
 #      - str
-#      - ``"<"`` or ``">"`` (continuous only)
+#      - ``"<"``, ``"<="``, ``">"`` or ``">="`` (continuous only)
 #    * - ``value_threshold``
 #      - float
 #      - Value threshold for continuous condition
 #    * - ``thickness_mode``
 #      - str
-#      - ``"cumulative"`` or ``"first_occurrence"``
+#      - ``"cumulative"``, ``"first_occurrence"`` or ``"from_surface"``
 #    * - ``thickness_comparison``
 #      - str
 #      - ``">"``, ``"<"``, ``">="``, ``"<="``
@@ -219,7 +219,7 @@ query_ex0b = {
         {
             "im": 2,
             "classes": [1, 3, 4, 6, 7, 8],  # All classes except sand (2) and gravel (5)
-            "thickness_mode": "first_occurrence",
+            "thickness_mode": "from_surface",
             "thickness_comparison": "<",
             "thickness_threshold": 3.0,
             "depth_min": 0.0,
@@ -315,7 +315,7 @@ query_ex0d = {
         {
             "im": 2,
             "classes": [1, 3, 4, 6, 7, 8],  # Overburden: all classes except sand (2) and gravel (5)
-            "thickness_mode": "first_occurrence",
+            "thickness_mode": "from_surface",
             "thickness_comparison": "<",
             "thickness_threshold": 0.1,  # Essentially 0 (with small numerical tolerance)
             "depth_min": 0.0,

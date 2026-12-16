@@ -488,7 +488,7 @@ else:
         {'im': 2, 'classes': [5], 'thickness_mode': 'cumulative',
          'thickness_comparison': '>', 'thickness_threshold': 10.0,
          'depth_min': 0.0, 'depth_max': 30.0, 'negate': False},
-        {'im': 2, 'classes': [1, 2, 3, 4, 6, 7, 8], 'thickness_mode': 'first_occurrence',
+        {'im': 2, 'classes': [1, 2, 3, 4, 6, 7, 8], 'thickness_mode': 'from_surface',
          'thickness_comparison': '<=', 'thickness_threshold': 3.0,
          'depth_min': 0.0, 'depth_max': 30.0, 'negate': False}]}
 
@@ -504,7 +504,7 @@ fine_classes = query_raw['constraints'][1]['classes']   # everything else: overb
 # %%
 PCT = [5, 50, 95]   # -> low / median / high
 CELL_SIZE = 5.0     # m; raster resolution for the per-sounding footprint area
-query_overburden = {"metric": {"im": 2, "classes": fine_classes, "thickness_mode": "cumulative",
+query_overburden = {"metric": {"im": 2, "classes": fine_classes, "thickness_mode": "from_surface",
                                "depth_min": 0.0}, "percentiles": PCT}
 query_raw_material = {"metric": {"im": 2, "classes": raw_classes, "thickness_mode": "cumulative",
                                  "depth_min": 0.0}, "percentiles": PCT}

@@ -278,11 +278,14 @@ for elevation in range(40, -21, -10):
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 # %%
+# Overburden: the block of non-raw material that starts at the surface
+class_id = ig.get_prior_model_info(f_prior_h5, im=2)['class_id']
+overburden_classes = [int(c) for c in class_id if c not in raw_classes]
 query_overburden = {
     "metric": {
         "im": 2,
-        "classes": raw_classes,
-        "thickness_mode": "first_occurrence",
+        "classes": overburden_classes,
+        "thickness_mode": "from_surface",
         "depth_min": 0.0,
     },
     "percentiles": [5, 50, 95]

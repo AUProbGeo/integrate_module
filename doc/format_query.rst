@@ -108,7 +108,7 @@ Constraint Fields
    * - ``value_comparison``
      - str
      - CONTINUOUS / SCALAR
-     - ``"<"`` or ``">"``
+     - ``"<"``, ``"<="``, ``">"`` or ``">="``
      - Compare model value against threshold
    * - ``value_threshold``
      - float
@@ -118,7 +118,7 @@ Constraint Fields
    * - ``thickness_mode``
      - str
      - depth models only
-     - ``"cumulative"`` or ``"first_occurrence"``
+     - ``"cumulative"``, ``"first_occurrence"`` or ``"from_surface"``
      - How to aggregate thickness of matching layers
    * - ``thickness_comparison``
      - str
@@ -162,7 +162,14 @@ Constraint Fields
     Sum the thickness of **all** matching layers within the depth interval.
 
 ``"first_occurrence"``
-    Thickness of the **first** contiguous run of matching layers.
+    Thickness of the **first** contiguous run of matching layers, at any depth
+    within the interval.
+
+``"from_surface"``
+    Thickness of the contiguous run of matching layers that **starts at the
+    surface** (or at ``depth_min``). It is 0 if the top layer does not match. Use
+    this for overburden: with ``"first_occurrence"``, a clay layer below sand at
+    the surface would count as overburden.
 
 
 Model Types
@@ -235,7 +242,7 @@ overburden is less than 2 m thick:
     query = {
         "metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"},
         "constraints": [
-            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "first_occurrence",
+            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "from_surface",
              "thickness_comparison": "<", "thickness_threshold": 2.0}
         ],
         "percentiles": [5, 50, 95]
@@ -602,7 +609,7 @@ Example 3: Multi-Constraint AND
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 *Probability that Sand and Grus together exceed 20 m within 0–30 m depth
-AND the first Sand/Grus layer at the top is at least 3 m thick.*
+AND the Sand/Grus layer at the surface is at least 3 m thick.*
 
 Both constraints must hold simultaneously.
 
@@ -622,7 +629,7 @@ Both constraints must hold simultaneously.
             {
                 "im": 2,
                 "classes": [1, 2],          # Sand or Grus; negate flips the test below
-                "thickness_mode": "first_occurrence",
+                "thickness_mode": "from_surface",
                 "thickness_comparison": "<",
                 "thickness_threshold": 3.0,
                 "depth_min": 0.0,
@@ -784,7 +791,7 @@ likely, with the P5–P95 range from 3D realizations.*
     query = {
         "metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"},
         "constraints": [
-            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "first_occurrence",
+            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "from_surface",
              "thickness_comparison": "<", "thickness_threshold": 2.0}]
     }
     V_pct, meta_v = ig.query_volume(f_post_h5, query, area=AREA,

@@ -679,7 +679,7 @@ else:
        'negate': False},
       {'im': 2,
        'classes': [1, 3, 4, 7, 8],
-       'thickness_mode': 'first_occurrence',
+       'thickness_mode': 'from_surface',
        'thickness_comparison': '<=',
        'thickness_threshold': 3.0,
        'depth_min': 0.0,
