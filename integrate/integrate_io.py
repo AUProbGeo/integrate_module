@@ -1869,6 +1869,8 @@ def extract_feature_at_elevation(f_post_h5, elevation, im=1, key='', iz=None, ic
     Linear interpolation is used between model layers. If the requested elevation
     falls exactly on a model layer boundary, that layer's value is returned.
     If the elevation is between two layers, values are linearly interpolated.
+    Class ids (``key='Mode'`` of a discrete model) are not interpolated: the value of
+    the nearest layer is returned.
 
     **Automatic Key Selection:**
 
@@ -1964,7 +1966,6 @@ def extract_feature_at_elevation(f_post_h5, elevation, im=1, key='', iz=None, ic
         feature_data = np.asarray(feature_data)
         nearest = bool(is_discrete)   # class ids: no interpolation between layers
     else:
-        nearest = False
         # Determine key if not provided
         if len(key) == 0:
             with h5py.File(f_post_h5, 'r') as f_post:
@@ -1974,6 +1975,7 @@ def extract_feature_at_elevation(f_post_h5, elevation, im=1, key='', iz=None, ic
                 else:
                     key = 'Median' if 'Median' in available_keys else available_keys[0]
             print(f"No key provided. Using default key for {'discrete' if is_discrete else 'continuous'} parameter: {key}")
+        nearest = bool(is_discrete) and key == 'Mode'   # class ids, as above
 
         # Handle class index for probability extraction
         if key == 'P' or key == 'p':
