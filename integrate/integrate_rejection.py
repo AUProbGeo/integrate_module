@@ -2151,8 +2151,8 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
         Number of data points to use for approximation. If 0, uses all data.
         Default is 0.
     checkNaN : bool, optional
-        If True, handles NaN values in d_obs by ignoring them in calculations.
-        Default is True.
+        If True, channels with NaN in d_obs or on the diagonal of Cd are left
+        out. Default is True.
     useVectorized : bool, optional
         If True, uses vectorized computation for better performance.
         Default is False.
@@ -2189,13 +2189,16 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
     """
 
     if checkNaN:
-        # find index of non-nan values in d_obs or non-nan values in np.sum(Cd, axis=0)
-        #ind = np.where(~np.isnan(d_obs))[0]
+        # Use the channels with an observation and a variance. A channel with NaN in
+        # its whole row and column of Cd is missing; the others are still used.
         # NaN in D (where d_obs exists) is NOT removed here; such realizations
         # get logL = -inf below (issue #47).
-        ind = np.where(~np.isnan(d_obs) & ~np.isnan(np.sum(Cd, axis=0)))[0]
+        ind = np.where(~np.isnan(d_obs) & ~np.isnan(np.diag(Cd)))[0]
         dd = D[:,ind] - d_obs[ind]
         Cd_sub = Cd[np.ix_(ind, ind)]
+        if np.isnan(Cd_sub).any():
+            raise ValueError("Cd has NaN covariances between channels that have a variance. "
+                             "Set the diagonal to NaN for the channels that should not be used.")
         iCd = np.linalg.inv(Cd_sub)
     else:
         dd = D - d_obs
