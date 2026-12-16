@@ -1,7 +1,7 @@
 Command-line tools
 ==================
 
-INTEGRATE installs four commands. Run any of them with ``--help`` for the full options.
+INTEGRATE installs three commands. Run any of them with ``--help`` for the full options.
 
 integrate_rejection
 -------------------
@@ -40,19 +40,6 @@ Benchmark the INTEGRATE workflow, or plot saved benchmark results.
   ``--device``, ``--Ncpu`` and ``--N``.
 - ``plot FILE`` plots the results in an ``.npz`` file. ``--all`` plots everything,
   ``--no-summary`` skips the summary.
-
-integrate (web frontend)
-------------------------
-
-Start the INTEGRATE web interface in a browser.
-
-::
-
-    integrate --workspace /path/to/project_folder
-
-By default the app runs at http://127.0.0.1:8051. Use ``--host`` and ``--port`` to
-change the address. ``--workspace`` sets the folder with the project HDF5 files
-(default: the current folder).
 
 Examples
 --------
