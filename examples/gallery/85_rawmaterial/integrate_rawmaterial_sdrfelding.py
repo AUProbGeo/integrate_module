@@ -112,13 +112,14 @@ for file_gex, file_xyz in gex_xyz_groups:
 
 # %%
 # Merge all data subsets into a single data file for inversion.
-# ig.merge_data silently skips subsets whose channel/gate configuration is
-# incompatible with the reference gex (it prints "Could not merge ..." for
-# those) -- this is expected here, since the later survey dates used
+# With skip_incompatible=True, ig.merge_data leaves out subsets whose
+# channel/gate configuration differs from the first one (it prints "cannot
+# merge ..." for those) -- this is wanted here, since the later survey dates used
 # different system configurations; the merged file below still ends up with
 # the large majority of the ~34,000 soundings.
 f_gex = gex_xyz_groups[0][0]
-f_data_h5 = ig.merge_data(f_data_sub, f_gex, f_data_merged_h5='SDR_FEDL_ALL.h5')
+f_data_h5 = ig.merge_data(f_data_sub, f_gex, f_data_merged_h5='SDR_FEDL_ALL.h5',
+                          skip_incompatible=True)
 
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
 ig.plot_data(f_data_h5, hardcopy=hardcopy, showInfo=-1)

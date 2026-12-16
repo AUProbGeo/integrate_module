@@ -4340,9 +4340,100 @@ def check_data(f_data_h5='data.h5', **kwargs):
 
 
 
-def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', **kwargs):
+def _merge_data_mismatch(groups, groups_ref):
+    """
+    Why the observed data of a file cannot be stacked with those of a reference file.
+
+    Parameters
+    ----------
+    groups, groups_ref : dict
+        ``{'D1': {'data': {name: array}, 'attrs': {name: value}}, ...}`` of each file.
+
+    Returns
+    -------
+    str or None
+        Description of the first difference, None if the files can be merged.
+    """
+    if set(groups) != set(groups_ref):
+        return 'it has the data types %s, not %s' % (sorted(groups), sorted(groups_ref))
+
+    def properties(key, group):
+        data, attrs = group['data'], group['attrs']
+        return {'number of data per sounding': data['d_obs'].shape[1:],
+                'noise_model': attrs.get('noise_model', 'none'),
+                'is_log': int(attrs.get('is_log', 0)),
+                'id_prior': int(np.squeeze(data.get('id_prior', int(key[1:])))),
+                'uncertainty': [name for name in ('d_std', 'Cd') if name in data]}
+
+    for key in groups_ref:
+        ref = properties(key, groups_ref[key])
+        for name, value in properties(key, groups[key]).items():
+            if value != ref[name]:
+                return '%s: %s is %s, not %s' % (key, name, value, ref[name])
+    return None
+
+
+def _merge_data_group(groups, f_gex=''):
+    """
+    Merge one observed data type ('D1', 'D2', ...) of several data files.
+
+    ``d_obs``, ``d_std``, ``i_use`` and ``Cd`` are stacked. Other datasets and attributes
+    are kept if they are the same in all files. The files must be compatible, see
+    :func:`_merge_data_mismatch`.
+
+    Parameters
+    ----------
+    groups : list of dict
+        ``{'data': {name: array}, 'attrs': {name: value}}`` for each file.
+    f_gex : str, optional
+        If set, used as attribute ``gex`` of Gaussian data.
+
+    Returns
+    -------
+    (dict, dict)
+        Datasets and attributes of the merged data type.
+    """
+    def same(a, b):
+        return a is not None and b is not None and np.array_equal(a, b)
+
+    data_all = [group['data'] for group in groups]
+    attrs_all = [group['attrs'] for group in groups]
+    n_all = [data['d_obs'].shape[0] for data in data_all]
+
+    out = {'d_obs': np.concatenate([data['d_obs'] for data in data_all])}
+    out['i_use'] = np.concatenate(
+        [np.reshape(data['i_use'], (-1, 1)) if 'i_use' in data else np.ones((n, 1))
+         for n, data in zip(n_all, data_all)])
+    if 'd_std' in data_all[0]:
+        out['d_std'] = np.concatenate(
+            [np.broadcast_to(data['d_std'], data['d_obs'].shape) for data in data_all])
+    if 'Cd' in data_all[0]:
+        Cd_all = [data['Cd'] for data in data_all]
+        if Cd_all[0].ndim == 2 and all(same(Cd, Cd_all[0]) for Cd in Cd_all):
+            out['Cd'] = Cd_all[0]     # one matrix for all soundings
+        else:
+            out['Cd'] = np.concatenate([np.broadcast_to(Cd, (n,) + Cd.shape[-2:])
+                                        for n, Cd in zip(n_all, Cd_all)])
+
+    # Other datasets (id_prior, i_lm, ...) and attributes
+    for name, value in data_all[0].items():
+        if name not in out and all(same(data.get(name), value) for data in data_all):
+            out[name] = value
+    attrs = {name: value for name, value in attrs_all[0].items()
+             if all(same(a.get(name), value) for a in attrs_all)}
+    if len(f_gex) > 0 and attrs.get('noise_model') == 'gaussian':
+        attrs['gex'] = f_gex
+    return out, attrs
+
+
+def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompatible=False, **kwargs):
     """
     Merge multiple data files into a single HDF5 file.
+
+    The soundings of the files are stacked, for all data types ``/D1``, ``/D2``, ...
+    All files must have the same data types, with the same number of data per sounding,
+    noise model and ``id_prior``. ``i_use``, the data uncertainties (``d_std`` or ``Cd``)
+    and the attributes that are the same in all files are kept.
 
     :param f_data: List of input data files to merge.
     :type f_data: list
@@ -4352,10 +4443,15 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', **kwargs):
     :type delta_line: int, optional
     :param f_data_merged_h5: Output merged HDF5 file path, by default derived from f_gex.
     :type f_data_merged_h5: str, optional
+    :param skip_incompatible: If True, files that cannot be merged with the first file are
+        left out, with a message. By default (False) they raise a ValueError.
+    :type skip_incompatible: bool, optional
     :param kwargs: Additional keyword arguments.
     :return: Filename of the merged HDF5 file.
     :rtype: str
-    :raises ValueError: If f_data is not a list.
+    :raises ValueError: If f_data is not a list, if a file cannot be merged (e.g. a
+        different number of gates) and ``skip_incompatible`` is False, or if the output
+        file is one of the input files.
     """
     
     import h5py
@@ -4372,64 +4468,51 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', **kwargs):
     if not isinstance(f_data, list):
         raise ValueError('f_data must be a list of strings')
 
+    _check_output_not_input(f_data_merged_h5, f_data, 'merge_data')
+
     nd = len(f_data)
     if showInfo:
         print('Merging %d data sets to %s ' % (nd, f_data_merged_h5))
-    
-    f_data_h5 = f_data[0]
-    if showInfo>1:
-        print('.. Merging ', f_data_h5)    
-    Xc, Yc, LINEc, ELEVATIONc = ig.get_geometry(f_data_h5)
-    Dc = ig.load_data(f_data_h5, showInfo=showInfo-1)
-    d_obs_c = Dc['d_obs']
-    d_std_c = Dc['d_std']
-    noise_model = Dc['noise_model']
 
-    for i in range(1, len(f_data)):
-        f_data_h5 = f_data[i]                   
+    # Read everything, and check that the files can be merged, before writing.
+    # A file that does not fit is an error by default: leaving it out shifts the
+    # soundings relative to e.g. the posteriors merged by merge_posterior.
+    geometry = []   # (X, Y, LINE, ELEVATION) per merged file
+    groups = []     # {'D1': {'data': {...}, 'attrs': {...}}, ...} per merged file
+    for i, f_data_h5 in enumerate(f_data):
         if showInfo>1:
-            print('.. Merging ', f_data_h5)    
-        X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
-        D = ig.load_data(f_data_h5, showInfo=showInfo)
-
-        # attempt data merge before touching geometry
-        merge_ok = True
-        d_obs_new = list(d_obs_c)
-        d_std_new = list(d_std_c)
-        for id in range(len(d_obs_c)):
-            try:
-                d_obs_new[id] = np.vstack((d_obs_c[id], np.atleast_2d(D['d_obs'][id])))
-                d_std_new[id] = np.vstack((d_std_c[id], np.atleast_2d(D['d_std'][id])))
-            except:
-                merge_ok = False
-                if showInfo>-1:
-                    print("!!!!! Could not merge %s" % f_data_h5)
-                break
-
-        if not merge_ok:
+            print('.. Merging ', f_data_h5)
+        group = {}
+        with h5py.File(f_data_h5, 'r') as f:
+            for key in f.keys():
+                if re.fullmatch(r'D\d+', key) and isinstance(f[key], h5py.Group):
+                    group[key] = {'data': {k: v[()] for k, v in f[key].items()},
+                                  'attrs': dict(f[key].attrs)}
+        mismatch = _merge_data_mismatch(group, groups[0]) if groups else None
+        if mismatch is not None:
+            message = 'merge_data: cannot merge %s with %s: %s' % (f_data_h5, f_data[0], mismatch)
+            if not skip_incompatible:
+                raise ValueError(message + '. Use skip_incompatible=True to leave out such files.')
+            if showInfo > -1:
+                print(message + '. The file is left out.')
             continue
+        groups.append(group)
+        X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
+        geometry.append((X, Y, LINE + i*delta_line, ELEVATION))
 
-        # only append geometry when data merged successfully
-        d_obs_c = d_obs_new
-        d_std_c = d_std_new
-        Xc = np.append(Xc, X)
-        Yc = np.append(Yc, Y)
-        LINEc = np.append(LINEc, LINE+i*delta_line)
-        ELEVATIONc = np.append(ELEVATIONc, ELEVATION)
-
-    Xc = np.atleast_2d(Xc).T
-    Yc = np.atleast_2d(Yc).T
-    LINEc = np.atleast_2d(LINEc).T
-    ELEVATIONc = np.atleast_2d(ELEVATIONc).T
+    keys = sorted(groups[0], key=lambda key: int(key[1:]))
+    merged = {key: _merge_data_group([group[key] for group in groups], f_gex) for key in keys}
 
     with h5py.File(f_data_merged_h5, 'w') as f:
-        f.create_dataset('UTMX', data=Xc)
-        f.create_dataset('UTMY', data=Yc)
-        f.create_dataset('LINE', data=LINEc)
-        f.create_dataset('ELEVATION', data=ELEVATIONc)
-
-    for id in range(len(d_obs_c)):
-        write_data_gaussian(d_obs_c[id], D_std = d_std_c[id], noise_model = noise_model, f_data_h5=f_data_merged_h5, id=id+1, f_gex = f_gex)
+        for k, name in enumerate(('UTMX', 'UTMY', 'LINE', 'ELEVATION')):
+            f.create_dataset(name, data=np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
+        for key in keys:
+            data, attrs = merged[key]
+            f.create_group(key)
+            for name, values in data.items():
+                write_hdf5_dataset(f, '/%s/%s' % (key, name), values, float_bits=64)
+            for name, value in attrs.items():
+                f[key].attrs[name] = value
 
     return f_data_merged_h5
 
@@ -4557,6 +4640,7 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
         f_post_merged_h5 = 'POST_merged_N%d.h5' % nf
 
     f_data_merged_h5 = 'DATA_merged_N%d.h5' % nf
+    _check_output_not_input(f_post_merged_h5, f_post_h5_files, 'merge_posterior')
 
     if showInfo>0:
         print('Merging %d posterior files to %s' % (nf, f_post_merged_h5))
@@ -4570,6 +4654,11 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
         f_post_h5 = f_post_h5_files[i]
         with h5py.File(f_post_h5, 'r') as f:
             i_use_s = f['i_use'][:]
+            with h5py.File(f_data_h5_files[i], 'r') as f_data:
+                n_data = f_data['UTMX'].shape[0]
+            if i_use_s.shape[0] != n_data:
+                raise ValueError('merge_posterior: %s has %d soundings, but %s has %d'
+                                 % (f_post_h5, i_use_s.shape[0], f_data_h5_files[i], n_data))
             T_s = f['T'][:]
             EV_s = f['EV'][:]
             f_prior_h5 = f['/'].attrs['f5_prior']
