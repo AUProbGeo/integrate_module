@@ -3953,6 +3953,11 @@ def xyz_to_h5(file_xyz, file_gex, f_data_h5=None,i_lm_skip=None, i_hm_skip=None,
         nan_value = xyz_list[0].model_info.get('dummy', 9999)
     for k in ld:
         ld[k] = ld[k].replace(nan_value, np.nan)
+    # ... also in the columns stored as data (altitudes, data_obs and their std)
+    for col in [altitude, altitude_std, tx_altitude, tx_altitude_std, rx_altitude, rx_altitude_std,
+                *(data_obs or []), *(data_std or [])]:
+        if isinstance(col, str):
+            fl[col.lower()] = fl[col.lower()].replace(nan_value, np.nan)
 
     # --- Workbench inversion-node export (*_dat.xyz, *_syn.xyz) ---
     # One row per sounding and moment, all gates in one merged block.
