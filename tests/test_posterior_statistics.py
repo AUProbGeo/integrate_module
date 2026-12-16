@@ -60,3 +60,13 @@ def test_continuous_statistics(tmp_path, nr):
     np.testing.assert_allclose(median, expected, rtol=1e-5)
     np.testing.assert_allclose(mean, np.mean(M[i_use], axis=1), rtol=1e-5)
     np.testing.assert_array_equal(np.isnan(harmonic), np.isnan(expected))
+
+
+def test_synthetic_wedge_has_a_wedge():
+    M, x, z, lith, depths = ig.synthetic_case(case="Wedge", wedge_angle=10, z_max=60, dz=0.5,
+                                              x_max=100, dx=5, z1=15, rho=[100, 200, 120])
+    z2 = 15 + x[:, None] * np.tan(np.deg2rad(10))
+    expected = np.where(z < 15, 1, np.where(z <= z2, 2, 3))
+    np.testing.assert_array_equal(lith, expected)
+    np.testing.assert_array_equal(M, np.array([0, 100, 200, 120])[lith])
+    np.testing.assert_allclose(depths[:, 2], z2[:, 0])

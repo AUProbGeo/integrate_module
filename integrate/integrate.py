@@ -2728,7 +2728,7 @@ def synthetic_case(case='Wedge', **kwargs):
             layer_depths[ix, 1] = z1  # Layer 2 starts at z1
 
             # Layer 3 (bottom layer, below wedge)
-            iz3 = np.where(z>=z1)[0]
+            iz3 = np.where(z>z2)[0]
             M[ix,iz3] = rho3_interp[ix]
             M_ref_lith[ix,iz3] = 3
             layer_depths[ix, 2] = z2  # Layer 3 starts at bottom of wedge
