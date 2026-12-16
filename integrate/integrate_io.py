@@ -2536,6 +2536,17 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 '''
 HDF5 related functions
 '''
+def _check_output_not_input(f_out, f_in, caller):
+    """Raise ValueError if f_out is (one of) the input file(s) f_in.
+
+    Opening the output for writing would destroy the input before it is read.
+    """
+    for f in ([f_in] if isinstance(f_in, str) else f_in):
+        if os.path.realpath(f_out) == os.path.realpath(f):
+            raise ValueError('%s: the output file %s is also an input file. '
+                             'Use another name for the output.' % (caller, f_out))
+
+
 def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, compress=True, randomize=True, **kwargs):
     """
     Copy the contents of an HDF5 file to another HDF5 file.
@@ -2568,6 +2579,8 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
     compression = kwargs.get('compression', None) if compress else False
     compression_opts = kwargs.get('compression_opts', None)
     float_bits = kwargs.get('float_bits', None)
+
+    _check_output_not_input(output_filename, input_filename, 'copy_hdf5_file')
 
     # Check and close any open HDF5 file handles for these files
     try:
@@ -2725,6 +2738,8 @@ def copy_prior(input_filename, output_filename, idx=None, N_use=None, loadtomem=
     compression = kwargs.get('compression', None) if compress else False
     compression_opts = kwargs.get('compression_opts', None)
     float_bits = kwargs.get('float_bits', None)
+
+    _check_output_not_input(output_filename, input_filename, 'copy_prior')
 
     # Open the input file to determine dataset size if needed, then copy
     try:
@@ -4883,6 +4898,7 @@ def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0
     # Generate output filename if not provided
     if len(f_prior_merged_h5) == 0:
         f_prior_merged_h5 = 'PRIOR_merged_N%d.h5' % nf
+    _check_output_not_input(f_prior_merged_h5, f_prior_h5_files, 'merge_prior')
 
     if showInfo > 0:
         print('Merging %d prior files to %s' % (nf, f_prior_merged_h5))
