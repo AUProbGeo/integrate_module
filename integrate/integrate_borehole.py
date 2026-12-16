@@ -532,7 +532,8 @@ def Pobs_to_datagrid(P_obs, X, Y, f_data_h5, range_data=10, range_xyz=100, doPlo
     # T = 1/w_dis means T increases with distance (weaker influence)
     #T_all = 1 / w_dis
     #T_all = 1 / w_data
-    T_all = 1 / w_combined
+    with np.errstate(divide='ignore'):   # weight 0: T = inf, capped below
+        T_all = 1 / w_combined
 
     # Cap maximum temperature at 100 (beyond this, observation has negligible effect)
     T_all[T_all > 100] = 100
@@ -613,6 +614,10 @@ def get_weight_from_position(f_data_h5, x_well=0, y_well=0, i_ref=-1, range_xyz=
     - Distance weights: exp(-dis² / range_xyz²)
     - Data weights:     exp(-sum_dd² / range_data²)
     where dis is geographic distance and sum_dd is cumulative data difference.
+
+    Missing data (NaN, and values <= 0 with ``useLog``) are left out of sum_dd, which
+    is scaled by (number of gates)/(number of valid gates). A sounding with no valid
+    gate gets data weight 0.
     """
     import integrate as ig
     import numpy as np
@@ -633,18 +638,21 @@ def get_weight_from_position(f_data_h5, x_well=0, y_well=0, i_ref=-1, range_xyz=
         n_not_nan = np.sum(~np.isnan(d_obs), axis=0)
         n_not_nan_freq = n_not_nan / d_obs.shape[0]
         gates = np.where(n_not_nan_freq > range_data_nan_freq)[0]
-    # Remove gates that are NaN at the reference sounding
-    gates = gates[~np.isnan(d_obs[i_ref, gates])]
-    i_use = gates
-    # select gates to use, manually
+    d_test = d_obs[:, gates]
     if useLog:
-        d_ref = np.log10(d_obs[i_ref,i_use])
-        d_test = np.log10(d_obs[:,i_use])
-    else:
-        d_ref = d_obs[i_ref,i_use]
-        d_test =d_obs[:,i_use]
-    dd = np.abs(d_test - d_ref)
-    sum_dd = np.sum(dd, axis=1)
+        # values <= 0 have no logarithm: handled as missing
+        d_test = np.log10(np.where(d_test > 0, d_test, np.nan))
+    # Remove gates that are missing at the reference sounding
+    d_test = d_test[:, np.isfinite(d_test[i_ref])]
+    dd = np.abs(d_test - d_test[i_ref])
+    # Compare each sounding using its valid gates only. The sum is scaled to the
+    # full number of gates, so it does not depend on how many are missing.
+    n_gates = dd.shape[1]
+    n_valid = np.sum(np.isfinite(dd), axis=1)
+    sum_dd = np.nansum(dd, axis=1)
+    if n_gates > 0:
+        # no valid gate: nothing to compare, so no data similarity (weight 0)
+        sum_dd = np.where(n_valid > 0, sum_dd * n_gates / np.maximum(n_valid, 1), np.inf)
     w_data = np.exp(-1*sum_dd**2/range_data**2)
 
 
