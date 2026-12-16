@@ -569,6 +569,17 @@ def plot_posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], property='med
 
     return fig
 
+def _index_range(i1, i2, nd):
+    """
+    First and last+1 (0-based) index of the soundings i1..i2, where i1 and i2 are
+    1-based, both included, and limited to the ``nd`` soundings there are.
+    """
+    start = max(int(i1), 1) - 1
+    if start >= nd:
+        raise ValueError("i1=%d, but there are only %d soundings" % (i1, nd))
+    return start, max(min(int(i2), nd), start + 1)
+
+
 def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None, ic=None, uselog=1, title=None, hardcopy=False, cmap=None, clim=None, i_use_key='i_use', i_realization=None, **kwargs):
     """
     Create 2D spatial scatter plot of model parameter features.
@@ -595,9 +606,9 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         **Both**: 'realization' plots an actual realization instead of a
         statistic, see ``i_use_key`` and ``i_realization``.
     i1 : int, optional
-        Starting data point index for plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     im : int, optional
         Model index to plot from (e.g., 1 for M1, 2 for M2, default is 1).
@@ -854,13 +865,8 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         print("cmap=%s" % str(cmap))
     
     nd = X.shape[0]
-    if i1<1: 
-        i1=0
-    if i2>nd-1:
-        i2=nd
-
-    if i2<i1:
-        i2=i1+1
+    i_start, i2 = _index_range(i1, i2, nd)
+    i1 = i_start + 1   # i1 and i2 are used in file names
 
     if len(key)==0:
         with h5py.File(f_post_h5,'r') as f_post:
@@ -980,7 +986,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
                          and class_id is not None and class_name is not None)
 
     fig, ax, sc = plot_xy(
-        D[i1:i2], X=X[i1:i2], Y=Y[i1:i2],
+        D[i_start:i2], X=X[i_start:i2], Y=Y[i_start:i2],
         cmap=cmap, clim=clim,
         uselog=(bool(uselog) and not is_discrete_stat),
         title=title,
@@ -1036,9 +1042,9 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting data point index for plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     s : int, optional
         Size of scatter plot markers in points (default is 5).
@@ -1142,21 +1148,16 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
             N_UNIQUE=None
 
     nd = X.shape[0]
-    if i1<1: 
-        i1=0
-    if i2>nd-1:
-        i2=nd
-
-    if i2<i1:
-        i2=i1+1
+    i_start, i2 = _index_range(i1, i2, nd)
+    i1 = i_start + 1   # i1 and i2 are used in file names
     
     base = os.path.splitext(f_post_h5)[0]
-    shared = dict(X=X[i1:i2], Y=Y[i1:i2], s=s, fontsize=fontsize,
+    shared = dict(X=X[i_start:i2], Y=Y[i_start:i2], s=s, fontsize=fontsize,
                   plotPoints=plotPoints, **kwargs)
 
     if (pl=='all') or (pl=='T'):
         f_png = '%s_%d_%d_T.png' % (base, i1, i2) if hardcopy else False
-        plot_xy(T[i1:i2], cmap='jet', clim=list(clim), uselog=True,
+        plot_xy(T[i_start:i2], cmap='jet', clim=list(clim), uselog=True,
                 colorbar_label='Temperature', title='Temperature',
                 hardcopy=f_png, **shared)
         plt.show()
@@ -1164,7 +1165,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     if (pl=='all') or (pl=='EV'):
         # Colour scale from the plotted values (1st-99th percentile); the
         # normalized evidence is not bounded above by 0
-        ev_ok = np.asarray(EV[i1:i2], dtype=float)
+        ev_ok = np.asarray(EV[i_start:i2], dtype=float)
         ev_ok = ev_ok[np.isfinite(ev_ok)]
         if EV_min is None:
             EV_min = np.percentile(ev_ok, 1) if ev_ok.size else 0
@@ -1174,7 +1175,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
             EV_max = EV_min + 1
         cmap_ev, clim_ev = get_colormap_and_limits(cmap_type='evidence', custom_clim=[EV_min, EV_max])
         f_png = '%s_%d_%d_EV.png' % (base, i1, i2) if hardcopy else False
-        plot_xy(EV[i1:i2], cmap=cmap_ev, clim=list(clim_ev),
+        plot_xy(EV[i_start:i2], cmap=cmap_ev, clim=list(clim_ev),
                 colorbar_label='log(EV)', title='log(EV)',
                 hardcopy=f_png, **shared)
         plt.show()
@@ -1183,7 +1184,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
         with h5py.File(f_data_h5, 'r') as f_data:
             non_nan = np.sum(~np.isnan(f_data['/D1']['d_obs']), axis=1)
         f_png = '%s_%d_%d_ND.png' % (base, i1, i2) if hardcopy else False
-        plot_xy(non_nan[i1:i2], cmap='jet',
+        plot_xy(non_nan[i_start:i2], cmap='jet',
                 colorbar_label='Number of Data', title='N data',
                 hardcopy=f_png, **shared)
         plt.show()
@@ -1203,7 +1204,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
                 'chi2_cmap', list(zip(chi2_positions, chi2_colors)), N=256)
             chi2_norm = Normalize(vmin=CHI2_min, vmax=CHI2_max)
             f_png = '%s_%d_%d_CHI2.png' % (base, i1, i2) if hardcopy else False
-            plot_xy(CHI2_plot[i1:i2], cmap=custom_cmap, norm=chi2_norm,
+            plot_xy(CHI2_plot[i_start:i2], cmap=custom_cmap, norm=chi2_norm,
                     colorbar_label='CHI2 (Reduced χ²)', title='Reduced Chi-Squared (Goodness of Fit)',
                     hardcopy=f_png, **shared)
             plt.show()
@@ -1213,14 +1214,14 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     if (pl=='all') or (pl=='N_UNIQUE'):
         if N_UNIQUE is not None:
             if N_UNIQUE_min is None:
-                N_UNIQUE_min = max(np.nanmin(N_UNIQUE[i1:i2]), 1)
+                N_UNIQUE_min = max(np.nanmin(N_UNIQUE[i_start:i2]), 1)
             if N_UNIQUE_max is None:
-                N_UNIQUE_max = np.nanmax(N_UNIQUE[i1:i2])
+                N_UNIQUE_max = np.nanmax(N_UNIQUE[i_start:i2])
             N_UNIQUE_plot = np.maximum(N_UNIQUE, N_UNIQUE_min)
             cmap_n_unique, _ = get_colormap_and_limits(cmap_type='evidence',
                                                         custom_clim=[N_UNIQUE_min, N_UNIQUE_max])
             f_png = '%s_%d_%d_N_UNIQUE.png' % (base, i1, i2) if hardcopy else False
-            plot_xy(N_UNIQUE_plot[i1:i2], cmap=cmap_n_unique,
+            plot_xy(N_UNIQUE_plot[i_start:i2], cmap=cmap_n_unique,
                     clim=[N_UNIQUE_min, N_UNIQUE_max], uselog=True,
                     colorbar_label='N_UNIQUE',
                     title='N_UNIQUE (Number of Unique Realizations, log scale)',
@@ -1518,9 +1519,10 @@ def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index',
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting index for the data points to plot (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending index for the data points to plot (1-based indexing, default is 1e+9).
+        Last data point to plot (1-based, included). If larger than data size,
+        uses all available data (default is 1e+9).
     ii : numpy.ndarray, optional
         Specific array of indices to plot. If provided, overrides i1 and i2 (default is empty array).
     im : int, optional
@@ -1676,9 +1678,9 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting data point index for profile plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for profile plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     ii : numpy.ndarray, optional
         Specific array of indices to plot. If provided, overrides i1 and i2 (default is empty array).
@@ -2012,11 +2014,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
 
     # Index selection logic - use specific indices if provided, otherwise use range
     if len(ii)==0:
-        if i1<1:
-            i1=0
-        if i2>nd-1:
-            i2=nd-1
-        ii = np.arange(i1,i2)
+        ii = np.arange(*_index_range(i1, i2, nd))
     else:
         # Ensure ii indices are within bounds
         ii = np.array(ii)
@@ -2410,9 +2408,9 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting data point index for profile plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for profile plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     ii : numpy.ndarray, optional
         Specific array of indices to plot. If provided, overrides i1 and i2 (default is empty array).
@@ -2744,12 +2742,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         #print('Only nm=%d, model parameters. no profile will be plot' % (nm))
         #return 1
 
-    # Check for out of range
     nd = LINE.shape[0]
-    if i1<1: 
-        i1=0
-    if i2>nd-1:
-        i2=nd-1
     id = np.arange(nd)
     
     if nm>=1:
@@ -2767,11 +2760,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
 
         # Index selection logic - use specific indices if provided, otherwise use range
         if len(ii)==0:
-            if i1<1:
-                i1=0
-            if i2>nd-1:
-                i2=nd-1
-            ii = np.arange(i1,i2)
+            ii = np.arange(*_index_range(i1, i2, nd))
         else:
             # Ensure ii indices are within bounds
             ii = np.array(ii)
