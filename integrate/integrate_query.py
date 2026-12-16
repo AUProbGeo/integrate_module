@@ -582,9 +582,10 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
         column to the right of the probability map. The query text appears at the
         top and the interpretation below. Default False.
     hardcopy : bool or str, optional
-        Save the probability map figure. If True, saves as 'query_plot.png'.
-        If a string, uses that as the filename (a '.png' extension is appended
-        if the string has no extension). Default False.
+        Save the figure in the current folder. If True, the name is made from
+        f_post_h5 or f_prior_h5. If a string, it is the filename: ':' and '/' are
+        replaced by '_', and '.png' is appended if it has no image extension.
+        Default False.
     **kwargs
         All remaining keyword arguments are forwarded to :func:`plot_xy`, giving
         full control over ``cmap``, ``clim``, ``uselog``, ``colorbar``,
@@ -600,7 +601,7 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
     >>> query_plot(P, meta, ip=1000, query_dict=query_def, f_post_h5='posterior.h5')
     >>> query_plot(P, meta, ip=1000, query_dict=query_def, f_prior_h5='prior.h5')
     >>> # With LLM query text and interpretation:
-    >>> query_dict, interp = ig.query_from_text(text, f_prior_h5)
+    >>> query_dict, interp, prompt = ig.query_from_text(text, f_prior_h5)
     >>> P, meta = ig.query(f_post_h5, query_dict)
     >>> ig.query_plot(P, meta, query_text=text, interpretation=interp)
     """

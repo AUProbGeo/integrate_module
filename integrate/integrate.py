@@ -96,7 +96,7 @@ def use_parallel(**kwargs):
     Returns
     -------
     bool
-        True if parallel processing is safe, False otherwise.
+        Always True: parallel processing works on all platforms.
     """
     import os
     showInfo = kwargs.get('showInfo', 0)
@@ -501,7 +501,8 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
             Verbosity level. 0 = silent, 1 = progress bars. Default is 0.
         usePrior : bool, optional
             If True, use randomly drawn prior samples instead of i_use indices
-            (useful for computing prior statistics as a baseline). Default is False.
+            (useful for computing prior statistics as a baseline). This overwrites the
+            posterior statistics in f_post_h5: use a copy of the file. Default is False.
         updateGeometryFromData : bool, optional
             Copy UTMX, UTMY, LINE, ELEVATION from the DATA.h5 file into POST.h5
             if not already present. Default is True.
@@ -3393,8 +3394,7 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
         uses this many CPUs regardless of the current Nproc_arr entry. The inversion
         (rejection sampling) still varies over Nproc_arr. Default is 0 (use Nproc_arr value).
     forward : str, optional
-        EM forward backend: 'anemone' (default when installed), 'ga-aem' or
-        'simpeg'. If None, the first installed backend in the order anemone,
+        EM forward backend: 'ga-aem' (default), 'anemone' or 'simpeg'. If None, the first installed backend in the order anemone,
         ga-aem, simpeg is used.
         Dispatched through :func:`prior_data_em`.
     device : str, optional

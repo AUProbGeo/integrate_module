@@ -284,13 +284,15 @@ def welllog_compute_P_obs_class_mode(M_lithology=None, depth_top=None, depth_bot
     Notes
     -----
     The function extracts class mode for each depth interval by:
+
     1. Finding depth indices corresponding to interval boundaries
     2. Extracting class values within the interval
     3. Computing the most frequent (mode) class
-       (an interval that goes below the model uses the cells down to the model
-       bottom; an interval entirely below the model is not compared with any
-       cell, its column of P_obs is NaN, and it does not affect the inversion)
     4. Assigning probabilities based on match with observed class
+
+    An interval that goes below the model uses the cells down to the model bottom.
+    An interval entirely below the model is not compared with any cell: its column of
+    P_obs is NaN, and it does not affect the inversion.
 
     This approach is suitable for well log observations where each interval represents
     the dominant class within that depth range, rather than the full depth profile.
@@ -495,7 +497,7 @@ def Pobs_to_datagrid(P_obs, X, Y, f_data_h5, range_data=10, range_xyz=100, doPlo
         Binary mask of shape (nd, 1) indicating which grid points should be used
         (1) or ignored (0) in the inversion. Points with temperature < 100 are used.
     T_all : ndarray
-        Temperature values of shape (nd, 1) applied to each grid point based on distance
+        Temperature values of shape (nd,) applied to each grid point based on distance
         from the observation point.
 
     Notes

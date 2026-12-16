@@ -145,7 +145,7 @@ pip install -e .
 
 # Test the installation
 cd examples
-python integrate_skytem.py
+python skytem_example.py
 ```
 
 
@@ -185,8 +185,7 @@ environment variable):
 * **SimPEG**: installed with `integrate_module` (core dependency, `simpeg>=0.25`).
   Use `ig.forward_simpeg()` / `ig.prior_data_simpeg()`. The `.gex` low-pass filters
   and gate integration are applied by INTEGRATE on top of SimPEG's
-  `Simulation1DLayered`; agreement with GA-AEM is ~1 % (LM) / ~0.2 % (HM) on Daugaard tTEM,
-  see `SIMPEG_VS_GAAEM.md`.
+  `Simulation1DLayered`; agreement with GA-AEM is ~1 % (LM) / ~0.2 % (HM) on Daugaard tTEM.
 
 ## Development
 

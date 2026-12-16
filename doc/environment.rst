@@ -80,9 +80,10 @@ See :doc:`prior_data`.
        ``method`` is not given. If unset, the first installed of anemone,
        ga-aem, simpeg is used.
    * - ``EM_FORWARD_DEVICE``
-     - ``cpu`` (default), ``cuda``
+     - ``cpu``, ``cuda``, ``mps``
      - Torch device used by the ``anemone`` forward method when ``device``
-       is not given. Ignored by the other methods.
+       is not given. If unset, a GPU is used when one is available, otherwise
+       the CPU. Ignored by the other methods.
 
 
 Rejection sampling and JAX / GPU

@@ -132,7 +132,7 @@ For more information, see the INTEGRATE documentation.
     parser.add_argument('--nr', 
                        type=int, 
                        default=400,
-                       help='Number of resamples for temperature estimation (default: 400)')
+                       help='Number of posterior samples per data point (default: 400)')
     
     parser.add_argument('--cpus', '-c', 
                        type=int, 

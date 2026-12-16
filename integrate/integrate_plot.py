@@ -1253,7 +1253,7 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
         Specific array of indices to plot. If provided, overrides i1 and i2
         (default is empty array).
     pl : {'all', 'LINE', 'ELEVATION', 'id', 'NDATA'}, optional
-        Type of geometry plot to generate (default is 'all'):
+        Type of geometry plot to generate (default is 'ELEVATION'):
         - 'all': plot all geometry types
         - 'LINE': survey line numbers only
         - 'ELEVATION': elevation data only
@@ -3256,7 +3256,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
     :type plType: str, optional
     :param uselog: Apply logarithmic scaling to data visualization (default is True)
     :type uselog: bool, optional
-    :param kwargs: Additional plotting arguments including hardcopy, figsize, colormap options
+    :param kwargs: ``hardcopy`` (save the figures as PNG files, default True) and ``showInfo``
     :type kwargs: dict
     
     :returns: None (creates matplotlib plots)
@@ -3265,7 +3265,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
     .. note::
         The function automatically handles different data formats and creates appropriate
         visualizations based on data dimensions and type. Supports saving plots to file
-        when hardcopy=True is specified in kwargs.
+        (the default; use hardcopy=False to turn it off).
 
     :raises: None
     """
@@ -3880,12 +3880,12 @@ def find_points_along_line_segments(X, Y, Xl, Yl, ID=None, tolerance=None, metho
     Yl : array-like
         Y coordinates defining line segment endpoints (length = number of segments)
     ID : array-like, optional
-        Point identifiers (same length as X, Y)
+        Not used (only its length is checked)
     tolerance : float, optional
         Maximum distance from line segments to include points
         If None, uses 1% of the maximum coordinate range
     method : str, optional
-        Selection method: 'closest' (default), 'within_tolerance', or 'perpendicular'
+        Not used: all points within ``tolerance`` of a segment are returned
 
     Returns:
     --------
@@ -4023,7 +4023,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
         Whether to use log10 scale for both histogram and realizations plot. If None
         (default), automatically determines scale based on data range:
         - Discrete parameters: always linear
-        - Continuous parameters: log if data spans > 2 orders of magnitude, else linear
+        - Continuous parameters: log if data spans > 1.3 orders of magnitude, else linear
         Set to True to force log10 scale, or False to force linear scale.
         For continuous parameters, this controls both the histogram bins (log10 values)
         and the color normalization in the realizations plot (LogNorm vs linear).
@@ -4051,7 +4051,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
     selects a subset).
 
     For continuous parameters: left panel (width 1) shows a histogram,
-    middle panel (width 1.5) shows statistics vs depth (Mean, Median, ±1 Std),
+    middle panel (width 1.5) shows statistics vs depth (Mean, Median, 2.5-97.5 % range),
     and right panel (width 2) shows realizations with LogNorm or linear colormap.
 
     For discrete parameters: left panel (width 1) shows a class distribution
@@ -4060,12 +4060,12 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
 
     The ``use_log`` parameter controls log10 vs linear scaling for histogram bins
     and colormap normalization. When ``use_log=None``, log scale is chosen
-    automatically for continuous parameters spanning more than 2 orders of magnitude.
+    automatically for continuous parameters spanning more than 1.3 orders of magnitude.
 
     **Automatic Scale Selection (when use_log=None):**
     For continuous parameters, the function automatically chooses between log and
     linear scale based on the data range. Log scale is used if the data spans more
-    than 2 orders of magnitude (e.g., 0.1 to 100 or larger), otherwise linear scale
+    than 1.3 orders of magnitude (a factor of 20), otherwise linear scale
     is used. This ensures appropriate visualization for both wide-range parameters
     (like resistivity) and narrow-range parameters (like thickness in meters).
 
@@ -4460,7 +4460,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         Whether to use log10 scale for both histogram and realizations plot. If None
         (default), automatically determines scale based on data range:
         - Discrete parameters: always linear
-        - Continuous parameters: log if data spans > 2 orders of magnitude, else linear
+        - Continuous parameters: log if data spans > 1.3 orders of magnitude, else linear
         Set to True to force log10 scale, or False to force linear scale.
     showInfo : int, optional
         Verbosity level for diagnostic output. If > 0, prints data range and
@@ -4479,7 +4479,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
 
     For continuous parameters: left panel (width 1) shows a histogram of posterior
     samples, middle panel (width 1.5) shows posterior statistics vs depth (Mean,
-    Median, ±1 Std, using pre-computed stats when available), and right panel
+    Median, 2.5-97.5 % range, using pre-computed stats when available), and right panel
     (width 2) shows the accepted realizations.
 
     For discrete parameters: left panel (width 1) shows a class distribution

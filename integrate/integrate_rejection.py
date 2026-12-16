@@ -6,6 +6,7 @@ It includes the main rejection sampling algorithm, likelihood calculations, and 
 processing support for efficient posterior sampling.
 
 Key Functions:
+
 - integrate_rejection(): Main rejection sampling function
 - integrate_rejection_em_height(): EM forward modelling and rejection sampling
   with a varying flight height (one prior per flight-height interval)
@@ -1365,7 +1366,7 @@ def integrate_rejection_range(D,
         Default is empty list.
     N_use : int, optional
         Maximum number of prior samples to evaluate.
-        Default is 1000.
+        Default is None, which uses all.
     id_use : list, optional
         List of data identifiers to use for likelihood calculation.
         Default is [] which use all data types available.
@@ -1416,7 +1417,9 @@ def integrate_rejection_range(D,
     EV_all : ndarray, shape (nump,)
         Evidence values for each data point.
     EV_post_all : ndarray, shape (nump,)
-        Posterior evidence values for each data point.
+        Not computed at present: NaN.
+    EV_post_all_mean : ndarray, shape (nump,)
+        Not computed at present: NaN.
     CHI2_all : ndarray, shape (nump, Ndt)
         Reduced chi-squared per data type for each data point.
     N_UNIQUE_all : ndarray, shape (nump,)
@@ -2168,7 +2171,7 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
         out. Default is True.
     useVectorized : bool, optional
         If True, uses vectorized computation for better performance.
-        Default is False.
+        Default is True.
     normalize : bool, optional
         If True, include the Gaussian normalization constant
         -0.5*(n*log(2*pi) + log|Cd|) in the returned log-likelihood, giving

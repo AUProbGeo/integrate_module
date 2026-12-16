@@ -182,30 +182,13 @@ First plot the median resistivity in layers 5, 30, and 50
 :: 
 
     # Plot a 2D feature: Resistivity in different layers
-    try:
-        ig.plot_feature_2d(f_post_h5, im=1, iz=5, key='Median', uselog=1, cmap='jet', s=10, hardcopy=True)
+    for iz in [5, 30, 50]:
+        ig.plot_feature_2d(f_post_h5, im=1, iz=iz, key='Median', uselog=1, cmap='jet', s=10, hardcopy=True)
         plt.show()
-    except:
-        pass
 
-    try:
-        ig.plot_feature_2d(f_post_h5, im=1, iz=30, key='Median', uselog=1, cmap='jet', s=10, hardcopy=True)
-        plt.show()
-    except:
-        pass
-
-    try:
-        ig.plot_feature_2d(f_post_h5, im=1, iz=50, key='Median', uselog=1, cmap='jet', s=10, hardcopy=True)
-        plt.show()
-    except:
-        pass
-
-    try:
-        # Plot a 2D feature: The number of layers
-        ig.plot_feature_2d(f_post_h5, im=2, iz=0, key='Median', title_text='Number of layers', uselog=0, clim=[1,6], cmap='jet', s=12, hardcopy=True)
-        plt.show()
-    except:
-        pass
+    # Plot a 2D feature: The number of layers (/M3)
+    ig.plot_feature_2d(f_post_h5, im=3, iz=0, key='Median', title='Number of layers', uselog=0, clim=[1,6], cmap='jet', s=12, hardcopy=True)
+    plt.show()
 
 
 Export to CSV format
@@ -213,6 +196,7 @@ Export to CSV format
 
 ::
 
+    # f_csv: one row per sounding. f_point_csv: one row per sounding and depth
     f_csv, f_point_csv = ig.post_to_csv(f_post_h5)
 
     # Read the CSV file

@@ -32,7 +32,7 @@ both formats with the ``libaarhusxyz`` library [libaarhusxyz]_.
 response of the inverted models) exports. These hold the gates of all moments
 in one merged block; the gates are mapped onto the used gates of the GEX file by
 gate time, and soundings processed with another GEX file are dropped. See
-:doc:`auto_examples/45_forward/em_forward_validation`.
+:doc:`auto_examples/45_forward/integrate_forward_accuracy_workbench`.
 
 
 By default, observed data in ``/D1`` is compared with prior data in ``/D1``, ``/D2`` with ``/D2``, etc.
@@ -472,15 +472,15 @@ name as ``i_use_key`` to compute the statistics from that dataset instead, e.g.
      -
      - Log-evidence of each data type alone. Columns follow ``id_use``; NaN where a data type has no data.
    * - /EV_post
-     - [Np, Nr]
+     - [Np]
      -
      -
-     - Log-evidence of each posterior realization (written by ``integrate_rejection``).
+     - Not computed at present: written by ``integrate_rejection``, but always NaN.
    * - /EV_post_mean
      - [Np, 1]
      -
      -
-     - Mean of ``EV_post`` over the posterior realizations.
+     - Not computed at present: always NaN.
    * - /CHI2
      - [Np]
      -

@@ -298,12 +298,10 @@ def load_prior(f_prior_h5, N_use=0, idx = [], Randomize=False, ii=None):
 
     Returns
     -------
-    D : dict
-        Dictionary containing forward-modeled data arrays, with keys corresponding
-        to data types (e.g., 'D1', 'D2').
-    M : dict
-        Dictionary containing model parameter arrays, with keys corresponding
-        to model types (e.g., 'M1', 'M2').
+    D : list of numpy.ndarray
+        Forward-modeled data, one array per data type (D[0] is /D1, D[1] is /D2, ...).
+    M : list of numpy.ndarray
+        Model parameters, one array per type (M[0] is /M1, M[1] is /M2, ...).
     idx : numpy.ndarray
         Array of indices corresponding to the loaded samples.
 
@@ -923,7 +921,7 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
     id_arr : list of int, optional
         Dataset identifiers to load (e.g., [1, 2] for D1 and D2).
         Each ID corresponds to a different measurement system or processing
-        stage (default is [1]).
+        stage. If empty (default), all datasets are loaded.
     ii : array-like, optional
         Array of indices specifying which data points to load from each dataset.
         If provided, only len(ii) data points will be loaded from each dataset
@@ -947,7 +945,7 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
         - 'Cd' : list of numpy.ndarray or None
             Full covariance matrices for each dataset
         - 'id_arr' : list of int
-            Dataset identifiers that were successfully loaded. If set as empty, all data types will be loaded
+            Dataset identifiers that were loaded
         - 'i_use' : list of numpy.ndarray
             Data point usage indicators (1=use, 0=ignore)
         - 'id_prior' : list of int or numpy.ndarray
@@ -1766,8 +1764,10 @@ def get_geometry(f_data_h5):
 
     Raises
     ------
-    IOError
-        If the HDF5 file cannot be opened or required datasets are missing.
+    OSError
+        If the HDF5 file cannot be opened.
+    KeyError
+        If one of the geometry datasets is missing.
 
     Examples
     --------
@@ -2421,8 +2421,12 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 
     Returns
     -------
-    str
-        Path to the generated CSV file.
+    f_post_csv : str
+        Path of the CSV file with one row per data location, and one column per
+        statistic and layer (``<f_post_h5>_M1.csv``).
+    f_csv : str
+        Path of the CSV file with one row per data location and layer
+        (``<f_post_h5>_M1_point.csv``).
 
     Raises
     ------
@@ -2433,19 +2437,17 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 
     Notes
     -----
-    The exported CSV file contains:
-    - X, Y: UTM coordinates
-    - ELEVATION: Ground surface elevation
-    - Model statistics: Mean, Median, Mode, Standard deviation
-    - For discrete models: probability distributions across classes
-    - For continuous models: quantile values and uncertainty measures
-    
+    Both files contain the UTM coordinates (X, Y), the line number, and
+
+    - for continuous models: Median, Mean and Std
+    - for discrete models: Mode and Entropy
+
+    The first file has the surface elevation (ELEVATION) and the depth to the bottom
+    of each layer (``zbot_*``), the second the elevation of each layer (Z).
+
     The function automatically handles both discrete and continuous model types
     based on the 'is_discrete' attribute in the prior file. Output format is
-    optimized for GIS applications with appropriate coordinate reference systems.
-    
-    TODO: Future enhancements planned for LINE number export and separate
-    functions for grid vs. point data export.
+    suited for import into GIS software. No coordinate reference system is written.
     """
     
     # TODO: Would be nice if also the LINE number was exported (to allow filter by LINE)
@@ -4164,8 +4166,8 @@ def save_data_multinomial(D_obs, i_use=None, id=[],  id_prior=None, f_data_h5='d
         plots label the axis as 'LABEL (UNIT)' (or 'LABEL' if no unit is set).
     :type unit: str, optional
     :param kwargs: Additional keyword arguments.
-    :return: The path to the HDF5 file where the data was written.
-    :rtype: str
+    :return: ``(id, f_data_h5)``: the ID the data was written to, and the path of the HDF5 file.
+    :rtype: tuple
     """
     showInfo = kwargs.get('showInfo', 0)
 
@@ -4274,8 +4276,8 @@ def check_data(f_data_h5='data.h5', **kwargs):
     ------
     KeyError
         If 'D1/d_obs' dataset is missing and geometry dimensions cannot be determined.
-    FileNotFoundError
-        If the specified HDF5 file does not exist.
+        A file that does not exist is created, so this is also the result of a
+        misspelled file name when no coordinates are given.
 
     Notes
     -----
@@ -5685,7 +5687,6 @@ def hdf5_info(f_h5, verbose=True, load_data=False):
     --------
     load_prior : Load prior model and data
     load_data : Load observational data
-    load_posterior : Load posterior results
     """
     import os
 
