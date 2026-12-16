@@ -485,7 +485,7 @@ name as ``i_use_key`` to compute the statistics from that dataset instead, e.g.
      - [Np]
      -
      -
-     - Combined reduced chi-squared (χ²/ν) of all data types: the mean of the per-type values in ``/CHI2_all``, weighted by the number of data in each type. Values near 1 indicate good fit; >1 underfit; <1 overfit. POST files written by older versions store the per-type values here as [Np, Nd] and have no ``/CHI2_all``.
+     - Combined reduced chi-squared (χ²/ν) of all data types: the mean of the per-type values in ``/CHI2_all``, weighted by the number of data in each type. The number of data is the number of channels with both an observation and a noise level (Gaussian), or of observed features (multinomial). Values near 1 indicate good fit; >1 underfit; <1 overfit. POST files written by older versions store the per-type values here as [Np, Nd] and have no ``/CHI2_all``.
    * - /CHI2_all
      - [Np, Nd]
      -

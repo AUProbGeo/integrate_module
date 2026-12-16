@@ -390,6 +390,7 @@ def integrate_rejection_range_jax(
         _resolve_temperature,
         _temper_sample_stats,
         _combined_chi2,
+        _count_data,
     )
 
     _, likelihood_gauss_diag_batch = _get_jax_kernels()
@@ -522,12 +523,6 @@ def integrate_rejection_range_jax(
                 active_mat[:, i] = active > 0
 
             if noise_model[i] == 'gaussian':
-                for b, ip in enumerate(ip_batch):
-                    if active[b]:
-                        n_data_per_type[b, i] = int(
-                            np.sum(~np.isnan(DATA['d_obs'][i][ip]))
-                        )
-
                 if DATA['Cd'][i] is not None:
                     # Full-covariance fallback — NumPy, converted once per batch
                     L_np = np.zeros((bsz, N), dtype=np.float32)
@@ -536,6 +531,8 @@ def integrate_rejection_range_jax(
                             Cd = (DATA['Cd'][i][ip]
                                   if len(DATA['Cd'][i].shape) == 3
                                   else DATA['Cd'][i][:])
+                            n_data_per_type[b, i] = _count_data(
+                                'gaussian', DATA['d_obs'][i][ip], Cd=Cd)
                             L_np[b], log_norm_const_b[b, i] = likelihood_gaussian_full(
                                 D[i], DATA['d_obs'][i][ip], Cd, N_app=use_N_best,
                                 normalize=normalize_likelihood, return_norm_const=True,
@@ -546,6 +543,9 @@ def integrate_rejection_range_jax(
                     # Diagonal case: batched JAX kernel (fast on both CPU and GPU)
                     d_obs_batch = np.array([DATA['d_obs'][i][ip] for ip in ip_batch])
                     d_std_batch = np.array([DATA['d_std'][i][ip] for ip in ip_batch])
+                    for b in np.where(active)[0]:
+                        n_data_per_type[b, i] = _count_data(
+                            'gaussian', d_obs_batch[b], d_std_batch[b])
                     L_jax = likelihood_gauss_diag_batch(
                         D_jax[i],
                         jnp.asarray(d_obs_batch),
@@ -572,7 +572,7 @@ def integrate_rejection_range_jax(
                 for b, ip in enumerate(ip_batch):
                     if active[b]:
                         d_obs_ip = DATA['d_obs'][i][ip]
-                        n_data_per_type[b, i] = int(np.sum(~np.isnan(d_obs_ip)))
+                        n_data_per_type[b, i] = _count_data('multinomial', d_obs_ip)
                         L_np[b] = likelihood_multinomial(
                             D[i], d_obs_ip,
                             np.array(class_id_list[i]),

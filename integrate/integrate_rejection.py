@@ -1105,6 +1105,24 @@ def _logmeanexp(L):
     return max_L + np.log(np.nansum(np.exp(L - max_L)) / L.size)
 
 
+def _count_data(noise_model, d_obs, d_std=None, Cd=None):
+    """
+    Number of data used in the likelihood of one data type at one data point.
+
+    Gaussian: channels with both an observation and a noise level (``d_std``, or the
+    diagonal of the [Nd,Nd] covariance ``Cd``). Multinomial, ``d_obs`` (nclass, nm):
+    observed features, not classes times features.
+    """
+    if noise_model == 'multinomial':
+        return int(np.sum(~np.isnan(d_obs).any(axis=0)))
+    used = ~np.isnan(d_obs)
+    if Cd is not None:
+        used &= ~np.isnan(np.diag(Cd))
+    elif d_std is not None:
+        used &= ~np.isnan(d_std)
+    return int(np.sum(used))
+
+
 def _combined_chi2(chi2_types, n_types):
     """
     Combined reduced chi-squared of all data types: sum_i chi2_i*n_i / sum_i n_i.
@@ -1140,7 +1158,7 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
     active : array of bool, shape (Ndt,)
         True for the data types used at this data point.
     n_per_type : array, shape (Ndt,)
-        Number of (non-NaN) data per data type.
+        Number of data used per data type (see _count_data).
     lnc_per_type : array, shape (Ndt,)
         Gaussian normalization constant per data type (0 if not normalized).
     L_types_normalized : bool
@@ -1538,7 +1556,6 @@ def integrate_rejection_range(D,
             print('Ndt=%d, ip=%d/%d, N=%d' % (Ndt, ip, nump, N))
 
         # Loop over the number of data types Ndt
-        total_n_data_non_nan = 0  # Initialize total count for all data types
         n_data_per_type = np.zeros(Ndt)  # Track data count per data type
         log_norm_const_per_type = np.zeros(Ndt)  # Gaussian normalization constant used per data type (0 unless normalize_likelihood)
         active = np.zeros(Ndt, dtype=bool)  # data types used at this data point
@@ -1556,7 +1573,6 @@ def integrate_rejection_range(D,
                 print("-i=%d, Using data type %d" % (i,Ndt))
                 print("len(D)",len(D))
                 
-            n_data_non_nan=0
             if (use_data_point==1):
                 #if i_use_data[i]==1:
                 #    print('Using data %d' % i)
@@ -1574,10 +1590,8 @@ def integrate_rejection_range(D,
                 #id = id_use[i_prior]
                 if noise_model[i]=='gaussian':
                     d_obs = DATA['d_obs'][i][ip].astype(dtype, copy=False)
-                    n_data_non_nan = np.sum(~np.isnan(d_obs))
-                    total_n_data_non_nan += n_data_non_nan
-                    n_data_per_type[i] = n_data_non_nan
-                        
+                    Cd = d_std = None
+
                     if DATA['Cd'][i] is not None:
                         # if Cd is 3 dimensional, take the slice for this data point
                         if len(DATA['Cd'][i].shape) == 3:
@@ -1601,14 +1615,13 @@ def integrate_rejection_range(D,
                     else:
                         raise ValueError('Gaussian data type %d has neither d_std or Cd' % i)
 
+                    n_data_per_type[i] = _count_data('gaussian', d_obs, d_std, Cd)
                     L[i] = L_single
                     active[i] = True
                     t.append(time.time()-t0)
                 elif noise_model[i]=='multinomial':
                     d_obs = DATA['d_obs'][i][ip].astype(dtype, copy=False)
-                    n_data_non_nan = np.sum(~np.isnan(d_obs))
-                    total_n_data_non_nan += n_data_non_nan
-                    n_data_per_type[i] = n_data_non_nan
+                    n_data_per_type[i] = _count_data('multinomial', d_obs)
 
                     if showInfo>3:
                         print(D[i])
@@ -1660,8 +1673,8 @@ def integrate_rejection_range(D,
         #EV_post = maxlogL + np.log(np.nansum(exp_logL[i_use])/len(L[i_use]))
         
         # Compute normalized posterior evidence per data point
-        if total_n_data_non_nan > 0:
-            EV_post_mean = EV_post / total_n_data_non_nan
+        if np.sum(n_data_per_type) > 0:
+            EV_post_mean = EV_post / np.sum(n_data_per_type)
         else:
             EV_post_mean = np.nan
 
