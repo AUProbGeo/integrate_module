@@ -2373,7 +2373,8 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
     im : int, optional
         Index of model parameter number, M[im]. Default is 2.
     icat : list, optional
-        List of category indices. Default is [0].
+        List of category indices: positions in the class list (``class_id``) of the
+        model, not class ids. Default is [0].
     usePrior : bool, optional
         Flag indicating whether to use prior. Default is False.
     **kwargs : dict
@@ -2426,30 +2427,14 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
             z = f_prior[Mstr].attrs['z'][:].flatten()
         except:
             z = f_prior[Mstr].attrs['x'][:].flatten()
-        is_discrete = f_prior[Mstr].attrs['is_discrete']
-        if 'clim' in f_prior[Mstr].attrs.keys():
-            clim = f_prior[Mstr].attrs['clim'][:].flatten()
-        else:
-            # if clim set in kwargs, use it, otherwise use default
-            if 'clim' in kwargs:
-                clim = kwargs['clim']
-            else:
-                clim = [.1, 2600]
-                clim = [10, 500]
         if 'class_id' in f_prior[Mstr].attrs.keys():
             class_id = f_prior[Mstr].attrs['class_id'][:].flatten()
-        else:   
-            print('No class_id found')
+        else:
+            class_id = np.unique(f_prior[Mstr][:])
         if 'class_name' in f_prior[Mstr].attrs.keys():
             class_name = f_prior[Mstr].attrs['class_name'][:].flatten()
         else:
-            class_name = []
-        n_class = len(class_name)
-        if 'cmap' in f_prior[Mstr].attrs.keys():
-            cmap = f_prior[Mstr].attrs['cmap'][:]
-        else:
-            cmap = plt.cm.hot(np.linspace(0, 1, n_class)).T
-        from matplotlib.colors import ListedColormap
+            class_name = np.array(['%d' % c for c in class_id])
 
     with h5py.File(f_post_h5,'r') as f_post:
         #P=f_post[Mstr+'/P'][:]
@@ -2475,7 +2460,7 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
 
     for i in range(ns):
 
-        jj = i_use[i,:].astype(int)-1
+        jj = i_use[i,:].astype(int)   # i_use is 0-based
         m_sample = M_prior[jj,:]
             
         cum_thick = np.zeros((nr))
@@ -2487,8 +2472,6 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
             i_match = (m_sample == class_id[icat[ic]]).astype(int)
             i_match = i_match[:,0:nz-1]
             
-            n_cat = np.sum(m_sample==icat[ic], axis=0)
-        
             cum_thick = cum_thick + np.sum(i_match*thick, axis=1)
 
         thick_mean[i] = np.mean(cum_thick)
