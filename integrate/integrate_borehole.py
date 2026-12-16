@@ -1,3 +1,6 @@
+"""Boreholes as observed data: class probabilities and prior data of well logs."""
+import numpy as np
+
 
 def compute_P_obs_discrete(depth_top=None, depth_bottom=None, lithology_obs=None, z=None, class_id=None, lithology_prob=0.8, P_prior=None, W=None):
     """
@@ -124,6 +127,12 @@ def compute_P_obs_discrete(depth_top=None, depth_bottom=None, lithology_obs=None
 
     return P_obs
 
+def _model_bottom(z):
+    """Depth [m] of the bottom of the last cell, which is as thick as the one above."""
+    z = np.asarray(z, dtype=float).flatten()
+    return z[-1] + (z[-1] - z[-2] if len(z) > 1 else np.inf)
+
+
 def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
     """
     Compute the mode (most frequent) class for each realization and depth interval.
@@ -132,8 +141,11 @@ def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
     for each interval counts every class across all realizations at once, so
     the cost is a few array operations per interval, independent of a Python
     loop over N realizations. Ties are resolved to the smallest class value.
+
+    ``z`` is the top of each cell. An interval that goes below the model uses the
+    cells down to the last one. For an interval entirely below the model the last
+    cell is returned: the caller must mark it as not observed.
     """
-    import numpy as np
     import time
 
     nreal = len(M_lithology)
@@ -147,11 +159,14 @@ def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
     # Sorted class values, so argmax ties give the smallest class
     classes = np.unique(M_lithology)
 
+    z = np.asarray(z, dtype=float).flatten()
+    edges = np.append(z, _model_bottom(z))
+
     for i in range(nl):
         id_top = np.argmin(np.abs(z - depth_top[i]))
-        id_bottom = np.argmin(np.abs(z - depth_bottom[i]))
+        id_bottom = np.argmin(np.abs(edges - depth_bottom[i]))   # first cell below the interval
 
-        if id_top == id_bottom:
+        if id_bottom <= id_top:
             lithology_mode[:, i] = M_lithology[:, id_top]
         else:
             lithology_layer = M_lithology[:, id_top:id_bottom]
@@ -272,6 +287,9 @@ def welllog_compute_P_obs_class_mode(M_lithology=None, depth_top=None, depth_bot
     1. Finding depth indices corresponding to interval boundaries
     2. Extracting class values within the interval
     3. Computing the most frequent (mode) class
+       (an interval that goes below the model uses the cells down to the model
+       bottom; an interval entirely below the model is not compared with any
+       cell, its column of P_obs is NaN, and it does not affect the inversion)
     4. Assigning probabilities based on match with observed class
 
     This approach is suitable for well log observations where each interval represents
@@ -335,7 +353,11 @@ def welllog_compute_P_obs_class_mode(M_lithology=None, depth_top=None, depth_bot
 
     # Convert observed lithologies to P_obs probabilities
     P_obs = np.zeros((nclass, n_obs)) * np.nan
+    z_bottom = np.inf if z is None else _model_bottom(z)
     for i in range(n_obs):
+        if depth_top[i] >= z_bottom:
+            continue   # below the model: not observed (NaN)
+
         # Get the probability for this specific interval
         lithology_prob_i = lithology_prob_array[i]
 
