@@ -459,7 +459,9 @@ def integrate_rejection(f_prior_h5='prior.h5',
                     Nchunks = Ncpu
             else:
                 Nchunks = 1
-        ip_range_shuffled = ip_range.copy()
+        # No empty chunks: an empty ip_range means 'all data points'
+        Nchunks = min(Nchunks, len(ip_range))
+        ip_range_shuffled = np.array(ip_range)
         np.random.shuffle(ip_range_shuffled)
         ip_chunks = np.array_split(ip_range_shuffled, Nchunks)
 
@@ -1778,6 +1780,9 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
     _spec_patched = _main_module is not None and getattr(_main_module, '__spec__', None) is None
     if _spec_patched:
         _main_module.__spec__ = _types.SimpleNamespace(name='__main__')
+
+    # An empty ip_range means 'all data points' in integrate_rejection_range
+    ip_chunks = [c for c in ip_chunks if len(c) > 0]
 
     # One random stream per chunk. Without it, forked workers all start from the same
     # copy of the parent's random state, so the chunks would draw the same numbers.
