@@ -177,7 +177,8 @@ Common options::
      - Restrict to the N best-fitting samples (0 = disabled)
    * - ``--ip-range``
      -
-     - Comma-separated range of prior sample indices, for distributed processing
+     - Data points to invert (indices from 0), e.g. ``0,1,2`` or ``0-99`` (99
+       included), for distributed processing. Default: all
    * - ``--backend``
      -
      - ``numpy`` (default) or ``jax``
