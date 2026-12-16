@@ -727,6 +727,7 @@ def prior_data_borehole_class_mode(f_prior_h5, im_prior, BH, parallel=False, **k
         Dataset index of the new /D{id_prior} entry added to f_prior_h5.
     """
     import h5py
+    import numpy as np
     import integrate as ig
 
     showInfo = kwargs.get('showInfo', 1)
@@ -740,7 +741,10 @@ def prior_data_borehole_class_mode(f_prior_h5, im_prior, BH, parallel=False, **k
         M_lithology, z=z, class_id=class_id, W=BH,
         parallel=parallel, showInfo=showInfo)
 
-    id_prior = ig.save_prior_data(f_prior_h5, class_mode, showInfo=showInfo)
+    # class_id: the class of each row of P_obs, needed since some classes may
+    # never be the mode of an interval
+    id_prior = ig.save_prior_data(f_prior_h5, class_mode, showInfo=showInfo,
+                                  attrs={'class_id': np.asarray(class_id).flatten()})
 
     return P_obs, id_prior
 

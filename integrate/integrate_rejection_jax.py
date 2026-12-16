@@ -382,10 +382,10 @@ def integrate_rejection_range_jax(
     """
     _check_jax()
 
-    import integrate as ig
     from integrate.integrate_rejection import (
         likelihood_gaussian_full,
         likelihood_multinomial,
+        _multinomial_to_idx,
         _resolve_temperature,
         _temper_sample_stats,
         _combined_chi2,
@@ -423,17 +423,15 @@ def integrate_rejection_range_jax(
     noise_model = DATA['noise_model']
     i_use_data = DATA['i_use']
 
-    # Convert multinomial class IDs to indices (same as original)
+    # Convert the class ids of multinomial prior data to row indices of d_obs
+    # (same as the NumPy backend; the list is copied to keep the caller's D)
     class_is_idx = True
+    D = list(D)
     class_id_list = []
-    updated_data_ids = []
     for i in range(Ndt):
         if noise_model[i] == 'multinomial':
-            Di, class_id, class_id_out = ig.class_id_to_idx(D[i])
-            if class_is_idx and i not in updated_data_ids:
-                updated_data_ids.append(i)
-                D[i] = Di
-            class_id_list.append(class_id_out if class_is_idx else class_id)
+            D[i], class_id = _multinomial_to_idx(D[i], DATA, i)
+            class_id_list.append(class_id)
         else:
             class_id_list.append([])
 

@@ -256,7 +256,9 @@ The prior file contains lithology models and their spatial discretization:
     ├── /D1, /D2, ...                 # Forward modeled data (e.g., tTEM)
     └── /D3, /D4, ...                 # Borehole lithology prior data
         ├── shape: (N_realizations, N_intervals)
-        └── stores mode lithology for each borehole interval
+        ├── stores mode lithology for each borehole interval
+        └── attributes:
+            └── 'class_id'   → class of each row of the observed probabilities
 
 **Key Points:**
 

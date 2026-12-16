@@ -355,6 +355,11 @@ PRIOR.h5 contains ``N`` realizations of a prior model (represented as potentiall
      - *
      - 
      - Indicates whether noise was added to the data[1] or not[0].
+   * - /D1/class_id
+     - [Nclass]
+     - *
+     - 
+     - For discrete data compared with multinomial observed data: the class id of each row of ``d_obs``. Written by ``prior_data_borehole`` and ``prior_data_identity``. If missing, it is taken from the discrete model with the same number of classes.
    * - /D2
      -  [N,Nd2]
      - 

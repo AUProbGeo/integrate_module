@@ -1343,6 +1343,10 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
     # f_prior = h5py.File(f_prior_data_h5, 'r+')
     with h5py.File(f_prior_data_h5, 'a') as f:
         D = f[Mname][:]
+        attrs = {'description': 'Identity of %s' % Mname}
+        if 'class_id' in f[Mname].attrs:
+            # the class of each row of multinomial observed data
+            attrs['class_id'] = np.asarray(f[Mname].attrs['class_id']).flatten()
         # check if Dname exists, if so, delete it
         if Dname in f.keys():
             if forceDeleteExisting:
@@ -1353,7 +1357,7 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
                 return f_prior_data_h5, id
 
     ig.save_prior_data(f_prior_data_h5, D, id=id, f5_forward='none', with_noise=0,
-                       attrs={'description': 'Identity of %s' % Mname}, showInfo=showInfo)
+                       attrs=attrs, showInfo=showInfo)
 
     ig.save_compute_time(f_prior_data_h5, Dname, time.time() - t0_compute, 'prior_data_identity', t0_compute)
     return f_prior_data_h5, id

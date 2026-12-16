@@ -331,6 +331,12 @@ def integrate_rejection(f_prior_h5='prior.h5',
             print('  -- id_prior override applied: id_use=%s -> prior ids=%s'
                   % (id_use, id_data_prior))
     D, idx = ig.load_prior_data(f_prior_h5, id_use=id_data_prior, N_use=N_use, Randomize=True, showInfo=showInfo)
+
+    # Class id of each row of the multinomial observed data
+    DATA['class_id'] = [
+        _prior_class_id(f_prior_h5, id_data_prior[i], DATA['d_obs'][i].shape[1])
+        if DATA['noise_model'][i] == 'multinomial' else None
+        for i in range(len(id_use))]
     
     
     if showInfo>1:
@@ -1229,6 +1235,83 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
     return i_use, T, T_types, EV, EV_types, CHI2_types
 
 
+def _prior_class_id(f_prior_h5, id_prior, nclass):
+    """
+    Class ids of the rows of multinomial observed data compared to /D{id_prior}.
+
+    Row ``k`` of ``d_obs`` (nclass, nm) is the probability of class
+    ``class_id[k]``. The ids must come from the definition of the classes, not
+    from the classes that happen to occur in the prior data: if one class never
+    occurs there, the remaining ones would be matched to the wrong rows.
+
+    Uses the attribute ``/D{id_prior}.attrs['class_id']``. For files without it,
+    ``class_id`` is taken from the discrete model (/M1, /M2, ...) that has
+    ``nclass`` classes including all those in /D{id_prior}, and otherwise from
+    the classes in /D{id_prior} if there are exactly ``nclass`` of them.
+
+    Raises
+    ------
+    ValueError
+        If ``class_id`` does not have ``nclass`` entries or cannot be determined.
+    """
+    key = '/D%d' % id_prior
+    with h5py.File(f_prior_h5, 'r') as f:
+        if 'class_id' in f[key].attrs:
+            class_id = np.asarray(f[key].attrs['class_id']).flatten()
+            if len(class_id) != nclass:
+                raise ValueError(
+                    "%s:%s has %d classes (class_id=%s), but the observed multinomial "
+                    "data have %d" % (f_prior_h5, key, len(class_id), class_id, nclass))
+            return class_id
+
+        D = f[key][:]
+        present = np.unique(D[~np.isnan(D)])
+        candidates = set()
+        for name in f.keys():
+            if name[0] == 'M' and 'class_id' in f[name].attrs:
+                c = np.asarray(f[name].attrs['class_id']).flatten()
+                if len(c) == nclass and np.all(np.isin(present, c)):
+                    candidates.add(tuple(c.tolist()))
+    if len(candidates) == 1:
+        return np.array(candidates.pop())
+    if len(present) == nclass:
+        return present
+    raise ValueError(
+        "Cannot match the %d classes of the observed multinomial data to %s:%s, which "
+        "contains the classes %s. Set the attribute 'class_id' on %s (one id per row of "
+        "d_obs), e.g. ig.save_prior_data(..., attrs={'class_id': class_id})."
+        % (nclass, f_prior_h5, key, present, key))
+
+
+def _multinomial_to_idx(D_i, DATA, i):
+    """
+    Convert the class ids in prior data ``D_i`` to row indices of ``DATA['d_obs'][i]``.
+
+    Uses ``DATA['class_id'][i]``, as set by :func:`integrate_rejection`. Without it
+    (``integrate_rejection_range`` called directly), the classes in ``D_i`` are used
+    if there is one for each row of the observed data.
+
+    Returns
+    -------
+    D_idx : numpy.ndarray
+        Row indices, -1 for NaN and for classes not in ``class_id``.
+    class_id : numpy.ndarray
+        Class id of each row.
+    """
+    import integrate as ig
+
+    class_id = DATA.get('class_id')
+    class_id = None if class_id is None else class_id[i]
+    D_idx, class_id, _ = ig.class_id_to_idx(D_i, class_id)
+    nclass = DATA['d_obs'][i].shape[1]
+    if len(class_id) != nclass:
+        raise ValueError(
+            "Multinomial data type %d has %d classes, but the prior data contain the "
+            "classes %s. Set DATA['class_id'][%d] to the class id of each row of d_obs."
+            % (i, nclass, class_id, i))
+    return D_idx, class_id
+
+
 def integrate_rejection_range(D,
                               DATA,
                               idx = [],
@@ -1412,34 +1495,17 @@ def integrate_rejection_range(D,
         print('Number of data type(s) used, Ndt=%d' % Ndt)
         print('Noise model(s):', noise_model)
         
-    # Convert class id to index
-    # The class_id_list, could /should be loaded prior_h5:/M1/class_id !!
-
-    # Select whether to convert CLASS to IDX before doing inversion?
-    # class_is_idx = True is MUCH faster!!
+    # Convert the class ids of multinomial prior data to row indices of d_obs
+    # (much faster than converting for every data point). The list is copied, so
+    # that the caller's D is not changed.
     class_is_idx = True
-    #class_is_idx = False
-    
-    
+    D = list(D)
     class_id_list = []
-    updated_data_ids = []
     for i in range(Ndt):
-        i_prior = i
-        if (noise_model[i]=='multinomial'):
-            Di, class_id, class_id_out = ig.class_id_to_idx(D[i_prior])
-            #print(class_id_out)
-            if (class_is_idx)&(i_prior not in updated_data_ids):
-                updated_data_ids.append(i_prior)
-                D[i_prior]=Di
-                if showInfo>1:
-                    print('Updated prior id %d' % i_prior)
-            
-            if (class_is_idx):                
-                class_id_list.append(class_id_out)
-            else:
-                class_id_list.append(class_id)
-
-        else:    
+        if noise_model[i] == 'multinomial':
+            D[i], class_id = _multinomial_to_idx(D[i], DATA, i)
+            class_id_list.append(class_id)
+        else:
             class_id_list.append([])
 
     if showInfo>2:
