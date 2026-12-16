@@ -1779,10 +1779,16 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
     if _spec_patched:
         _main_module.__spec__ = _types.SimpleNamespace(name='__main__')
 
+    # One random stream per chunk. Without it, forked workers all start from the same
+    # copy of the parent's random state, so the chunks would draw the same numbers.
+    # Derived from np.random, so a seed set by the user gives reproducible results.
+    seed_sequence = np.random.SeedSequence(np.random.randint(0, 2**31 - 1, size=4).tolist())
+    seeds = [child.generate_state(4) for child in seed_sequence.spawn(len(ip_chunks))]
+
     try:
         with ctx.Pool(Ncpu) as p:
             # New implementation with shared memory
-            chunk_args = [(i, ip_chunks, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype) for i in range(len(ip_chunks))]
+            chunk_args = [(i, ip_chunks, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seeds[i]) for i in range(len(ip_chunks))]
             if progress_callback is None:
                 results = p.map(integrate_posterior_chunk, chunk_args)
             else:
@@ -1863,8 +1869,9 @@ def integrate_posterior_chunk(args):
     args : tuple
         Packed arguments: (i_chunk, ip_chunks, DATA, idx, N_use, id_use,
         shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level,
-        normalize_likelihood). See ``integrate_rejection_range`` for descriptions
-        of individual fields.
+        normalize_likelihood, dtype, seed). See ``integrate_rejection_range`` for
+        descriptions of individual fields. ``seed`` is the seed of ``np.random``
+        for this chunk.
 
     Returns
     -------
@@ -1885,7 +1892,8 @@ def integrate_posterior_chunk(args):
     #import integrate as ig
     
     # New implementation with shared memory
-    i_chunk, ip_chunks, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype = args
+    i_chunk, ip_chunks, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seed = args
+    np.random.seed(seed)
     # Old implementation where D was copied to each process
     #i_chunk, ip_chunks, D, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best = args
     #D=reconstruct_shared_arrays(shared_memory_refs)
