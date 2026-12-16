@@ -1710,6 +1710,35 @@ def get_gex_file_from_data(f_data_h5, id=1):
     return file_gex
 
 
+def _not_inverted(f_post, i_use_key='i_use'):
+    """
+    True for each sounding that was not inverted (e.g. outside ``ip_range``).
+
+    ``/i_use`` holds random prior indices there. T alone does not tell: it can also be NaN
+    for an inverted sounding without active data, but then the evidence EV is finite.
+
+    Other realization sets (e.g. ``/i_use_3d``) may have been simulated from the
+    neighbouring soundings, so for these no sounding is marked.
+
+    Parameters
+    ----------
+    f_post : h5py.File
+        Open posterior file.
+    i_use_key : str, optional
+        Dataset with the realization indices that will be used.
+
+    Returns
+    -------
+    ndarray (nd,) of bool
+    """
+    if i_use_key.strip('/') != 'i_use' or 'T' not in f_post:
+        return np.zeros(f_post[i_use_key].shape[0], dtype=bool)
+    out = np.isnan(np.asarray(f_post['T'][:], dtype=float).ravel())
+    if 'EV' in f_post:
+        out &= np.isnan(np.asarray(f_post['EV'][:], dtype=float).ravel())
+    return out
+
+
 def get_geometry(f_data_h5):
     """
     Extract survey geometry data from HDF5 file.

@@ -12,6 +12,8 @@ import numpy as np
 import h5py
 from tqdm import tqdm
 
+from integrate.integrate_io import _not_inverted
+
 
 def _decode_hdf5_strings(arr):
     if arr is None:
@@ -267,6 +269,8 @@ def _load_query_inputs(f_post_h5, needed_ims, i_use_key='i_use'):
     X, Y : ndarray or None
     prior_models : dict {im: (M, z, is_discrete)}
     N_data, N_post : int
+    skip : ndarray (N_data,) bool
+        Soundings that were not inverted: their rows of ``/i_use`` are random.
     """
     with h5py.File(f_post_h5, 'r') as f:
         if i_use_key not in f:
@@ -276,6 +280,7 @@ def _load_query_inputs(f_post_h5, needed_ims, i_use_key='i_use'):
             raise KeyError("Dataset '/%s' not found in '%s'. 2-D integer datasets in the file: %s"
                            % (i_use_key, f_post_h5, cand))
         i_use = f[i_use_key][:]
+        skip = _not_inverted(f, i_use_key)
         f_prior_h5 = str(f.attrs.get('f5_prior', ''))
         f_data_h5 = str(f.attrs.get('f5_data', ''))
         X = f['UTMX'][:] if 'UTMX' in f else None
@@ -304,7 +309,7 @@ def _load_query_inputs(f_post_h5, needed_ims, i_use_key='i_use'):
             is_discrete = bool(f[key].attrs.get('is_discrete', 0))
         prior_models[im] = (M, z, is_discrete)
 
-    return i_use, X, Y, prior_models, N_data, N_post
+    return i_use, X, Y, prior_models, N_data, N_post, skip
 
 
 def _build_scalar_vals(prior_models, idx):
@@ -375,7 +380,8 @@ def query_probability(f_post_h5, query_dict, i_use_key='i_use'):
     Returns
     -------
     P : ndarray (N_data,)
-        Probability [0, 1] for each data location.
+        Probability [0, 1] for each data location. NaN at locations that were not
+        inverted (e.g. outside ``ip_range``), when ``i_use_key='i_use'``.
     meta : dict
         Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_query'.
 
@@ -398,12 +404,15 @@ def query_probability(f_post_h5, query_dict, i_use_key='i_use'):
 
     q_c = {'constraints': query_dict['constraints']}
     needed_ims = _query_needed_ims(q_c)
-    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
+    i_use, X, Y, prior_models, N_data, N_post, skip = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
 
-    P = np.zeros(N_data)
+    P = np.full(N_data, np.nan)
     i_use_query = []
     for i in tqdm(range(N_data), desc='Evaluating probability query', unit='location'):
         idx = i_use[i]
+        if skip[i]:
+            i_use_query.append(idx[:0])
+            continue
         _, valid = _query_values(prior_models, q_c, idx)
         P[i] = valid.mean()
         i_use_query.append(idx[valid])
@@ -444,7 +453,8 @@ def query_percentile(f_post_h5, query_dict, i_use_key='i_use'):
     Returns
     -------
     percentile_values : ndarray (N_data, n_percentiles)
-        Requested percentile values for each data location.
+        Requested percentile values for each data location. NaN at locations that
+        were not inverted (e.g. outside ``ip_range``), when ``i_use_key='i_use'``.
     meta : dict
         Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_key', 'percentiles'.
 
@@ -467,12 +477,14 @@ def query_percentile(f_post_h5, query_dict, i_use_key='i_use'):
 
     percentiles = query_dict.get('percentiles', [5, 50, 95])
     needed_ims = _query_needed_ims(query_dict)
-    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
+    i_use, X, Y, prior_models, N_data, N_post, skip = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
 
     n_pct = len(percentiles)
-    result = np.zeros((N_data, n_pct))
+    result = np.full((N_data, n_pct), np.nan)
 
     for i in tqdm(range(N_data), desc='Evaluating percentile query', unit='location'):
+        if skip[i]:
+            continue
         values, valid = _query_values(prior_models, query_dict, i_use[i])
         result[i, :] = np.percentile(values * valid, percentiles)
 
@@ -680,6 +692,9 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
         plt.tight_layout()
 
     # If ip provided and we have necessary data, plot detailed model view
+    if ip is not None and np.all(np.isnan(P[ip])):
+        print("query_plot: data point ip=%d was not inverted, nothing to plot" % ip)
+        return
     if ip is not None and query_dict is not None and f_prior_h5 is not None:
         # Load prior model for the first constraint
         im = query_dict['constraints'][0]['im']
@@ -878,7 +893,7 @@ def query_percentile_plot(percentile_values, meta, query_text=None, interpretati
         else:
             ax.plot(vals)
             ax.set_xlabel('Location index')
-        ax.set_title(f'P{pct}  (median={np.median(vals):.1f})')
+        ax.set_title(f'P{pct}  (median={np.nanmedian(vals):.1f})')
 
     if text_panel:
         tax = axes[0, n_pct]
@@ -2312,7 +2327,8 @@ def find_coherent_area(X, Y, P, p_min, X_center=None, Y_center=None, max_area_m2
     # Drop edge-affected soundings: they can neither seed nor join a region.
     good, _, _ = flag_edge_cells(X, Y, vor, cells, boundary,
                                  edge_buffer=edge_buffer, k=cell_area_k, elong_max=elong_max)
-    P_eff = np.where(good, P, -np.inf)
+    good_P = good & np.isfinite(P)       # P is NaN where there is no posterior
+    P_eff = np.where(good_P, P, -np.inf)
 
     # Resolve the seed: explicit index, nearest kept sounding to the requested
     # center, or (default) the highest-probability kept sounding.
@@ -2320,8 +2336,10 @@ def find_coherent_area(X, Y, P, p_min, X_center=None, Y_center=None, max_area_m2
         seed = int(seed_index)
         if not good[seed]:
             raise ValueError("seed_index %d is an edge-affected (dropped) sounding" % seed)
+        if not good_P[seed]:
+            raise ValueError("seed_index %d has no probability (P is NaN)" % seed)
     elif X_center is not None:
-        cand = np.where(good)[0]
+        cand = np.where(good_P)[0]
         seed = int(cand[np.argmin((X[cand] - X_center) ** 2 + (Y[cand] - Y_center) ** 2)])
     else:
         seed = int(np.nanargmax(P_eff))
@@ -2427,6 +2445,9 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
 
     For the same ``i_use_key`` both methods give the same mean.
 
+    With ``i_use_key='i_use'``, soundings that were not inverted (e.g. outside
+    ``ip_range``) are left out: their area is not part of the total.
+
     Parameters
     ----------
     f_post_h5 : str
@@ -2467,7 +2488,8 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
         ``method='sounding'``), ``mean``, ``percentiles``, ``method``,
         ``i_use_key``, ``unit`` ('m3', 'm2' or 'value*m2' for a scalar
         metric), ``mask``, ``cell_area``, ``area_m2`` (summed area of the
-        selected soundings), ``n_sounding``, ``N_real``.
+        soundings used), ``n_sounding`` (soundings used), ``n_not_inverted``
+        (selected, but left out), ``N_real``.
 
     Examples
     --------
@@ -2492,9 +2514,14 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
     percentiles = list(percentiles)
 
     needed_ims = _query_needed_ims(query_dict)
-    i_use, X, Y, prior_models, N_data, N_real = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
+    i_use, X, Y, prior_models, N_data, N_real, skip = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
     mask, cell_area = _resolve_volume_area(area, X, Y, N_data, hull_ratio=hull_ratio)
+    n_not_inverted = int(np.sum(mask & skip & (cell_area > 0)))
+    mask = mask & ~skip
     isel = np.where(mask & (cell_area > 0))[0]
+    if n_not_inverted > 0 and showInfo > 0:
+        print("query_volume: %d soundings that were not inverted are left out, and their area "
+              "is not part of the total" % n_not_inverted)
 
     if 'metric' in query_dict:
         _, z_m, _ = prior_models[query_dict['metric']['im']]
@@ -2519,12 +2546,16 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
     else:
         mean = float(V_real[0])
         V_real = None
+    if isel.size == 0 and n_not_inverted > 0:      # unknown, not 0
+        mean = np.nan
+        V_pct = np.full(len(percentiles), np.nan)
 
     meta = {
         'V_real': V_real, 'mean': mean, 'percentiles': percentiles,
         'method': method, 'i_use_key': i_use_key, 'unit': unit,
         'mask': mask, 'cell_area': cell_area,
         'area_m2': float(cell_area[isel].sum()), 'n_sounding': int(isel.size),
+        'n_not_inverted': n_not_inverted,
         'N_real': int(N_real),
     }
     if showInfo > 0:

@@ -324,6 +324,7 @@ Executing a Probability Query
 
 .. code-block:: python
 
+    import numpy as np
     import integrate as ig
 
     P, meta = ig.query_probability(f_post_h5, query)
@@ -331,13 +332,14 @@ Executing a Probability Query
     P, meta = ig.query(f_post_h5, query)
 
     print(f"N locations : {meta['N_data']}")
-    print(f"Mean P      : {P.mean():.3f}")
+    print(f"Mean P      : {np.nanmean(P):.3f}")
 
 **Returns:**
 
 ``P``
     ``ndarray`` of shape ``(N_data,)`` — probability [0, 1] for each survey
-    data point.
+    data point. NaN for data points that were not inverted (see
+    :ref:`query_not_inverted`).
 
 ``meta``
     Dict with keys ``'X'``, ``'Y'``, ``'N_data'``, ``'N_post'``,
@@ -354,13 +356,14 @@ Executing a Percentile Query
     # or equivalently:
     pct_values, meta = ig.query(f_post_h5, query)
 
-    print(f"Median Sand+Grus thickness: {pct_values[:, 1].mean():.1f} m")
+    print(f"Median Sand+Grus thickness: {np.nanmean(pct_values[:, 1]):.1f} m")
 
 **Returns:**
 
 ``pct_values``
     ``ndarray`` of shape ``(N_data, n_percentiles)`` — one column per
-    requested percentile, one row per survey location.
+    requested percentile, one row per survey location. NaN for locations that
+    were not inverted (see :ref:`query_not_inverted`).
 
 ``meta``
     Dict with keys ``'X'``, ``'Y'``, ``'N_data'``, ``'N_post'``,
@@ -394,6 +397,21 @@ not matter for per-sounding answers, but it does matter for totals over many
 soundings (see :ref:`query_volume`). 3D realizations, where neighbouring
 soundings are correlated, can be made with ``integrate_jointsim`` (in
 development), which writes them to ``/i_use_3d``.
+
+.. _query_not_inverted:
+
+Soundings that were not inverted
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When only a part of the survey was inverted (``ip_range`` in
+``ig.integrate_rejection``), the other soundings have no posterior. ``ig.query``
+returns NaN for them, and ``ig.query_volume`` leaves them out: their area is not
+part of the total, and ``meta['n_not_inverted']`` tells how many there were. Use
+``np.nanmean`` etc. for averages over soundings.
+
+This applies to ``i_use_key='i_use'``. Other realization sets, such as
+``/i_use_3d``, can hold values simulated from the neighbouring soundings, and are
+used as they are.
 
 
 .. _query_volume:
@@ -496,7 +514,8 @@ To combine several areas, sum ``meta['V_real']`` over the areas (with
     for ``method='sounding'``), ``'mean'``, ``'percentiles'``, ``'method'``,
     ``'i_use_key'``, ``'unit'`` (``'m3'``, ``'m2'``, or ``'value*m2'`` for a
     SCALAR metric), ``'mask'``, ``'cell_area'``, ``'area_m2'`` (summed area of
-    the soundings used), ``'n_sounding'``, ``'N_real'``.
+    the soundings used), ``'n_sounding'``, ``'n_not_inverted'`` (soundings left
+    out), ``'N_real'``.
 
 
 Visualising Results

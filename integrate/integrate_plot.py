@@ -119,7 +119,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.collections import PatchCollection
 from matplotlib.patches import Polygon as MplPolygon
 from integrate.integrate import integrate_posterior_stats
-from integrate.integrate_io import get_geometry, get_number_of_data
+from integrate.integrate_io import get_geometry, get_number_of_data, _not_inverted
 from integrate.integrate import posterior_cumulative_thickness
 
 
@@ -1477,19 +1477,6 @@ def _profile_mesh(xaxis, ii, X, Y, ELEVATION, z):
     return x, Xc, Zc
 
 
-def _not_inverted(f_post):
-    """
-    True for each sounding that was not inverted (e.g. outside ``ip_range``).
-
-    ``/i_use`` holds random prior indices there. T alone does not tell: it can also be NaN
-    for an inverted sounding without active data, but then the evidence EV is finite.
-    """
-    out = np.isnan(np.asarray(f_post['/T'][:], dtype=float).ravel())
-    if '/EV' in f_post:
-        out &= np.isnan(np.asarray(f_post['/EV'][:], dtype=float).ravel())
-    return out
-
-
 def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=None, seed=None,
                          plot_prior=False, i_use_key='i_use', i_realization=None):
     """
@@ -1520,8 +1507,8 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
                 raise KeyError("'%s' has no /%s dataset; run the posterior sampling first "
                                "or pass i_plot_realization" % (f_post_h5, i_use_key))
             i_use = f_post[i_use_key][:]
-            if i_use_key == 'i_use' and not plot_prior and '/T' in f_post:
-                skip = _not_inverted(f_post)[ii]
+            if not plot_prior:
+                skip = _not_inverted(f_post, i_use_key)[ii]
         nd, nr = i_use.shape
         rng = np.random.default_rng(seed)
         if plot_prior:
@@ -4575,7 +4562,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
             print("plot_post_stats: i_plot=%d out of bounds [0, %d)" % (i_plot, n_data))
             return
 
-        if '/T' in f_post and _not_inverted(f_post)[i_plot]:
+        if _not_inverted(f_post)[i_plot]:
             print("plot_post_stats: data point i_plot=%d was not inverted, nothing to plot" % i_plot)
             return
 
