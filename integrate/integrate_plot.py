@@ -2028,7 +2028,8 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         Entropy_normalized[Entropy_normalized > 1] = 1
 
         # Apply alpha scaling: higher uncertainty = more transparent
-        A = 1 - alpha * Entropy_normalized
+        # (no transparency where there is no uncertainty value)
+        A = 1 - alpha * np.nan_to_num(Entropy_normalized, nan=0.0)
 
     nm = Mode.shape[0]
     if nm<=1:
@@ -2678,7 +2679,8 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         Std_normalized = np.clip(Std_normalized, 0, 1)
 
         # Apply alpha scaling: higher uncertainty = more transparent
-        A = 1 - alpha * Std_normalized
+        # (no transparency where there is no uncertainty value)
+        A = 1 - alpha * np.nan_to_num(Std_normalized, nan=0.0)
 
     nm = Mean.shape[0]
     if nm<=1:
