@@ -487,8 +487,10 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
     f_post_h5 : str, optional
         Path to the POST HDF5 file. Default is 'POST.h5'.
     ip_range : array-like or None, optional
-        Indices of data locations to process. If None, all locations are processed.
-        Locations not in ip_range receive NaN values. Default is None.
+        Indices of data locations to process. Locations not in ip_range receive
+        NaN values. If None (default), all locations are processed, except, for
+        ``i_use_key='i_use'``, those that were not inverted (e.g. outside the
+        ``ip_range`` of the inversion), as they have no posterior.
     i_use_key : str, optional
         Name of the dataset in f_post_h5 holding the realization indices,
         shape (Np, nr), indices into the prior. Default is 'i_use' (the 1D
@@ -628,8 +630,11 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
         if i_use_key not in f:
             raise KeyError("'%s' not found in %s" % (i_use_key, f_post_h5))
         i_use = f[i_use_key][:]
+        # soundings without a posterior: their rows of /i_use are random
+        skip = ig.integrate_io._not_inverted(f, i_use_key)
 
     if usePrior:
+        skip[:] = False
         with h5py.File(f_prior_h5, 'r') as f_prior:
             N = f_prior['/M1'].shape[0]
             nr=i_use.shape[1]
@@ -640,9 +645,13 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
     # Handle ip_range parameter
     nsounding = i_use.shape[0]
     if ip_range is None or len(ip_range) == 0:
-        ip_range = np.arange(nsounding)
+        ip_range = np.where(~skip)[0]
         if showInfo > 0:
-            print(f'Computing posterior statistics for all {nsounding} data points')
+            if skip.any():
+                print(f'Computing posterior statistics for {len(ip_range)} of {nsounding} data points '
+                      '(the others were not inverted)')
+            else:
+                print(f'Computing posterior statistics for all {nsounding} data points')
     else:
         ip_range = np.asarray(ip_range)
         if showInfo > 0:
