@@ -625,7 +625,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         defaults to 0 (first class) when needed (default is None).
     uselog : int, optional
         Apply logarithmic normalization to color scale (1=True, 0=False, default is 1).
-        Automatically disabled for discrete statistics (Mode, P, Entropy).
+        Automatically disabled for class ids and for P, Entropy, LogStd and KL.
     title : str, optional
         Custom plot title. If None, auto-generates descriptive title (default is None).
     hardcopy : bool, optional
@@ -637,14 +637,15 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         ``..._realization0_i_use_3d_elev20_feature.png``.
     cmap : str or None, optional
         Colormap specification (e.g., 'viridis', 'magma_r', 'RdYlBu').
-        If None, uses colormap from prior file for discrete parameters or
-        default 'resistivity' colormap for continuous parameters (default is None).
-        When explicitly provided, overrides discrete colormap from prior file.
+        If None, uses the colormap of the model parameter in the prior file
+        (see :func:`h5_get_clim_cmap`), except for P ('hot_r') and for Entropy,
+        LogStd and KL ('entropy', as in :func:`plot_profile`).
     clim : list or None, optional
-        Color scale limits as [min, max]. If None, uses automatic limits
-        (default is None). For discrete parameters, automatically set to span
-        all class IDs unless explicitly provided. When explicitly provided,
-        disables discrete colorbar with class labels.
+        Color scale limits as [min, max]. If None (default): all class ids for
+        Mode and realizations of a discrete parameter, [0, 1] for P, Entropy and
+        LogStd, the range of the values for KL, else the limits of the model
+        parameter in the prior file. When explicitly provided, disables the
+        discrete colorbar with class labels.
     i_use_key : str, optional
         Used with ``key='realization'``. Dataset in f_post_h5 with the prior
         indices of the realizations, shape (nd, nr). Default is 'i_use' (1D
@@ -831,17 +832,12 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         # Read discrete classification metadata if available
         class_id = None
         class_name = None
-        discrete_cmap = None
         if is_discrete:
             if 'class_id' in f_prior[dstr].attrs.keys():
                 class_id = f_prior[dstr].attrs['class_id'][:].flatten()
             if 'class_name' in f_prior[dstr].attrs.keys():
                 class_name = [r.decode('utf-8') if isinstance(r, bytes) else str(r)
                               for r in f_prior[dstr].attrs['class_name'][:].flatten()]
-            if 'cmap' in f_prior[dstr].attrs.keys():
-                discrete_cmap_array = f_prior[dstr].attrs['cmap'][:]
-                from matplotlib.colors import ListedColormap
-                discrete_cmap = ListedColormap(discrete_cmap_array.T)
 
     X, Y, LINE, ELEVATION = get_geometry(f_data_h5)
     wx = 10
@@ -851,19 +847,6 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         print("f_prior_h5 = %s" % f_prior_h5)
 
 
-    # For continuous models, read cmap/clim from the prior file if not user-provided
-    if not is_discrete:
-        if not cmap_user_provided or clim is None:
-            _clim_prior, _cmap_prior = h5_get_clim_cmap(f_prior_h5, dstr)
-            if not cmap_user_provided:
-                cmap = _cmap_prior
-            if clim is None:
-                clim = list(_clim_prior)
-
-    if showInfo>2:
-        print("clim=%s" % str(clim))
-        print("cmap=%s" % str(cmap))
-    
     nd = X.shape[0]
     i_start, i2 = _index_range(i1, i2, nd)
     i1 = i_start + 1   # i1 and i2 are used in file names
@@ -898,19 +881,40 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         key_txt = 'realization' if i_realization is None else 'realization%d' % i_realization
         key_txt += '_%s' % i_use_key
 
-    # Determine if this statistic represents discrete data
-    # Discrete statistics include: Mode, P (probability), Entropy
-    discrete_stats = ['Mode', 'P', 'Entropy']
-    is_discrete_stat = is_discrete and (key in discrete_stats or is_realization)
+    if key == 'p':
+        key = 'P'
+    if key == 'P' and ic is None:
+        ic = 0   # first class
+        if showInfo>0:
+            print("  Using default ic=0 for probability extraction")
 
-    # Use discrete colormap and limits if this is discrete data with appropriate statistic
-    # Only override if user didn't explicitly provide cmap or clim
-    if is_discrete_stat and discrete_cmap is not None:
-        if not cmap_user_provided:
-            cmap = discrete_cmap
-        if clim is None and class_id is not None:
-            # Set color limits to include all class IDs with half-unit padding
-            clim = [class_id.min() - 0.5, class_id.max() + 0.5]
+    # Color scale. P, Entropy, LogStd and KL have their own, all other statistics use
+    # that of the model parameter.
+    is_class = bool(is_discrete) and (key == 'Mode' or is_realization)   # values are class ids
+    own_scale = {'P': ('hot_r', [0, 1]),
+                 'Entropy': (get_colormap_and_limits('entropy')[0], [0, 1]),
+                 'LogStd': (get_colormap_and_limits('entropy')[0], [0, 1]),
+                 'KL': (get_colormap_and_limits('entropy')[0], None)}
+    if key in own_scale:
+        uselog = False
+        cmap_default, clim_default = own_scale[key]
+        if key == 'P':
+            cbar_label = 'P(%s)' % (class_name[ic] if class_name is not None and ic < len(class_name) else 'class %d' % ic)
+        else:
+            cbar_label = key
+    else:
+        clim_default, cmap_default = h5_get_clim_cmap(f_prior_h5, dstr)
+        if is_class and class_id is not None:
+            # all classes, with half-unit padding
+            clim_default = [class_id.min() - 0.5, class_id.max() + 0.5]
+    if not cmap_user_provided:
+        cmap = cmap_default
+    if clim is None and clim_default is not None:
+        clim = list(clim_default)
+
+    if showInfo>2:
+        print("clim=%s" % str(clim))
+        print("cmap=%s" % str(cmap))
 
     # Extract data based on elevation or iz
     if elevation is not None:
@@ -922,11 +926,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         from integrate.integrate_io import extract_feature_at_elevation
 
         # Handle ic parameter for probability extraction
-        if key == 'P' or key == 'p':
-            if ic is None:
-                ic = 0  # Default to first class
-                if showInfo>0:
-                    print("  Using default ic=0 for probability extraction")
+        if key == 'P':
             D = extract_feature_at_elevation(f_post_h5, elevation=elevation, im=im, key=key, ic=ic)
         else:
             D = extract_feature_at_elevation(f_post_h5, elevation=elevation, im=im, key=key,
@@ -953,11 +953,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
             if dstr in f_post:
                 if key in f_post[dstr].keys():
                     # Handle probability extraction with ic parameter
-                    if key == 'P' or key == 'p':
-                        if ic is None:
-                            ic = 0  # Default to first class
-                            if showInfo>0:
-                                print("  Using default ic=0 for probability extraction")
+                    if key == 'P':
                         # P has shape (nd, n_classes, nz)
                         D = f_post[dstr][key][:, ic, iz][:]
                     else:
@@ -982,13 +978,13 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     plotPoints_marker = kwargs.pop('marker', '.')   # marker controls background dots
     s_val = kwargs.pop('s', 1)  # keep default s=1 for feature maps
 
-    use_discrete_cbar = (is_discrete_stat and not clim_user_provided
+    use_discrete_cbar = (is_class and not clim_user_provided
                          and class_id is not None and class_name is not None)
 
     fig, ax, sc = plot_xy(
         D[i_start:i2], X=X[i_start:i2], Y=Y[i_start:i2],
         cmap=cmap, clim=clim,
-        uselog=(bool(uselog) and not is_discrete_stat),
+        uselog=(bool(uselog) and not is_class),
         title=title,
         colorbar=not use_discrete_cbar,
         colorbar_label=None if use_discrete_cbar else cbar_label,
@@ -1975,15 +1971,8 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         else:
             name = 'M%d' % im
         cbar_label = _axis_label(f_prior, Mstr.lstrip('/'), name)
-        if 'clim' in f_prior[Mstr].attrs.keys():
-            clim = f_prior[Mstr].attrs['clim'][:].flatten()
-        else:
-            # if clim set in kwargs, use it, otherwise use default
-            if 'clim' in kwargs:
-                clim = kwargs['clim']
-            else:
-                clim = [.1, 2600]
-                clim = [10, 500]
+        # clim in kwargs is only used if the prior has no clim
+        has_clim = 'clim' in f_prior[Mstr].attrs
         if 'class_id' in f_prior[Mstr].attrs.keys():
             class_id = f_prior[Mstr].attrs['class_id'][:].flatten()
         else:   
@@ -1993,13 +1982,9 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
                           for r in f_prior[Mstr].attrs['class_name'][:].flatten()]
         else:
             class_name = []
-        n_class = len(class_name)
-        if 'cmap' in f_prior[Mstr].attrs.keys():
-            cmap = f_prior[Mstr].attrs['cmap'][:]
-        else:
-            cmap = plt.cm.jet(np.linspace(0, 1, n_class)).T
-        from matplotlib.colors import ListedColormap
-        cmap = ListedColormap(cmap.T)            
+    clim, cmap = h5_get_clim_cmap(f_prior_h5, Mstr)
+    if not has_clim and kwargs.get('clim', None) is not None:
+        clim = kwargs['clim']
 
     if not is_discrete:
         print("%s refers to a continuous model. Use plot_profile_continuous instead" % Mstr)
@@ -5001,11 +4986,13 @@ def h5_get_clim_cmap(f_prior_h5, Mstr='/M1'):
     Returns
     -------
     clim : list
-        Color scale limits as [min_value, max_value]. Returns [10, 500]
-        as default if 'clim' attribute is not found.
-    cmap : matplotlib.colors.ListedColormap or str  
-        Colormap object created from stored colormap array, or 'jet'
-        string as default if 'cmap' attribute is not found.
+        Color scale limits as [min_value, max_value]. If the 'clim' attribute is
+        not found: half a class outside the first and last ``class_id`` for a
+        discrete model, else [10, 500].
+    cmap : matplotlib.colors.ListedColormap or str
+        Colormap object created from stored colormap array. If the 'cmap'
+        attribute is not found: one 'jet' color per class for a discrete model,
+        else the string 'jet'.
 
     Notes
     -----
@@ -5014,16 +5001,27 @@ def h5_get_clim_cmap(f_prior_h5, Mstr='/M1'):
     colormaps are typically set during prior model generation to ensure
     consistent visualization across different plotting functions.
     """
+    from matplotlib.colors import ListedColormap
     with h5py.File(f_prior_h5,'r') as f_prior:
-        if 'clim' in f_prior[Mstr].attrs.keys():
-            clim = f_prior[Mstr].attrs['clim'][:].flatten()
+        attrs = f_prior[Mstr].attrs
+        class_id = None
+        if attrs.get('is_discrete', 0) and not ('clim' in attrs and 'cmap' in attrs):
+            if 'class_id' in attrs:
+                class_id = np.asarray(attrs['class_id']).flatten()
+            else:
+                class_id = np.unique(f_prior[Mstr][:])
+                class_id = class_id[np.isfinite(class_id)]
+
+        if 'clim' in attrs:
+            clim = np.asarray(attrs['clim']).flatten()
+        elif class_id is not None:
+            clim = [float(np.min(class_id)) - 0.5, float(np.max(class_id)) + 0.5]
         else:
-            clim = [.1, 2600]
             clim = [10, 500]
-        if 'cmap' in f_prior[Mstr].attrs.keys():
-            cmap = f_prior[Mstr].attrs['cmap'][:]
-            from matplotlib.colors import ListedColormap
-            cmap = ListedColormap(cmap.T)
+        if 'cmap' in attrs:
+            cmap = ListedColormap(attrs['cmap'][:].T)
+        elif class_id is not None:
+            cmap = ListedColormap(plt.cm.jet(np.linspace(0, 1, int(np.ptp(class_id)) + 1)))
         else:
             cmap = 'jet'
 
