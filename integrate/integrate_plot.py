@@ -1438,6 +1438,49 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
     return
 
 
+def _profile_mesh(xaxis, ii, X, Y, ELEVATION, z):
+    """
+    Cells of a profile plot, for ``pcolormesh``.
+
+    Parameters
+    ----------
+    xaxis : {'index', 'id', 'x', 'y'}
+        Position along the profile: sequential number, sounding index, UTMX or UTMY.
+    ii : ndarray of int
+        Soundings in the profile.
+    X, Y, ELEVATION : ndarray (nd,)
+    z : ndarray (nz,)
+        Depth of the top of each cell. The last cell is as thick as the one above it.
+
+    Returns
+    -------
+    x : ndarray (len(ii),)
+        Position of each sounding.
+    Xc, Zc : ndarray (nz+1, len(ii)+1)
+        Position and elevation of the cell corners. A cell starts 0.5 before its sounding
+        and ends where the next one starts (the last one 0.5 after its sounding).
+    """
+    if xaxis == 'index':
+        x = np.arange(len(ii))
+    elif xaxis == 'x':
+        x = X[ii]
+    elif xaxis == 'y':
+        x = Y[ii]
+    else:
+        if xaxis != 'id':
+            print(f"Warning: Unknown xaxis option '{xaxis}'. Using 'id' instead.")
+        x = ii
+
+    z = np.sort(np.atleast_1d(z).astype(float))
+    z = np.append(z, z[-1] + (z[-1] - z[-2] if len(z) > 1 else 1.0))
+    surface = np.asarray(ELEVATION, dtype=float)[ii]
+
+    x_edges = np.append(x - 0.5, x[-1] + 0.5)
+    Xc = np.tile(x_edges, (len(z), 1))
+    Zc = np.append(surface, surface[-1])[None, :] - z[:, None]
+    return x, Xc, Zc
+
+
 def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=None, seed=None,
                          plot_prior=False, i_use_key='i_use', i_realization=None):
     """
@@ -1999,19 +2042,6 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         return 1
 
     nd = LINE.shape[0]
-    id = np.arange(nd)
-    # Create a meshgrid from X and Y
-    XX, ZZ = np.meshgrid(X,z)
-    YY, ZZ = np.meshgrid(Y,z)
-    ID, ZZ = np.meshgrid(id,z)
-
-    ID = np.sort(ID, axis=0)
-    ZZ = np.sort(ZZ, axis=0)
-
-    # compute the depth from the surface plus the elevation
-    for i in range(nd):
-        ZZ[:,i] = ELEVATION[i]-ZZ[:,i]
-
     # Index selection logic - use specific indices if provided, otherwise use range
     if len(ii)==0:
         ii = np.arange(*_index_range(i1, i2, nd))
@@ -2037,87 +2067,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         ii = np.sort(ii)
     # For 'index', no additional sorting needed (will be sequential 0,1,2,3...)
 
-    # X-axis selection logic
-    if xaxis == 'id':
-        # Use data index (default behavior)
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    elif xaxis == 'x':
-        # Use X coordinates
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(X, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    elif xaxis == 'y':
-        # Use Y coordinates
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(Y, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    elif xaxis == 'index':
-        # Use sequential indices 0,1,2,3... for the SELECTED points only
-        # Create sequential x-axis for selected indices
-        n_selected = len(ii)
-        sequential_x = np.arange(n_selected)
-        XAXIS_SEQUENTIAL, ZZ_XAXIS = np.meshgrid(sequential_x, z)
-
-        # For depth, we still need to use the original indices for elevation
-        ZZ_ORIGINAL = np.zeros_like(ZZ_XAXIS)
-        for i, orig_idx in enumerate(ii):
-            ZZ_ORIGINAL[:,i] = ELEVATION[orig_idx] - z
-
-        # Get center of grid cells - now sequential
-        IID = XAXIS_SEQUENTIAL
-        IIZ = ZZ_ORIGINAL
-        # Create x-axis values for temperature plotting
-        x_axis_values = sequential_x
-    else:
-        # Default to 'id' if invalid option provided
-        print(f"Warning: Unknown xaxis option '{xaxis}'. Using 'id' instead.")
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    # IID, IIZ is the center of the cell. Create new grids, DDc, ZZc, that hold the the cordńers if the grids. 
-    # DDc should have cells of size 1, while ZZc should be the same as ZZ but with a row added at the bottom that is the same as the last row of ZZ plus 100
-    DDc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-    ZZc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-    DDc[:-1,:-1] = IID - 0.5
-    DDc[:-1,-1] = IID[:,-1] + 0.5
-    DDc[-1,:] = DDc[-2,:] + 1
-
-    ZZc[:-1,:-1] = IIZ
-    ZZc[-1,:] = ZZc[-2,:] + 1
+    x_axis_values, DDc, ZZc = _profile_mesh(xaxis, ii, X, Y, ELEVATION, z)
 
     # Gap detection and transparency
     gap_alpha = None
@@ -2130,7 +2080,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         x_diffs = np.diff(x_axis_values)
 
         # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-        gap_alpha = np.ones(IID.shape)  # Shape: (nz, n_selected)
+        gap_alpha = np.ones((DDc.shape[0]-1, DDc.shape[1]-1))  # Shape: (nz, n_selected)
 
         # Find positions where gaps exceed threshold
         large_gaps = x_diffs > gap_threshold
@@ -2152,7 +2102,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
 
                     # Find which cells in the DDc grid fall within this gap
                     # DDc contains the corner coordinates of each cell
-                    for col in range(IID.shape[1]):
+                    for col in range(gap_alpha.shape[1]):
                         # Get the x-coordinate range for this column
                         cell_x_start = DDc[0, col]
                         cell_x_end = DDc[0, col + 1]
@@ -2743,21 +2693,8 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         #return 1
 
     nd = LINE.shape[0]
-    id = np.arange(nd)
     
     if nm>=1:
-        # Create a meshgrid from X and Y
-        XX, ZZ = np.meshgrid(X,z)
-        YY, ZZ = np.meshgrid(Y,z)
-        ID, ZZ = np.meshgrid(id,z)
-
-        ID = np.sort(ID, axis=0)
-        ZZ = np.sort(ZZ, axis=0)
-
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ[:,i] = ELEVATION[i]-ZZ[:,i]
-
         # Index selection logic - use specific indices if provided, otherwise use range
         if len(ii)==0:
             ii = np.arange(*_index_range(i1, i2, nd))
@@ -2783,87 +2720,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             ii = np.sort(ii)
         # For 'index', no additional sorting needed ('index' will be sequential)
 
-        # X-axis selection logic
-        if xaxis == 'id':
-            # Use data index (default behavior)
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        elif xaxis == 'x':
-            # Use X coordinates
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(X, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        elif xaxis == 'y':
-            # Use Y coordinates
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(Y, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        elif xaxis == 'index':
-            # Use sequential indices 0,1,2,3... for the SELECTED points only
-            # Create sequential x-axis for selected indices
-            n_selected = len(ii)
-            sequential_x = np.arange(n_selected)
-            XAXIS_SEQUENTIAL, ZZ_XAXIS = np.meshgrid(sequential_x, z)
-
-            # For depth, we still need to use the original indices for elevation
-            ZZ_ORIGINAL = np.zeros_like(ZZ_XAXIS)
-            for i, orig_idx in enumerate(ii):
-                ZZ_ORIGINAL[:,i] = ELEVATION[orig_idx] - z
-
-            # Get center of grid cells - now sequential
-            IID = XAXIS_SEQUENTIAL
-            IIZ = ZZ_ORIGINAL
-            # Create x-axis values for temperature plotting
-            x_axis_values = sequential_x
-        else:
-            # Default to 'id' if invalid option provided
-            print(f"Warning: Unknown xaxis option '{xaxis}'. Using 'id' instead.")
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        # IID, IIZ is the center of the cell. Create new grids, DDc, ZZc, that hold the the cordńers if the grids. 
-        # DDc should have cells of size 1, while ZZc should be the same as ZZ but with a row added at the bottom that is the same as the last row of ZZ plus 100
-        DDc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-        ZZc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-        DDc[:-1,:-1] = IID - 0.5
-        DDc[:-1,-1] = IID[:,-1] + 0.5
-        DDc[-1,:] = DDc[-2,:] + 1
-
-        ZZc[:-1,:-1] = IIZ
-        ZZc[-1,:] = ZZc[-2,:] + 1
+        x_axis_values, DDc, ZZc = _profile_mesh(xaxis, ii, X, Y, ELEVATION, z)
 
         # Gap detection and transparency
         gap_alpha = None
@@ -2876,7 +2733,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             x_diffs = np.diff(x_axis_values)
 
             # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-            gap_alpha = np.ones(IID.shape)  # Shape: (nz, n_selected)
+            gap_alpha = np.ones((DDc.shape[0]-1, DDc.shape[1]-1))  # Shape: (nz, n_selected)
 
             # Find positions where gaps exceed threshold
             large_gaps = x_diffs > gap_threshold
@@ -2898,7 +2755,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
 
                         # Find which cells in the DDc grid fall within this gap
                         # DDc contains the corner coordinates of each cell
-                        for col in range(IID.shape[1]):
+                        for col in range(gap_alpha.shape[1]):
                             # Get the x-coordinate range for this column
                             cell_x_start = DDc[0, col]
                             cell_x_end = DDc[0, col + 1]
