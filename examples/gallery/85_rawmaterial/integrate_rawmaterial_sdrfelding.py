@@ -221,12 +221,12 @@ raw_classes, coarse_classes = rmu.resolve_material_classes(f_prior_h5, im=2)
 f_prior_data_h5 = ig.prior_data_em(f_prior_h5, f_gex, doMakePriorCopy=True)
 
 # %%
-im_prior, r_data, r_dis = 2, 1, 1000   # radii tuned for many, sparsely-spaced boreholes
+im_prior, range_data, range_xyz = 2, 1, 1000   # radii tuned for many, sparsely-spaced boreholes
 id_borehole_list = []
 for BH in BHOLES:
     id_prior, id_out = ig.save_borehole_data(
         f_prior_data_h5, f_data_h5, BH, im_prior=im_prior,
-        nan_freq=0.8, r_data=r_data, r_dis=r_dis, doPlot=False, showInfo=0)
+        range_data_nan_freq=0.8, range_data=range_data, range_xyz=range_xyz, doPlot=False, showInfo=0)
     id_borehole_list.append(id_out)
 
 # %%
@@ -237,7 +237,7 @@ f_post_h5 = ig.integrate_rejection(
     autoT=1, showInfo=1, updatePostStat=True)
 
 ig.plot_T_EV(f_post_h5, pl='CHI2', hardcopy=hardcopy)
-ig.plot_data_prior(f_prior_data_h5, f_data_h5, hardcopy=hardcopy, showInfo=-1)
+ig.plot_data_prior(f_prior_data_h5, f_data_h5, hardcopy=hardcopy)
 
 # %%
 # Resistivity/lithology profile through a few boreholes

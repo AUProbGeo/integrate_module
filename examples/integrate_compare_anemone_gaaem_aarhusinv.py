@@ -154,7 +154,7 @@ print('line %d: %d soundings used for the comparison' % (main_line, len(sel)))
 # ga-aem (sequential -> also the sequential timing number for ga-aem)
 t0 = time.perf_counter()
 D_ga = ig.forward_gaaem(C=1.0 / rho[sel], thickness=thickness,
-                        file_gex=file_gex, parallel=False, showInfo=1)
+                        file_gex=file_gex, showInfo=1)
 t_ga0 = time.perf_counter() - t0
 g_lm_full = D_ga[:, :n_lm]                      # (nSel, n_lm) on lm_used
 g_hm_full = D_ga[:, n_lm:n_lm + n_hm]           # (nSel, n_hm) on hm_used
@@ -392,7 +392,7 @@ _ = ig.forward_anemone(M=rho[sel][:2], thickness=thickness, file_gex=file_gex,
 
 t0 = time.perf_counter()
 _ = ig.forward_gaaem(C=1.0 / rho[sel], thickness=thickness, file_gex=file_gex,
-                     parallel=False, showInfo=-1)
+                     showInfo=-1)
 t_ga_seq = time.perf_counter() - t0
 
 t0 = time.perf_counter()

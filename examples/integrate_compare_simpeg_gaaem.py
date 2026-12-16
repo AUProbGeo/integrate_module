@@ -86,7 +86,7 @@ t0 = time.time()
 D_sp = ig.forward_simpeg(M, thickness, GEX=system, Ncpu=NCPU, showInfo=1)
 t_sp = time.time() - t0
 t0 = time.time()
-D_ga = ig.forward_gaaem(C=1.0 / M, thickness=thickness, file_gex=file_gex, parallel=False)
+D_ga = ig.forward_gaaem(C=1.0 / M, thickness=thickness, file_gex=file_gex)
 t_ga = time.time() - t0
 print('forward: simpeg %.1fs (%d cores)   ga-aem %.1fs (1 core)' % (t_sp, NCPU, t_ga))
 
@@ -199,7 +199,7 @@ for nl in (30, 60, 90):
     ig.forward_simpeg(Mt, thk, GEX=system, parallel=True, Ncpu=NCPU)
     par = (time.time() - t0 - setup) / N_TIME
     t0 = time.time()
-    ig.forward_gaaem(C=1.0 / Mt, thickness=thk, file_gex=file_gex, parallel=False)
+    ig.forward_gaaem(C=1.0 / Mt, thickness=thk, file_gex=file_gex)
     ga = (time.time() - t0) / N_TIME
     print('  nl=%2d: simpeg 1 core %6.0f ms | simpeg %d cores %6.0f ms | ga-aem 1 core %5.1f ms'
           % (nl, 1000 * seq, NCPU, 1000 * max(par, 0), 1000 * ga))

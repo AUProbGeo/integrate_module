@@ -244,7 +244,6 @@ import time as time
 f_post_h5_arr = []
 T_arr = []
 EV_arr = []
-EV_post_arr = []
 clim   = [min(rho)*0.8, max(rho)*1.25]
 t_elapsed = []
 for f_data_h5 in f_data_h5_arr: 
@@ -257,7 +256,6 @@ for f_data_h5 in f_data_h5_arr:
     with h5py.File(f_post_h5, 'r') as f_post:
         T_arr.append(f_post['/T'][:])
         EV_arr.append(f_post['/EV'][:])
-        EV_post_arr.append(f_post['/EV_post'][:])
 
     f_post_h5_arr.append(f_post_h5)
     
@@ -271,7 +269,7 @@ for i in range(len(f_post_h5_arr)):
     ig.plot_profile(f_post_h5_arr[i],hardcopy=hardcopy,  clim = clim, im=1)
 # %%
 for i in range(len(f_post_h5_arr)):
-    ig.plot_data_prior_post(f_post_h5_arr[0], i_plot=100, hardcopy=hardcopy)
+    ig.plot_data_prior_post(f_post_h5_arr[i], i_plot=100, hardcopy=hardcopy)
 
 # %%
 plt.figure()
@@ -284,14 +282,7 @@ plt.figure()
 for i in range(len(T_arr)):
     plt.semilogy(-EV_arr[i], '.', label=name_arr[i], markersize=15-5*i)
 plt.legend()
-plt.ylabel('EV')
-
-
-plt.figure()
-for i in range(len(T_arr)):
-    plt.semilogy(EV_post_arr[i], '.', label=name_arr[i], markersize=15-5*i)
-plt.legend()
-plt.ylabel('EV_post')
+plt.ylabel('-EV')
 
 
 

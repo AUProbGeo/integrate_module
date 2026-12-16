@@ -124,7 +124,7 @@ if compute(f_data_h5):
 
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
 
-ig.plot_data(f_data_h5, useLog=0, hardcopy=hardcopy)
+ig.plot_data(f_data_h5, hardcopy=hardcopy)
 ig.plot_data_xy(f_data_h5, data_channel=15, cmap='jet')
 plt.show()
 

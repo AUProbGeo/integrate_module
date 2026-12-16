@@ -30,6 +30,7 @@ hardcopy = True
 import matplotlib.pyplot as plt
 import numpy as np
 import copy
+import json
 
 # %%
 N = 1_000_000 # Number of prior model realizations to generate (this is just for testing, use a larger number for better results)
