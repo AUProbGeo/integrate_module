@@ -79,8 +79,7 @@ case = os.environ.get('CASE', case)
 if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
     case = sys.argv[1]
 
-N = 1_000_000  # number of prior realizations (use e.g. 50_000 for a quick run)
-N = 100_000  # number of prior realizations (use e.g. 50_000 for a quick run)
+N = 2_000_000  # number of prior realizations (use e.g. 50_000 for a quick run)
 N = int(os.environ.get('N_PRIOR', N))  # set by e.g. run_all_cases.py --N 50000
 
 # Work in a folder of its own, as several cases use GEX files with the same name
