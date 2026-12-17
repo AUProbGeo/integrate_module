@@ -3167,11 +3167,11 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
     """
     Get case data for a specific case.
 
-    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'GRUSGRAV', 'FANGEL', 'HALD', 'ESBJERG', and 'OERUM.
+    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND', 'HADERUP' and 'SOENDER_FELDING'.
     :type case: str
     :param loadAll: Whether to load all files for the case. Default is False.
     :type loadAll: bool
-    :param loadType: The type of files to load. Options are '', 'prior', 'prior_data', 'post', and 'inout'.
+    :param loadType: The type of files to load, depending on the case, e.g. '', 'prior', 'prior_data', 'post', 'inout', and 'gex' (ESBJERG, HADERUP: one data file per GEX file).
     :type loadType: str
     :param filelist: A list of files to load. Default is None (creates new empty list).
     :type filelist: list or None
@@ -3379,6 +3379,12 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('TX07_Haderup_mean.gex')
             filelist.append('README_HADERUP')
             filelist.append('prior_haderup_dec25.xlsx')
+        if (loadAll or loadType=='gex'):
+            # The surveys with each their own GEX file (HADERUP_MEAN_ALL.h5 uses one mean GEX)
+            filelist.append('TX07_20240802_2x4_RC20-39.gex')
+            filelist.append('TX07_20241202_2x4_RC20_57.gex')
+            filelist.append('HADERUP_TX07_20240802_2x4_RC20-39_AVG.h5')
+            filelist.append('HADERUP_TX07_20241202_2x4_RC20_57_AVG.h5')
         if loadAll:
             filelist.append('haderup_N1000000_dmax90_dz1.h5')
 
@@ -4467,7 +4473,77 @@ def _merge_data_group(groups, f_gex=''):
     return out, attrs
 
 
-def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompatible=False, **kwargs):
+def _merge_data_per_file(f_data, f_data_merged_h5, delta_line=0, showInfo=0):
+    """
+    Merge data files into one file with one data type per file, see :func:`merge_data`.
+
+    File k (k = 1..K) becomes ``/Dk``. Its ``d_obs`` and ``d_std`` (and a ``Cd`` given
+    per sounding) are NaN, and ``i_use`` is 0, for the soundings of the other files.
+    ``/Dk/id_prior`` is k. The other datasets and the attributes of the file's data type
+    are kept.
+    """
+    import h5py
+    import integrate as ig
+
+    groups, geometry = [], []
+    for i, f_data_h5 in enumerate(f_data):
+        with h5py.File(f_data_h5, 'r') as f:
+            keys = [key for key in f.keys()
+                    if re.fullmatch(r'D\d+', key) and isinstance(f[key], h5py.Group)]
+            if len(keys) != 1:
+                raise ValueError('merge_data(data_type_per_file=True): %s has the data types %s; '
+                                 'each file must have exactly one' % (f_data_h5, sorted(keys)))
+            groups.append({'data': {k: v[()] for k, v in f[keys[0]].items()},
+                           'attrs': dict(f[keys[0]].attrs)})
+        X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
+        geometry.append((X, Y, LINE + i*delta_line, ELEVATION))
+
+    n_all = [group['data']['d_obs'].shape[0] for group in groups]
+    n_total = int(np.sum(n_all))
+    offsets = np.concatenate(([0], np.cumsum(n_all)))
+    if showInfo > 0:
+        print('Merging %d data files to %s, one data type per file' % (len(f_data), f_data_merged_h5))
+
+    with h5py.File(f_data_merged_h5, 'w') as f:
+        for k, name in enumerate(('UTMX', 'UTMY', 'LINE', 'ELEVATION')):
+            f.create_dataset(name, data=np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
+        for k, group in enumerate(groups):
+            data, attrs = group['data'], group['attrs']
+            rows = slice(offsets[k], offsets[k + 1])
+            d_obs = data['d_obs']
+
+            def padded(values, fill=np.nan):
+                out = np.full((n_total,) + values.shape[1:], fill, dtype=np.float64)
+                out[rows] = values
+                return out
+
+            out = {'d_obs': padded(d_obs)}
+            i_use = np.reshape(data['i_use'], (-1, 1)) if 'i_use' in data else np.ones((n_all[k], 1))
+            out['i_use'] = padded(i_use, fill=0)
+            if 'd_std' in data:
+                out['d_std'] = padded(np.broadcast_to(data['d_std'], d_obs.shape))
+            if 'Cd' in data:
+                Cd = data['Cd']
+                out['Cd'] = padded(Cd) if Cd.ndim == 3 else Cd   # one matrix for all soundings
+            for name, value in data.items():
+                if name not in out and name != 'id_prior':
+                    out[name] = value
+            out['id_prior'] = k + 1
+
+            key = 'D%d' % (k + 1)
+            f.create_group(key)
+            for name, values in out.items():
+                write_hdf5_dataset(f, '/%s/%s' % (key, name), values, float_bits=64)
+            for name, value in attrs.items():
+                f[key].attrs[name] = value
+            if showInfo > 0:
+                print('  %s: %s, %d soundings, %d data' % (key, f_data[k], n_all[k], d_obs.shape[1]))
+
+    return f_data_merged_h5
+
+
+def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompatible=False,
+               data_type_per_file=False, **kwargs):
     """
     Merge multiple data files into a single HDF5 file.
 
@@ -4487,6 +4563,15 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompa
     :param skip_incompatible: If True, files that cannot be merged with the first file are
         left out, with a message. By default (False) they raise a ValueError.
     :type skip_incompatible: bool, optional
+    :param data_type_per_file: If True, the files are not stacked into the same data types:
+        file k (k = 1..K) becomes data type ``/Dk``, which is compared with prior data
+        ``/Dk`` (``id_prior = k``). ``d_obs`` and ``d_std`` are NaN, and ``i_use`` is 0,
+        for the soundings of the other files, so each sounding is inverted with its own
+        data only. Each file must have exactly one data type; the files may have a
+        different number of data per sounding (e.g. surveys with different GEX files and
+        gates). The attributes of each file's data type (e.g. ``gex``) are kept.
+        Default False.
+    :type data_type_per_file: bool, optional
     :param kwargs: Additional keyword arguments.
     :return: Filename of the merged HDF5 file.
     :rtype: str
@@ -4501,15 +4586,21 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompa
 
     showInfo = kwargs.get('showInfo', 0)
 
-    if len(f_data_merged_h5) == 0:
-        f_data_merged_h5 = f_gex.split('.')[0] + '_merged.h5'
-    
-
     # CHeck the f_data is a list. If so return a error
     if not isinstance(f_data, list):
         raise ValueError('f_data must be a list of strings')
 
+    if len(f_data_merged_h5) == 0:
+        if data_type_per_file and len(f_gex) == 0:
+            f_data_merged_h5 = 'DATA_merged_N%d.h5' % len(f_data)
+        else:
+            f_data_merged_h5 = f_gex.split('.')[0] + '_merged.h5'
+
     _check_output_not_input(f_data_merged_h5, f_data, 'merge_data')
+
+    if data_type_per_file:
+        return _merge_data_per_file(f_data, f_data_merged_h5, delta_line=delta_line,
+                                    showInfo=showInfo)
 
     nd = len(f_data)
     if showInfo:
