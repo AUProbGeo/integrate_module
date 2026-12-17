@@ -3318,32 +3318,31 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
 
 
     elif case=='GRUSGRAV':
-
-        filelist.append('GRUSGRAV_AVG.h5')
-        filelist.append('TX07_20230425_2x4_RC20_33.gex')
-        filelist.append('README_GRUSGRAV')                    
-
-        if (loadAll or loadType=='prior'):            
-            filelist.append('DJURSLAND_P01_N1000000_NB-13_NR03_PRIOR.h5') 
+        if len(filelist)==0:
+            filelist.append('GRUSGRAV_AVG.h5')
+            filelist.append('TX07_20230425_2x4_RC20_33.gex')
+            filelist.append('README_GRUSGRAV')
+        if (loadAll or loadType=='prior'):
+            filelist.append('DJURSLAND_P01_N1000000_NB-13_NR03_PRIOR.h5')
             filelist.append('DJURSLAND_P03_N1000000_NB-13_NR03_PRIOR.h5')
-            filelist.append('DJURSLAND_P13_N1000000_NB-13_NR03_PRIOR.h5')  
+            filelist.append('DJURSLAND_P13_N1000000_NB-13_NR03_PRIOR.h5')
             filelist.append('DJURSLAND_P40_N1000000_NB-13_NR03_PRIOR.h5')
-            filelist.append('DJURSLAND_P02_N1000000_NB-13_NR03_PRIOR.h5')  
-            filelist.append('DJURSLAND_P12_N1000000_NB-13_NR03_PRIOR.h5')  
-            filelist.append('DJURSLAND_P34_N1000000_NB-13_NR03_PRIOR.h5')  
-            filelist.append('DJURSLAND_P60_N1000000_NB-13_NR03_PRIOR.h5')    
-            
+            filelist.append('DJURSLAND_P02_N1000000_NB-13_NR03_PRIOR.h5')
+            filelist.append('DJURSLAND_P12_N1000000_NB-13_NR03_PRIOR.h5')
+            filelist.append('DJURSLAND_P34_N1000000_NB-13_NR03_PRIOR.h5')
+            filelist.append('DJURSLAND_P60_N1000000_NB-13_NR03_PRIOR.h5')
+
     elif case=='FANGEL':
-        
-        filelist.append('FANGEL_AVG.h5')
-        filelist.append('TX07_20230828_2x4_RC20-33.gex')
-        filelist.append('README_FANGEL')
+        if len(filelist)==0:
+            filelist.append('FANGEL_AVG.h5')
+            filelist.append('TX07_20230828_2x4_RC20-33.gex')
+            filelist.append('README_FANGEL')
 
     elif case=='HALD':
-
-        filelist.append('HALD_AVG.h5')
-        filelist.append('TX07_20230731_2x4_RC20-33.gex')
-        filelist.append('README_HALD')
+        if len(filelist)==0:
+            filelist.append('HALD_AVG.h5')
+            filelist.append('TX07_20230731_2x4_RC20-33.gex')
+            filelist.append('README_HALD')
         if loadAll:
             filelist.append('TX07_20231016_2x4_RC20-33.gex')
             filelist.append('HALD_RAW.h5')
@@ -3353,9 +3352,10 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('tTEM_20231018_AVG_export.h5')
 
     elif case=='OERUM':
-        filelist.append('OERUM_AVG.h5')
-        filelist.append('TX07_20240802_2x4_RC20-39.gex')
-        filelist.append('README_OERUM')
+        if len(filelist)==0:
+            filelist.append('OERUM_AVG.h5')
+            filelist.append('TX07_20240802_2x4_RC20-39.gex')
+            filelist.append('README_OERUM')
         if loadAll:
             filelist.append('OERUM_RAW.h5')
             filelist.append('20240827_AVG_export.h5')
@@ -3364,51 +3364,51 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('20240827_RAW_export.h5')
             filelist.append('20240828_RAW_export.h5')
             filelist.append('20240903_RAW_export.h5')
-                  
 
     elif case=='HJOELLUND':
-        filelist.append('HJOELLUND_AVG.h5')
-        filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
-        filelist.append('README_HJOELLUND')
+        if len(filelist)==0:
+            filelist.append('HJOELLUND_AVG.h5')
+            filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
+            filelist.append('README_HJOELLUND')
         if loadAll:
             filelist.append('HJOELLUND_RAW.h5')
 
     elif case=='HADERUP':
-        filelist.append('HADERUP_MEAN_ALL.h5')
-        filelist.append('TX07_Haderup_mean.gex')
-        filelist.append('README_HADERUP')
-        filelist.append('prior_haderup_dec25.xlsx')
+        if len(filelist)==0:
+            filelist.append('HADERUP_MEAN_ALL.h5')
+            filelist.append('TX07_Haderup_mean.gex')
+            filelist.append('README_HADERUP')
+            filelist.append('prior_haderup_dec25.xlsx')
         if loadAll:
             filelist.append('haderup_N1000000_dmax90_dz1.h5')
-                  
+
     elif case=='SOENDER_FELDING':
-        filelist.append('README_SOENDER_FELDING')
-        filelist.append('TX07_20240802_2x4_RC20-39.gex')
-        filelist.append('TX07_20240802_2x4_RC20-39_eksternGPS.gex')
-        filelist.append('TX07_20240912_2x4_RC20-39_eksterngps.gex')
-        filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
-        filelist.append('TX07_20241202_2x4_RC20_57.gex')
-        filelist.append('TX07_20241202_2x4_RC20_57_EksternGPS.gex')
-        filelist.append('20240819_AVG_export.xyz')
-        filelist.append('20240820_AVG_export.xyz')
-        filelist.append('20240821_AVG_export.xyz')
-        filelist.append('20240911_AVG_export.xyz')
-        filelist.append('20240924_AVG_export.xyz')
-        filelist.append('20240924_test_AVG_export.xyz')
-        filelist.append('20241007_AVG_export.xyz')
-        filelist.append('20241008_AVG_export.xyz')
-        filelist.append('20241029_AVG_export.xyz')
-        filelist.append('20240911_eksterngps_AVG_export.xyz')      
-        filelist.append('20241210_AVG_export.xyz')
-        filelist.append('20241210_InternGPS_AVG_export.xyz')
-        filelist.append('SdrFelding_boreholes.json')
-        filelist.append('sdr_felding_rostof_201126.xlsx')
-        # Target-area polygon (raw-material sub-area); all parts of the shapefile
-        for ext in ('shp', 'shx', 'dbf', 'prj', 'cpg'):
-            filelist.append('Sdr_Felding_delområde.%s' % ext)
+        if len(filelist)==0:
+            filelist.append('README_SOENDER_FELDING')
+            filelist.append('TX07_20240802_2x4_RC20-39.gex')
+            filelist.append('TX07_20240802_2x4_RC20-39_eksternGPS.gex')
+            filelist.append('TX07_20240912_2x4_RC20-39_eksterngps.gex')
+            filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
+            filelist.append('TX07_20241202_2x4_RC20_57.gex')
+            filelist.append('TX07_20241202_2x4_RC20_57_EksternGPS.gex')
+            filelist.append('20240819_AVG_export.xyz')
+            filelist.append('20240820_AVG_export.xyz')
+            filelist.append('20240821_AVG_export.xyz')
+            filelist.append('20240911_AVG_export.xyz')
+            filelist.append('20240924_AVG_export.xyz')
+            filelist.append('20240924_test_AVG_export.xyz')
+            filelist.append('20241007_AVG_export.xyz')
+            filelist.append('20241008_AVG_export.xyz')
+            filelist.append('20241029_AVG_export.xyz')
+            filelist.append('20240911_eksterngps_AVG_export.xyz')
+            filelist.append('20241210_AVG_export.xyz')
+            filelist.append('20241210_InternGPS_AVG_export.xyz')
+            filelist.append('SdrFelding_boreholes.json')
+            filelist.append('sdr_felding_rostof_201126.xlsx')
+            # Target-area polygon (raw-material sub-area); all parts of the shapefile
+            for ext in ('shp', 'shx', 'dbf', 'prj', 'cpg'):
+                filelist.append('Sdr_Felding_delområde.%s' % ext)
 
-
-        
     else:
         
         filelist = []
