@@ -8,8 +8,8 @@ invert the tTEM data to a single best-fit resistivity model, interpret
 lithology, and hand-estimate overburden and raw-material volumes,
 constrained to what raw-material boreholes could document. Those results
 live in ``ReferenceProjects/Sdr Felding og Daugard til Integrate.pptx`` and
-the target-area outline in
-``ReferenceProjects/Integrate_Daugaard_Sdr_Felding/Sdr_Felding_delområde.shp``.
+the target-area outline in ``Sdr_Felding_delområde.shp`` (downloaded with
+the case data).
 
 This notebook instead runs the **full INTEGRATE probabilistic workflow**
 (Bayesian rejection sampling over a large ensemble of prior 1D models) and
@@ -156,7 +156,7 @@ for i in range(0, len(BHOLES), n_plots_per_figure):
 # by area.
 
 # %%
-f_shp_sdrfelding = os.path.join('Integrate_Daugaard_Sdr_Felding', 'Sdr_Felding_delområde.shp')
+f_shp_sdrfelding = 'Sdr_Felding_delområde.shp'  # downloaded by ig.get_case_data
 polygons = rmu.load_target_polygons(f_shp_sdrfelding, name_field='Delområde')
 # Give the single sub-area a clearer name for the comparison table
 polygons = {'Sdr. Felding': list(polygons.values())[0]}

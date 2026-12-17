@@ -3403,6 +3403,9 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
         filelist.append('20241210_InternGPS_AVG_export.xyz')
         filelist.append('SdrFelding_boreholes.json')
         filelist.append('sdr_felding_rostof_201126.xlsx')
+        # Target-area polygon (raw-material sub-area); all parts of the shapefile
+        for ext in ('shp', 'shx', 'dbf', 'prj', 'cpg'):
+            filelist.append('Sdr_Felding_delområde.%s' % ext)
 
 
         
