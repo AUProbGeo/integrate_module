@@ -1,0 +1,300 @@
+"""
+All case studies with one generic prior
+=======================================
+
+This example runs any of the case studies served by ``ig.get_case_data`` through
+the same workflow, with the same generic prior and the same plots:
+
+0. Choose the case
+1. Case settings: the GEX file(s) and the data file(s) of the case
+2. Data: one data file per GEX file, merged into one data file
+3. A generic prior model, the same for all cases
+4. Prior data, one data set per GEX file, for the same prior models
+5. Sampling the posterior (one inversion for all soundings)
+6. The same plots for all cases
+
+Some surveys were measured with different system calibrations, i.e. with more
+than one GEX file, and sometimes with a different number of gates. Then the data
+of each GEX file are kept as their own data type in the merged data file
+(``/D1``, ``/D2``, ...), and the prior gets one prior data set per GEX file
+(``/D1``, ``/D2``, ...) computed from the same prior models. Each sounding is
+then inverted with its own data and the matching prior data, in one inversion.
+
+To use your own data, add a block to section 1 that defines ``data_groups``:
+a list of ``(GEX file, [data files])``, one entry per GEX file. The data files
+can be HDF5 files or XYZ files.
+
+To run all cases from a shell::
+
+    for case in DAUGAARD ESBJERG GRUSGRAV FANGEL HALD OERUM HJOELLUND HADERUP SOENDER_FELDING; do
+        python integrate_cases.py $case
+    done
+
+Each case is run in its own folder ``CASE_<case>``.
+"""
+
+# %% Check if we are on google colab and install integrate if needed
+try:
+    import google.colab
+    IN_COLAB = True
+except:
+    IN_COLAB = False
+
+if IN_COLAB:
+    import subprocess
+    import sys
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "integrate_module", "--upgrade"])
+
+# %%
+import os
+import sys
+#os.environ["EM_FORWARD_METHOD"] = "gaaem"
+#os.environ["EM_FORWARD_METHOD"] = "anemone"
+#os.environ["EM_FORWARD_DEVICE"] = "cuda"
+#os.environ["REJECTION_BACKEND"] = "jax"
+
+import h5py
+import numpy as np
+import matplotlib.pyplot as plt
+import integrate as ig
+hardcopy = True
+
+# %% [markdown]
+# 0\. Choose the case
+# -------------------
+#
+# The cases available through ``ig.get_case_data``:
+# 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND',
+# 'HADERUP' and 'SOENDER_FELDING'.
+# A case given on the command line (``python integrate_cases.py HALD``) is used instead.
+
+# %%
+case = 'DAUGAARD'
+if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
+    case = sys.argv[1]
+
+N = 1_000_000  # number of prior realizations (use e.g. 50_000 for a quick run)
+
+# Work in a folder of its own, as several cases use GEX files with the same name
+os.makedirs('CASE_%s' % case, exist_ok=True)
+os.chdir('CASE_%s' % case)
+print('Case: %s' % case)
+
+# %% [markdown]
+# 1\. Case settings
+# -----------------
+#
+# ``ig.get_case_data`` downloads the files of the case. ``data_groups`` lists,
+# for each GEX file, the data files measured with it.
+
+# %%
+if case == 'DAUGAARD':
+    files = ig.get_case_data(case=case)
+    data_groups = [
+        ('TX07_20231016_2x4_RC20-33.gex', ['DAUGAARD_AVG.h5']),
+    ]
+
+elif case == 'ESBJERG':
+    # 8 surveys with 4 GEX files; the data of each GEX file are already merged.
+    # The last GEX file has 39 gates, the others 40.
+    files = ig.get_case_data(case=case, loadType='gex')
+    data_groups = [
+        ('TX07_20230906_2x4_RC20-33.gex', ['TX07_20230906_2x4_RC20-33_merged.h5']),
+        ('TX07_20231016_2x4_RC20-33.gex', ['TX07_20231016_2x4_RC20-33_merged.h5']),
+        ('TX07_20231127_2x4x1_RC20_33.gex', ['TX07_20231127_2x4x1_RC20_33_merged.h5']),
+        ('TX07_20240125_2x4_RC20-33.gex', ['TX07_20240125_2x4_RC20-33_merged.h5']),
+    ]
+
+elif case == 'GRUSGRAV':
+    files = ig.get_case_data(case=case)
+    data_groups = [
+        ('TX07_20230425_2x4_RC20_33.gex', ['GRUSGRAV_AVG.h5']),
+    ]
+
+elif case == 'FANGEL':
+    files = ig.get_case_data(case=case)
+    data_groups = [
+        ('TX07_20230828_2x4_RC20-33.gex', ['FANGEL_AVG.h5']),
+    ]
+
+elif case == 'HALD':
+    files = ig.get_case_data(case=case)
+    data_groups = [
+        ('TX07_20230731_2x4_RC20-33.gex', ['HALD_AVG.h5']),
+    ]
+
+elif case == 'OERUM':
+    files = ig.get_case_data(case=case)
+    data_groups = [
+        ('TX07_20240802_2x4_RC20-39.gex', ['OERUM_AVG.h5']),
+    ]
+
+elif case == 'HJOELLUND':
+    files = ig.get_case_data(case=case)
+    data_groups = [
+        ('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex', ['HJOELLUND_AVG.h5']),
+    ]
+
+elif case == 'HADERUP':
+    # 2 surveys with each their own GEX file (39 and 40 gates)
+    files = ig.get_case_data(case=case, loadType='gex')
+    data_groups = [
+        ('TX07_20240802_2x4_RC20-39.gex', ['HADERUP_TX07_20240802_2x4_RC20-39_AVG.h5']),
+        ('TX07_20241202_2x4_RC20_57.gex', ['HADERUP_TX07_20241202_2x4_RC20_57_AVG.h5']),
+    ]
+
+elif case == 'SOENDER_FELDING':
+    # XYZ files from 12 survey days with 6 GEX files (see README_SOENDER_FELDING)
+    files = ig.get_case_data(case=case)
+    data_groups = [
+        ('TX07_20240802_2x4_RC20-39.gex',
+         ['20240819_AVG_export.xyz', '20240820_AVG_export.xyz',
+          '20240821_AVG_export.xyz', '20240911_AVG_export.xyz']),
+        ('TX07_20240802_2x4_RC20-39_eksternGPS.gex',
+         ['20240911_eksterngps_AVG_export.xyz']),
+        ('TX07_20240912_2x4_RC20-39_eksterngps.gex',
+         ['20240924_AVG_export.xyz', '20240924_test_AVG_export.xyz',
+          '20241007_AVG_export.xyz', '20241008_AVG_export.xyz']),
+        ('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex',
+         ['20241029_AVG_export.xyz']),
+        ('TX07_20241202_2x4_RC20_57_EksternGPS.gex',
+         ['20241210_AVG_export.xyz']),
+        ('TX07_20241202_2x4_RC20_57.gex',
+         ['20241210_InternGPS_AVG_export.xyz']),
+    ]
+
+else:
+    raise ValueError('Unknown case %s' % case)
+
+# %% [markdown]
+# 2\. Data
+# --------
+#
+# First one data file per GEX file: XYZ files are converted with ``ig.xyz_to_h5``,
+# HDF5 files are merged with ``ig.merge_data`` (which also stores the GEX file in
+# the data file). Then these are merged into one data file, in which the data of
+# GEX file k are data type ``/Dk``. A case with one GEX file gets one data type.
+
+# %%
+f_data_groups = []
+for file_gex, f_data_files in data_groups:
+    f_data_group_h5 = '%s_%s_data.h5' % (case, os.path.splitext(file_gex)[0])
+    if f_data_files[0].lower().endswith('.xyz'):
+        ig.xyz_to_h5(f_data_files, file_gex, f_data_h5=f_data_group_h5, showInfo=-1)
+    else:
+        ig.merge_data(f_data_files, file_gex, f_data_merged_h5=f_data_group_h5)
+    f_data_groups.append(f_data_group_h5)
+
+f_data_h5 = ig.merge_data(f_data_groups, data_type_per_file=True,
+                          f_data_merged_h5='DATA_%s.h5' % case, showInfo=1)
+
+# The soundings of each data type
+DATA = ig.load_data(f_data_h5)
+ii_groups = [np.where(i_use[:, 0] == 1)[0] for i_use in DATA['i_use']]
+X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
+print('%d soundings, %d data type(s)' % (len(X), len(ii_groups)))
+
+# %%
+ig.plot_geometry(f_data_h5, pl='LINE', hardcopy=hardcopy)
+ig.plot_geometry(f_data_h5, pl='ELEVATION', hardcopy=hardcopy)
+for id, ii in enumerate(ii_groups, start=1):
+    ig.plot_data(f_data_h5, id=id, i_plot=ii, hardcopy=hardcopy)
+
+# %% [markdown]
+# 3\. Generic prior model
+# -----------------------
+#
+# The same prior for all cases: 1 to 8 layers (uniform), with a log-uniform
+# resistivity between 1 and 3000 Ohm-m, down to 90 m depth.
+
+# %%
+NLAY_max = 8
+f_prior_h5 = 'PRIOR_UNIFORM_NL_1-%d_log-uniform_N%d.h5' % (NLAY_max, N)
+if not os.path.exists(f_prior_h5):
+    ig.prior_model_layered(N=N, lay_dist='uniform', NLAY_min=1, NLAY_max=NLAY_max,
+                           RHO_min=1, RHO_max=3000, f_prior_h5=f_prior_h5, showInfo=1)
+ig.plot_prior_stats(f_prior_h5, hardcopy=hardcopy)
+
+# %% [markdown]
+# 4\. Prior data, one data set per GEX file
+# -----------------------------------------
+#
+# The prior models are copied to ``f_prior_data_h5`` once, and the prior data of
+# GEX file k are computed from the same models into ``/Dk``. Data that already
+# exist are reused.
+
+# %%
+f_prior_data_h5 = 'PRIOR_DATA_%s_N%d.h5' % (case, N)
+for id, (file_gex, f_data_files) in enumerate(data_groups, start=1):
+    if os.path.exists(f_prior_data_h5):
+        with h5py.File(f_prior_data_h5, 'r') as f:
+            if 'D%d' % id in f:
+                print('Using existing /D%d in %s' % (id, f_prior_data_h5))
+                continue
+    if id == 1:
+        ig.prior_data_em(f_prior_h5, file_gex, id=1, doMakePriorCopy=True,
+                         f_prior_data_h5=f_prior_data_h5, showInfo=1)
+    else:
+        ig.prior_data_em(f_prior_data_h5, file_gex, id=id, doMakePriorCopy=False, showInfo=1)
+
+# %%
+# Compare the prior data to the observed data of each GEX file
+for id in range(1, len(data_groups) + 1):
+    ig.plot_data_prior(f_prior_data_h5, f_data_h5, id=id, nr=1000, hardcopy=hardcopy)
+
+# %% [markdown]
+# 5\. Sample the posterior
+# ------------------------
+#
+# One inversion for all soundings: each sounding uses only its own data type.
+
+# %%
+f_post_h5 = ig.integrate_rejection(f_prior_data_h5, f_data_h5,
+                                   f_post_h5='POST_%s_N%d.h5' % (case, N),
+                                   autoT=1, showInfo=0)
+
+# %% [markdown]
+# 6\. Plots
+# ---------
+#
+# **Temperature, evidence and data fit**
+
+# %%
+ig.plot_T_EV(f_post_h5, pl='T', hardcopy=hardcopy)
+ig.plot_T_EV(f_post_h5, pl='EV', hardcopy=hardcopy)
+ig.plot_T_EV(f_post_h5, pl='CHI2', hardcopy=hardcopy)
+
+# %%
+# Prior, posterior and observed data for the first, middle and last sounding of each GEX file
+for id, ii in enumerate(ii_groups, start=1):
+    for i_plot in [ii[0], ii[len(ii)//2], ii[-1]]:
+        ig.plot_data_prior_post(f_post_h5, i_plot=i_plot, id=id, hardcopy=hardcopy)
+
+# %% [markdown]
+# **Resistivity profile** along the line with the most soundings (of the first GEX file)
+
+# %%
+ii = ii_groups[0]
+lines, counts = np.unique(LINE[ii], return_counts=True)
+i_line = ii[LINE[ii] == lines[np.argmax(counts)]]
+xaxis = 'x' if np.ptp(X[i_line]) > np.ptp(Y[i_line]) else 'y'
+ig.plot_profile(f_post_h5, ii=i_line, im=1, xaxis=xaxis, gap_threshold=20, hardcopy=hardcopy)
+
+# %% [markdown]
+# **Maps**: median resistivity at depths and elevations, and the number of layers
+
+# %%
+for iz in [5, 30, 50]:
+    ig.plot_feature_2d(f_post_h5, im=1, iz=iz, key='Median', uselog=1, cmap='jet', s=2,
+                       clim=[1, 2000], hardcopy=hardcopy)
+    plt.show()
+
+# Elevations 10, 30 and 50 m below the median terrain elevation of the survey
+for elevation in np.round(np.median(ELEVATION)) - np.array([10, 30, 50]):
+    ig.plot_feature_2d(f_post_h5, im=1, elevation=elevation, key='Median', uselog=1, cmap='jet',
+                       s=2, clim=[1, 2000], hardcopy=hardcopy)
+    plt.show()
+
+ig.plot_feature_2d(f_post_h5, im=3, key='Median', uselog=0, cmap='jet', s=2,
+                   clim=[1, NLAY_max], hardcopy=hardcopy)
+plt.show()

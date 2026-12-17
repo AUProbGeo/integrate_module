@@ -108,6 +108,7 @@ sphinx_gallery_conf = {
         '../examples/gallery/70_synthetic',
         '../examples/gallery/80_plotting',
         '../examples/gallery/85_rawmaterial',
+        '../examples/gallery/86_cases',
         '../examples/gallery/90_other',
     ]),
     'within_subsection_order': FileNameSortKey,
