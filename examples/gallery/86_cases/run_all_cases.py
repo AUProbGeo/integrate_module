@@ -3,7 +3,9 @@ Run integrate_cases.py for all case studies, or for some of them.
 
 Each case is run as its own process, with the environment variable ``CASE``
 set. The output is shown and also written to ``CASE_<case>/integrate_cases.log``.
-A case that fails does not stop the other cases. A summary is printed at the end.
+A case that fails does not stop the other cases. A summary is printed at the end,
+with the compute time of the prior models, the prior data, the inversion and the
+whole run. integrate_cases.py also adds these to ``TIMING_integrate_cases.csv``.
 
 In Jupyter or an editor with ``# %%`` cells, set ``cases``, ``N`` and ``show``
 in the first cell and run the cells.
@@ -18,6 +20,7 @@ From a shell::
 The case folders are made in the current folder.
 """
 # %%
+import csv
 import os
 import subprocess
 import sys
@@ -88,14 +91,30 @@ for case in cases:
 
     status = 'OK' if p.returncode == 0 else 'FAILED (exit code %d)' % p.returncode
     print('=== %s: %s in %.0f s' % (case, status, dt), flush=True)
-    summary.append((case, status, dt))
 
-# %% Summary
-print('\nSummary')
-for case, status, dt in summary:
-    print('  %-16s %-22s %7.0f s' % (case, status, dt))
+    # The compute times this run added to TIMING_integrate_cases.csv
+    timing = None
+    if p.returncode == 0 and os.path.exists('TIMING_integrate_cases.csv'):
+        with open('TIMING_integrate_cases.csv') as f:
+            rows = [row for row in csv.DictReader(f) if row['case'] == case]
+        timing = rows[-1] if rows else None
+    summary.append((case, status, dt, timing))
 
-n_failed = sum(status != 'OK' for _, status, _ in summary)
+# %% Summary: compute time in seconds
+print('\nSummary (compute time in s; r: reused an existing file)')
+print('  %-16s %-22s %9s %9s %9s %9s %9s' % ('case', 'status', 'N', 'prior', 'prior data',
+                                             'inversion', 'total'))
+for case, status, dt, t in summary:
+    if t is None:
+        print('  %-16s %-22s %9s %9s %9s %9s %9.1f' % (case, status, '', '', '', '', dt))
+    else:
+        print('  %-16s %-22s %9s %8.1f%s %8.1f%s %9.1f %9.1f' % (
+            case, status, t['N'],
+            float(t['t_prior']), 'r' if t['prior_reused'] == '1' else ' ',
+            float(t['t_prior_data']), 'r' if t['prior_data_reused'] == '1' else ' ',
+            float(t['t_inversion']), float(t['t_total'])))
+
+n_failed = sum(status != 'OK' for _, status, _, _ in summary)
 if n_failed:
     print('%d of %d case(s) failed; see the logs in CASE_<case>/integrate_cases.log'
           % (n_failed, len(summary)))

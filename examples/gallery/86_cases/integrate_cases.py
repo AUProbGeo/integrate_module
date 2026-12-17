@@ -53,6 +53,7 @@ if IN_COLAB:
 # %%
 import os
 import sys
+import time
 #os.environ["EM_FORWARD_METHOD"] = "gaaem"
 #os.environ["EM_FORWARD_METHOD"] = "anemone"
 #os.environ["EM_FORWARD_DEVICE"] = "cuda"
@@ -63,6 +64,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import integrate as ig
 hardcopy = True
+t_start = time.time()  # the compute time of the run is written to f_timing at the end
 
 # %% [markdown]
 # 0\. Choose the case
@@ -82,6 +84,9 @@ if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
 
 N = 2_000_000  # number of prior realizations (use e.g. 50_000 for a quick run)
 N = int(os.environ.get('N_PRIOR', N))  # set by e.g. run_all_cases.py --N 50000
+
+# Compute times of all runs are added to this file, in the folder the run starts in
+f_timing = os.path.abspath('TIMING_integrate_cases.csv')
 
 # Work in a folder of its own, as several cases use GEX files with the same name
 os.makedirs('CASE_%s' % case, exist_ok=True)
@@ -228,9 +233,12 @@ for id, ii in enumerate(ii_groups, start=1):
 # %%
 NLAY_max = 8
 f_prior_h5 = 'PRIOR_UNIFORM_NL_1-%d_log-uniform_N%d.h5' % (NLAY_max, N)
-if not os.path.exists(f_prior_h5):
+t0 = time.time()
+prior_reused = os.path.exists(f_prior_h5)
+if not prior_reused:
     ig.prior_model_layered(N=N, lay_dist='uniform', NLAY_min=1, NLAY_max=NLAY_max,
                            RHO_min=1, RHO_max=3000, f_prior_h5=f_prior_h5, showInfo=1)
+t_prior = time.time() - t0
 ig.plot_prior_stats(f_prior_h5, hardcopy=hardcopy)
 
 # %% [markdown]
@@ -243,17 +251,21 @@ ig.plot_prior_stats(f_prior_h5, hardcopy=hardcopy)
 
 # %%
 f_prior_data_h5 = 'PRIOR_DATA_%s_N%d.h5' % (case, N)
+t0 = time.time()
+prior_data_reused = True
 for id, (file_gex, f_data_files) in enumerate(data_groups, start=1):
     if os.path.exists(f_prior_data_h5):
         with h5py.File(f_prior_data_h5, 'r') as f:
             if 'D%d' % id in f:
                 print('Using existing /D%d in %s' % (id, f_prior_data_h5))
                 continue
+    prior_data_reused = False
     if id == 1:
         ig.prior_data_em(f_prior_h5, file_gex, id=1, doMakePriorCopy=True,
                          f_prior_data_h5=f_prior_data_h5, showInfo=1)
     else:
         ig.prior_data_em(f_prior_data_h5, file_gex, id=id, doMakePriorCopy=False, showInfo=1)
+t_prior_data = time.time() - t0
 
 # %%
 # Compare the prior data to the observed data of each GEX file
@@ -267,9 +279,11 @@ for id in range(1, len(data_groups) + 1):
 # One inversion for all soundings: each sounding uses only its own data type.
 
 # %%
+t0 = time.time()
 f_post_h5 = ig.integrate_rejection(f_prior_data_h5, f_data_h5,
                                    f_post_h5='POST_%s_N%d.h5' % (case, N),
                                    autoT=1, showInfo=0)
+t_inversion = time.time() - t0
 
 # %% [markdown]
 # 6\. Plots
@@ -319,3 +333,31 @@ for elevation in np.round(np.median(ELEVATION)) - np.array([10, 30, 50]):
 ig.plot_feature_2d(f_post_h5, im=3, key='Median', uselog=0, cmap='jet', s=2,
                    clim=[1, NLAY_max], hardcopy=hardcopy)
 plt.show()
+
+# %% [markdown]
+# 7\. Compute time
+# ----------------
+#
+# The total compute time of the run (data, prior, inversion and plots) and the time
+# of a) the prior models, b) the prior data and c) the inversion. Each run adds a
+# line to ``f_timing``. A step that reused an existing file is marked 'reused'.
+
+# %%
+t_total = time.time() - t_start
+print('Compute time for %s, N=%d:' % (case, N))
+print('  a) prior models : %8.1f s%s' % (t_prior, ' (reused)' if prior_reused else ''))
+print('  b) prior data   : %8.1f s%s' % (t_prior_data, ' (reused)' if prior_data_reused else ''))
+print('  c) inversion    : %8.1f s' % t_inversion)
+print('  total           : %8.1f s' % t_total)
+
+write_header = not os.path.exists(f_timing)
+with open(f_timing, 'a') as f:
+    if write_header:
+        f.write('date,case,N,n_soundings,n_gex,EM_FORWARD_METHOD,EM_FORWARD_DEVICE,REJECTION_BACKEND,'
+                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused\n')
+    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d\n' % (
+        time.strftime('%Y-%m-%d %H:%M:%S'), case, N, len(X), len(data_groups),
+        os.environ.get('EM_FORWARD_METHOD', 'default'), os.environ.get('EM_FORWARD_DEVICE', 'default'),
+        os.environ.get('REJECTION_BACKEND', 'numpy'),
+        t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused))
+print('Compute time added to %s' % f_timing)
