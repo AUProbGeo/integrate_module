@@ -22,7 +22,8 @@ then inverted with its own data and the matching prior data, in one inversion.
 
 To use your own data, add a block to section 1 that defines ``data_groups``:
 a list of ``(GEX file, [data files])``, one entry per GEX file. The data files
-can be HDF5 files or XYZ files.
+can be HDF5 files or XYZ files. ``Xl``, ``Yl`` set the start and end point (UTM)
+of the resistivity profile.
 
 The case is chosen in section 0, or from outside the script: from the command
 line (``python integrate_cases.py HALD``) or with the environment variable
@@ -92,7 +93,8 @@ print('Case: %s' % case)
 # -----------------
 #
 # ``ig.get_case_data`` downloads the files of the case. ``data_groups`` lists,
-# for each GEX file, the data files measured with it.
+# for each GEX file, the data files measured with it. ``Xl``, ``Yl`` are the start
+# and end point of the resistivity profile plotted in section 6.
 
 # %%
 if case == 'DAUGAARD':
@@ -100,6 +102,7 @@ if case == 'DAUGAARD':
     data_groups = [
         ('TX07_20231016_2x4_RC20-33.gex', ['DAUGAARD_AVG.h5']),
     ]
+    Xl, Yl = [542930, 545200], [6176420, 6174580]  # start and end point of the profile (UTM)
 
 elif case == 'ESBJERG':
     # 8 surveys with 4 GEX files; the data of each GEX file are already merged.
@@ -111,36 +114,42 @@ elif case == 'ESBJERG':
         ('TX07_20231127_2x4x1_RC20_33.gex', ['TX07_20231127_2x4x1_RC20_33_merged.h5']),
         ('TX07_20240125_2x4_RC20-33.gex', ['TX07_20240125_2x4_RC20-33_merged.h5']),
     ]
+    Xl, Yl = [471460, 474530], [6155240, 6154420]  # start and end point of the profile (UTM)
 
 elif case == 'GRUSGRAV':
     files = ig.get_case_data(case=case)
     data_groups = [
         ('TX07_20230425_2x4_RC20_33.gex', ['GRUSGRAV_AVG.h5']),
     ]
+    Xl, Yl = [606490, 606960], [6239940, 6239420]  # start and end point of the profile (UTM)
 
 elif case == 'FANGEL':
     files = ig.get_case_data(case=case)
     data_groups = [
         ('TX07_20230828_2x4_RC20-33.gex', ['FANGEL_AVG.h5']),
     ]
+    Xl, Yl = [581170, 582990], [6127400, 6130960]  # start and end point of the profile (UTM)
 
 elif case == 'HALD':
     files = ig.get_case_data(case=case)
     data_groups = [
         ('TX07_20230731_2x4_RC20-33.gex', ['HALD_AVG.h5']),
     ]
+    Xl, Yl = [565690, 567720], [6268940, 6272080]  # start and end point of the profile (UTM)
 
 elif case == 'OERUM':
     files = ig.get_case_data(case=case)
     data_groups = [
         ('TX07_20240802_2x4_RC20-39.gex', ['OERUM_AVG.h5']),
     ]
+    Xl, Yl = [532760, 536160], [6258410, 6258050]  # start and end point of the profile (UTM)
 
 elif case == 'HJOELLUND':
     files = ig.get_case_data(case=case)
     data_groups = [
         ('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex', ['HJOELLUND_AVG.h5']),
     ]
+    Xl, Yl = [520770, 521170], [6210910, 6213430]  # start and end point of the profile (UTM)
 
 elif case == 'HADERUP':
     # 2 surveys with each their own GEX file (39 and 40 gates)
@@ -149,6 +158,7 @@ elif case == 'HADERUP':
         ('TX07_20240802_2x4_RC20-39.gex', ['HADERUP_TX07_20240802_2x4_RC20-39_AVG.h5']),
         ('TX07_20241202_2x4_RC20_57.gex', ['HADERUP_TX07_20241202_2x4_RC20_57_AVG.h5']),
     ]
+    Xl, Yl = [497330, 500130], [6249150, 6251180]  # start and end point of the profile (UTM)
 
 elif case == 'SOENDER_FELDING':
     # XYZ files from 12 survey days with 6 GEX files (see README_SOENDER_FELDING)
@@ -169,6 +179,7 @@ elif case == 'SOENDER_FELDING':
         ('TX07_20241202_2x4_RC20_57.gex',
          ['20241210_InternGPS_AVG_export.xyz']),
     ]
+    Xl, Yl = [483590, 488620], [6200670, 6202910]  # start and end point of the profile (UTM)
 
 else:
     raise ValueError('Unknown case %s' % case)
@@ -278,17 +289,17 @@ for id, ii in enumerate(ii_groups, start=1):
         ig.plot_data_prior_post(f_post_h5, i_plot=i_plot, id=id, hardcopy=hardcopy)
 
 # %% [markdown]
-# **Resistivity profile** along the line with the most soundings (of the first GEX file)
+# **Resistivity profile** along the straight line from (Xl[0], Yl[0]) to (Xl[1], Yl[1])
+# set in section 1, through the soundings at most 15 m from the line
 
 # %%
-ii = ii_groups[0]
-lines, counts = np.unique(LINE[ii], return_counts=True)
-i_line = ii[LINE[ii] == lines[np.argmax(counts)]]
-xaxis = 'x' if np.ptp(X[i_line]) > np.ptp(Y[i_line]) else 'y'
+i_line, _, _ = ig.find_points_along_line_segments(X, Y, Xl, Yl, tolerance=15)
+xaxis = 'x' if np.ptp(Xl) > np.ptp(Yl) else 'y'
+i_line = i_line[np.argsort(X[i_line] if xaxis == 'x' else Y[i_line])]  # in order along the line
 # Location of the profile (in color) among all soundings (in gray)
 ig.plot_geometry(f_data_h5, ii=i_line, pl='LINE', s=4, hardcopy=hardcopy)
 plt.show()
-ig.plot_profile(f_post_h5, ii=i_line, im=1, xaxis=xaxis, gap_threshold=20, hardcopy=hardcopy)
+ig.plot_profile(f_post_h5, ii=i_line, im=1, xaxis=xaxis, gap_threshold=50, hardcopy=hardcopy)
 
 # %% [markdown]
 # **Maps**: median resistivity at depths and elevations, and the number of layers
