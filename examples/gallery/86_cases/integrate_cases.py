@@ -24,11 +24,15 @@ To use your own data, add a block to section 1 that defines ``data_groups``:
 a list of ``(GEX file, [data files])``, one entry per GEX file. The data files
 can be HDF5 files or XYZ files.
 
-To run all cases from a shell::
+The case is chosen in section 0, or from outside the script: from the command
+line (``python integrate_cases.py HALD``) or with the environment variable
+``CASE`` (``CASE=HALD python integrate_cases.py``). The environment variable
+``N_PRIOR`` sets the number of prior realizations.
 
-    for case in DAUGAARD ESBJERG GRUSGRAV FANGEL HALD OERUM HJOELLUND HADERUP SOENDER_FELDING; do
-        python integrate_cases.py $case
-    done
+To run all cases, or some of them, use ``run_all_cases.py`` in this folder::
+
+    python run_all_cases.py                     # all cases
+    python run_all_cases.py HALD OERUM --N 50000
 
 Each case is run in its own folder ``CASE_<case>``.
 """
@@ -66,14 +70,17 @@ hardcopy = True
 # The cases available through ``ig.get_case_data``:
 # 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND',
 # 'HADERUP' and 'SOENDER_FELDING'.
-# A case given on the command line (``python integrate_cases.py HALD``) is used instead.
+# A case given with the environment variable ``CASE``, or on the command line
+# (``python integrate_cases.py HALD``), is used instead. ``run_all_cases.py`` uses ``CASE``.
 
 # %%
 case = 'DAUGAARD'
+case = os.environ.get('CASE', case)
 if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
     case = sys.argv[1]
 
 N = 1_000_000  # number of prior realizations (use e.g. 50_000 for a quick run)
+N = int(os.environ.get('N_PRIOR', N))  # set by e.g. run_all_cases.py --N 50000
 
 # Work in a folder of its own, as several cases use GEX files with the same name
 os.makedirs('CASE_%s' % case, exist_ok=True)
