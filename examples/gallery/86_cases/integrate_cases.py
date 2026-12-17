@@ -286,6 +286,9 @@ ii = ii_groups[0]
 lines, counts = np.unique(LINE[ii], return_counts=True)
 i_line = ii[LINE[ii] == lines[np.argmax(counts)]]
 xaxis = 'x' if np.ptp(X[i_line]) > np.ptp(Y[i_line]) else 'y'
+# Location of the profile (in color) among all soundings (in gray)
+ig.plot_geometry(f_data_h5, ii=i_line, pl='LINE', s=4, hardcopy=hardcopy)
+plt.show()
 ig.plot_profile(f_post_h5, ii=i_line, im=1, xaxis=xaxis, gap_threshold=20, hardcopy=hardcopy)
 
 # %% [markdown]
