@@ -71,9 +71,9 @@ import integrate_rawmaterial_utils as rmu
 
 hardcopy = True
 
-#N = 50_001
-N = 100_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
-N = 500_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
+N = 50_001
+#N = 100_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
+#N = 500_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
 #N = 2_000_000 
 #N = 4_000_000
 #N = 5_000_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
