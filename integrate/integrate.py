@@ -2894,8 +2894,9 @@ def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=No
         If True, treat the parameter as discrete. Default is False.
     log_base : int, float, or None
         Base of the logarithm. None uses natural log (nats).
-        For discrete parameters, passing log_base=N (number of classes)
-        normalizes the result to [0, 1], where 1 means complete certainty.
+        For discrete parameters with a uniform prior over N classes,
+        log_base=N normalizes the result to [0, 1], where 1 means that the
+        posterior is certain of one class.
 
     Returns
     -------
@@ -2928,7 +2929,7 @@ def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=No
         q = (q + 1e-10) / (np.sum(q) + len(all_vals) * 1e-10)
 
         # 3. Discrete KL: D_KL(posterior || prior) = Σ q·log(q/p)
-        return np.sum(p * np.log(p / q)) / log_divisor
+        return np.sum(q * np.log(q / p)) / log_divisor
     else:
         # Continuous KL using KDE
         kde_p = gaussian_kde(prior_sample)
@@ -2945,7 +2946,10 @@ def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=No
         q_vals /= q_vals.sum()
 
         # Numerical integration: D_KL(posterior || prior) = Σ q·log(q/p)
-        return np.sum(p_vals * np.log(p_vals / (q_vals + 1e-10))) / log_divisor
+        # (0·log(0) = 0 where the posterior density underflows to zero)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            terms = np.where(q_vals > 0, q_vals * np.log(q_vals / (p_vals + 1e-10)), 0.0)
+        return np.sum(terms) / log_divisor
 
 
 def entropy(P, base = None):
