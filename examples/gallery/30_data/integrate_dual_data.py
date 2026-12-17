@@ -240,7 +240,6 @@ ni=len(f_post_arr)
 
 T = np.zeros((ni,nobs))
 EV = np.zeros((ni,nobs))
-EV_post = np.zeros((ni,nobs))
 N_UNIQUE = np.zeros((ni,nobs))
 
 i=-1
@@ -250,18 +249,15 @@ for f_post_h5 in f_post_arr:
         T[i] = f['/T'][:]
         EV[i] = f['/EV'][:]
         N_UNIQUE[i] = f['/N_UNIQUE'][:]
-        EV_post[i] = f['/EV_post'][:]
     
 
-fig, ax = plt.subplots(4,1,figsize=(10,4))
+fig, ax = plt.subplots(3,1,figsize=(10,4))
 ax[0].semilogy(T.T,'-', linewidth=1)
 ax[0].set_ylabel('T')
 ax[1].plot(EV.T,'-', linewidth=1)
 ax[1].set_ylabel('EV')
-ax[2].plot(EV_post.T,'-', linewidth=1)
-ax[2].set_ylabel('EV_post')
-ax[3].plot(N_UNIQUE.T,'-', linewidth=1)
-ax[3].set_ylabel('N_UNIQUE')
+ax[2].plot(N_UNIQUE.T,'-', linewidth=1)
+ax[2].set_ylabel('N_UNIQUE')
 
 fig=plt.figure(figsize=(6,6))
 plt.semilogx(T,EV,'.')

@@ -55,7 +55,7 @@ else:
     if usePriorGenerator:
         # use geoprior1        
         file_xlsx = 'Sddr_Felding_prior_standard.xlsx'
-        f_prior_h5, flags  = geoprior1d(file_xlsx, Nreals=N, dz=1, dmax =90, output_file='%s_prior_N%d.h5' % (fname, N))
+        f_prior_h5, flags  = geoprior1d(file_xlsx, Nreals=N, dz=1, dmax =90, output_file='%s_prior_N%d.h5' % (case, N))
     else:
         f_prior_h5 = 'Sdr_Felding_prior_210526_N1000000_dmax90_20260521_1616.h5'
         #f_prior_h5 = files[-1]
@@ -376,7 +376,7 @@ with h5py.File(f_post_h5, 'r') as f:
 
 # %%
 # PLot prior and observed data 
-ig.plot_data_prior(f_prior_h5, f_data_h5, hardcopy=hardcopy, showInfo=-1)
+ig.plot_data_prior(f_prior_h5, f_data_h5, hardcopy=hardcopy)
 
 # %% [markdown]
 # ### Select a profile

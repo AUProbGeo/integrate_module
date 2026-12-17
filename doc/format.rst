@@ -32,7 +32,7 @@ both formats with the ``libaarhusxyz`` library [libaarhusxyz]_.
 response of the inverted models) exports. These hold the gates of all moments
 in one merged block; the gates are mapped onto the used gates of the GEX file by
 gate time, and soundings processed with another GEX file are dropped. See
-:doc:`auto_examples/45_forward/em_forward_validation`.
+:doc:`auto_examples/45_forward/integrate_forward_accuracy_workbench`.
 
 
 By default, observed data in ``/D1`` is compared with prior data in ``/D1``, ``/D2`` with ``/D2``, etc.
@@ -355,6 +355,11 @@ PRIOR.h5 contains ``N`` realizations of a prior model (represented as potentiall
      - *
      - 
      - Indicates whether noise was added to the data[1] or not[0].
+   * - /D1/class_id
+     - [Nclass]
+     - *
+     - 
+     - For discrete data compared with multinomial observed data: the class id of each row of ``d_obs``. Written by ``prior_data_borehole`` and ``prior_data_identity``. If missing, it is taken from the discrete model with the same number of classes.
    * - /D2
      -  [N,Nd2]
      - 
@@ -467,20 +472,20 @@ name as ``i_use_key`` to compute the statistics from that dataset instead, e.g.
      -
      - Log-evidence of each data type alone. Columns follow ``id_use``; NaN where a data type has no data.
    * - /EV_post
-     - [Np, Nr]
+     - [Np]
      -
      -
-     - Log-evidence of each posterior realization (written by ``integrate_rejection``).
+     - Not computed at present: written by ``integrate_rejection``, but always NaN.
    * - /EV_post_mean
      - [Np, 1]
      -
      -
-     - Mean of ``EV_post`` over the posterior realizations.
+     - Not computed at present: always NaN.
    * - /CHI2
      - [Np]
      -
      -
-     - Combined reduced chi-squared (χ²/ν) of all data types: the mean of the per-type values in ``/CHI2_all``, weighted by the number of data in each type. Values near 1 indicate good fit; >1 underfit; <1 overfit. POST files written by older versions store the per-type values here as [Np, Nd] and have no ``/CHI2_all``.
+     - Combined reduced chi-squared (χ²/ν) of all data types: the mean of the per-type values in ``/CHI2_all``, weighted by the number of data in each type. The number of data is the number of channels with both an observation and a noise level (Gaussian), or of observed features (multinomial). Values near 1 indicate good fit; >1 underfit; <1 overfit. POST files written by older versions store the per-type values here as [Np, Nd] and have no ``/CHI2_all``.
    * - /CHI2_all
      - [Np, Nd]
      -
@@ -562,7 +567,7 @@ Written for each continuous model parameter ``/Mx`` (``is_discrete=0``) by
    * - /Mx/Median
      - [Np, Nm]
      - always
-     - Median of the posterior realizations.
+     - Median of the posterior realizations. Like the other statistics it is NaN where any realization is NaN (e.g. the unused layers of the sparse layer parameters in /M2).
    * - /Mx/Std
      - [Np, Nm]
      - always

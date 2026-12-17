@@ -298,12 +298,10 @@ def load_prior(f_prior_h5, N_use=0, idx = [], Randomize=False, ii=None):
 
     Returns
     -------
-    D : dict
-        Dictionary containing forward-modeled data arrays, with keys corresponding
-        to data types (e.g., 'D1', 'D2').
-    M : dict
-        Dictionary containing model parameter arrays, with keys corresponding
-        to model types (e.g., 'M1', 'M2').
+    D : list of numpy.ndarray
+        Forward-modeled data, one array per data type (D[0] is /D1, D[1] is /D2, ...).
+    M : list of numpy.ndarray
+        Model parameters, one array per type (M[0] is /M1, M[1] is /M2, ...).
     idx : numpy.ndarray
         Array of indices corresponding to the loaded samples.
 
@@ -923,7 +921,7 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
     id_arr : list of int, optional
         Dataset identifiers to load (e.g., [1, 2] for D1 and D2).
         Each ID corresponds to a different measurement system or processing
-        stage (default is [1]).
+        stage. If empty (default), all datasets are loaded.
     ii : array-like, optional
         Array of indices specifying which data points to load from each dataset.
         If provided, only len(ii) data points will be loaded from each dataset
@@ -947,7 +945,7 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
         - 'Cd' : list of numpy.ndarray or None
             Full covariance matrices for each dataset
         - 'id_arr' : list of int
-            Dataset identifiers that were successfully loaded. If set as empty, all data types will be loaded
+            Dataset identifiers that were loaded
         - 'i_use' : list of numpy.ndarray
             Data point usage indicators (1=use, 0=ignore)
         - 'id_prior' : list of int or numpy.ndarray
@@ -1710,6 +1708,35 @@ def get_gex_file_from_data(f_data_h5, id=1):
     return file_gex
 
 
+def _not_inverted(f_post, i_use_key='i_use'):
+    """
+    True for each sounding that was not inverted (e.g. outside ``ip_range``).
+
+    ``/i_use`` holds random prior indices there. T alone does not tell: it can also be NaN
+    for an inverted sounding without active data, but then the evidence EV is finite.
+
+    Other realization sets (e.g. ``/i_use_3d``) may have been simulated from the
+    neighbouring soundings, so for these no sounding is marked.
+
+    Parameters
+    ----------
+    f_post : h5py.File
+        Open posterior file.
+    i_use_key : str, optional
+        Dataset with the realization indices that will be used.
+
+    Returns
+    -------
+    ndarray (nd,) of bool
+    """
+    if i_use_key.strip('/') != 'i_use' or 'T' not in f_post:
+        return np.zeros(f_post[i_use_key].shape[0], dtype=bool)
+    out = np.isnan(np.asarray(f_post['T'][:], dtype=float).ravel())
+    if 'EV' in f_post:
+        out &= np.isnan(np.asarray(f_post['EV'][:], dtype=float).ravel())
+    return out
+
+
 def get_geometry(f_data_h5):
     """
     Extract survey geometry data from HDF5 file.
@@ -1737,8 +1764,10 @@ def get_geometry(f_data_h5):
 
     Raises
     ------
-    IOError
-        If the HDF5 file cannot be opened or required datasets are missing.
+    OSError
+        If the HDF5 file cannot be opened.
+    KeyError
+        If one of the geometry datasets is missing.
 
     Examples
     --------
@@ -1869,6 +1898,8 @@ def extract_feature_at_elevation(f_post_h5, elevation, im=1, key='', iz=None, ic
     Linear interpolation is used between model layers. If the requested elevation
     falls exactly on a model layer boundary, that layer's value is returned.
     If the elevation is between two layers, values are linearly interpolated.
+    Class ids (``key='Mode'`` of a discrete model) are not interpolated: the value of
+    the nearest layer is returned.
 
     **Automatic Key Selection:**
 
@@ -1964,7 +1995,6 @@ def extract_feature_at_elevation(f_post_h5, elevation, im=1, key='', iz=None, ic
         feature_data = np.asarray(feature_data)
         nearest = bool(is_discrete)   # class ids: no interpolation between layers
     else:
-        nearest = False
         # Determine key if not provided
         if len(key) == 0:
             with h5py.File(f_post_h5, 'r') as f_post:
@@ -1974,6 +2004,7 @@ def extract_feature_at_elevation(f_post_h5, elevation, im=1, key='', iz=None, ic
                 else:
                     key = 'Median' if 'Median' in available_keys else available_keys[0]
             print(f"No key provided. Using default key for {'discrete' if is_discrete else 'continuous'} parameter: {key}")
+        nearest = bool(is_discrete) and key == 'Mode'   # class ids, as above
 
         # Handle class index for probability extraction
         if key == 'P' or key == 'p':
@@ -2390,8 +2421,12 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 
     Returns
     -------
-    str
-        Path to the generated CSV file.
+    f_post_csv : str
+        Path of the CSV file with one row per data location, and one column per
+        statistic and layer (``<f_post_h5>_M1.csv``).
+    f_csv : str
+        Path of the CSV file with one row per data location and layer
+        (``<f_post_h5>_M1_point.csv``).
 
     Raises
     ------
@@ -2402,19 +2437,17 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 
     Notes
     -----
-    The exported CSV file contains:
-    - X, Y: UTM coordinates
-    - ELEVATION: Ground surface elevation
-    - Model statistics: Mean, Median, Mode, Standard deviation
-    - For discrete models: probability distributions across classes
-    - For continuous models: quantile values and uncertainty measures
-    
+    Both files contain the UTM coordinates (X, Y), the line number, and
+
+    - for continuous models: Median, Mean and Std
+    - for discrete models: Mode and Entropy
+
+    The first file has the surface elevation (ELEVATION) and the depth to the bottom
+    of each layer (``zbot_*``), the second the elevation of each layer (Z).
+
     The function automatically handles both discrete and continuous model types
     based on the 'is_discrete' attribute in the prior file. Output format is
-    optimized for GIS applications with appropriate coordinate reference systems.
-    
-    TODO: Future enhancements planned for LINE number export and separate
-    functions for grid vs. point data export.
+    suited for import into GIS software. No coordinate reference system is written.
     """
     
     # TODO: Would be nice if also the LINE number was exported (to allow filter by LINE)
@@ -2536,6 +2569,17 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 '''
 HDF5 related functions
 '''
+def _check_output_not_input(f_out, f_in, caller):
+    """Raise ValueError if f_out is (one of) the input file(s) f_in.
+
+    Opening the output for writing would destroy the input before it is read.
+    """
+    for f in ([f_in] if isinstance(f_in, str) else f_in):
+        if os.path.realpath(f_out) == os.path.realpath(f):
+            raise ValueError('%s: the output file %s is also an input file. '
+                             'Use another name for the output.' % (caller, f_out))
+
+
 def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, compress=True, randomize=True, **kwargs):
     """
     Copy the contents of an HDF5 file to another HDF5 file.
@@ -2568,6 +2612,8 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
     compression = kwargs.get('compression', None) if compress else False
     compression_opts = kwargs.get('compression_opts', None)
     float_bits = kwargs.get('float_bits', None)
+
+    _check_output_not_input(output_filename, input_filename, 'copy_hdf5_file')
 
     # Check and close any open HDF5 file handles for these files
     try:
@@ -2725,6 +2771,8 @@ def copy_prior(input_filename, output_filename, idx=None, N_use=None, loadtomem=
     compression = kwargs.get('compression', None) if compress else False
     compression_opts = kwargs.get('compression_opts', None)
     float_bits = kwargs.get('float_bits', None)
+
+    _check_output_not_input(output_filename, input_filename, 'copy_prior')
 
     # Open the input file to determine dataset size if needed, then copy
     try:
@@ -3119,11 +3167,11 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
     """
     Get case data for a specific case.
 
-    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'GRUSGRAV', 'FANGEL', 'HALD', 'ESBJERG', and 'OERUM.
+    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND', 'HADERUP' and 'SOENDER_FELDING'.
     :type case: str
     :param loadAll: Whether to load all files for the case. Default is False.
     :type loadAll: bool
-    :param loadType: The type of files to load. Options are '', 'prior', 'prior_data', 'post', and 'inout'.
+    :param loadType: The type of files to load, depending on the case, e.g. '', 'prior', 'prior_data', 'post', 'inout', and 'gex' (ESBJERG, HADERUP: one data file per GEX file).
     :type loadType: str
     :param filelist: A list of files to load. Default is None (creates new empty list).
     :type filelist: list or None
@@ -3270,32 +3318,31 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
 
 
     elif case=='GRUSGRAV':
-
-        filelist.append('GRUSGRAV_AVG.h5')
-        filelist.append('TX07_20230425_2x4_RC20_33.gex')
-        filelist.append('README_GRUSGRAV')                    
-
-        if (loadAll or loadType=='prior'):            
-            filelist.append('DJURSLAND_P01_N1000000_NB-13_NR03_PRIOR.h5') 
+        if len(filelist)==0:
+            filelist.append('GRUSGRAV_AVG.h5')
+            filelist.append('TX07_20230425_2x4_RC20_33.gex')
+            filelist.append('README_GRUSGRAV')
+        if (loadAll or loadType=='prior'):
+            filelist.append('DJURSLAND_P01_N1000000_NB-13_NR03_PRIOR.h5')
             filelist.append('DJURSLAND_P03_N1000000_NB-13_NR03_PRIOR.h5')
-            filelist.append('DJURSLAND_P13_N1000000_NB-13_NR03_PRIOR.h5')  
+            filelist.append('DJURSLAND_P13_N1000000_NB-13_NR03_PRIOR.h5')
             filelist.append('DJURSLAND_P40_N1000000_NB-13_NR03_PRIOR.h5')
-            filelist.append('DJURSLAND_P02_N1000000_NB-13_NR03_PRIOR.h5')  
-            filelist.append('DJURSLAND_P12_N1000000_NB-13_NR03_PRIOR.h5')  
-            filelist.append('DJURSLAND_P34_N1000000_NB-13_NR03_PRIOR.h5')  
-            filelist.append('DJURSLAND_P60_N1000000_NB-13_NR03_PRIOR.h5')    
-            
+            filelist.append('DJURSLAND_P02_N1000000_NB-13_NR03_PRIOR.h5')
+            filelist.append('DJURSLAND_P12_N1000000_NB-13_NR03_PRIOR.h5')
+            filelist.append('DJURSLAND_P34_N1000000_NB-13_NR03_PRIOR.h5')
+            filelist.append('DJURSLAND_P60_N1000000_NB-13_NR03_PRIOR.h5')
+
     elif case=='FANGEL':
-        
-        filelist.append('FANGEL_AVG.h5')
-        filelist.append('TX07_20230828_2x4_RC20-33.gex')
-        filelist.append('README_FANGEL')
+        if len(filelist)==0:
+            filelist.append('FANGEL_AVG.h5')
+            filelist.append('TX07_20230828_2x4_RC20-33.gex')
+            filelist.append('README_FANGEL')
 
     elif case=='HALD':
-
-        filelist.append('HALD_AVG.h5')
-        filelist.append('TX07_20230731_2x4_RC20-33.gex')
-        filelist.append('README_HALD')
+        if len(filelist)==0:
+            filelist.append('HALD_AVG.h5')
+            filelist.append('TX07_20230731_2x4_RC20-33.gex')
+            filelist.append('README_HALD')
         if loadAll:
             filelist.append('TX07_20231016_2x4_RC20-33.gex')
             filelist.append('HALD_RAW.h5')
@@ -3305,9 +3352,10 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('tTEM_20231018_AVG_export.h5')
 
     elif case=='OERUM':
-        filelist.append('OERUM_AVG.h5')
-        filelist.append('TX07_20240802_2x4_RC20-39.gex')
-        filelist.append('README_OERUM')
+        if len(filelist)==0:
+            filelist.append('OERUM_AVG.h5')
+            filelist.append('TX07_20240802_2x4_RC20-39.gex')
+            filelist.append('README_OERUM')
         if loadAll:
             filelist.append('OERUM_RAW.h5')
             filelist.append('20240827_AVG_export.h5')
@@ -3316,48 +3364,57 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('20240827_RAW_export.h5')
             filelist.append('20240828_RAW_export.h5')
             filelist.append('20240903_RAW_export.h5')
-                  
 
     elif case=='HJOELLUND':
-        filelist.append('HJOELLUND_AVG.h5')
-        filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
-        filelist.append('README_HJOELLUND')
+        if len(filelist)==0:
+            filelist.append('HJOELLUND_AVG.h5')
+            filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
+            filelist.append('README_HJOELLUND')
         if loadAll:
             filelist.append('HJOELLUND_RAW.h5')
 
     elif case=='HADERUP':
-        filelist.append('HADERUP_MEAN_ALL.h5')
-        filelist.append('TX07_Haderup_mean.gex')
-        filelist.append('README_HADERUP')
-        filelist.append('prior_haderup_dec25.xlsx')
+        if len(filelist)==0:
+            filelist.append('HADERUP_MEAN_ALL.h5')
+            filelist.append('TX07_Haderup_mean.gex')
+            filelist.append('README_HADERUP')
+            filelist.append('prior_haderup_dec25.xlsx')
+        if (loadAll or loadType=='gex'):
+            # The surveys with each their own GEX file (HADERUP_MEAN_ALL.h5 uses one mean GEX)
+            filelist.append('TX07_20240802_2x4_RC20-39.gex')
+            filelist.append('TX07_20241202_2x4_RC20_57.gex')
+            filelist.append('HADERUP_TX07_20240802_2x4_RC20-39_AVG.h5')
+            filelist.append('HADERUP_TX07_20241202_2x4_RC20_57_AVG.h5')
         if loadAll:
             filelist.append('haderup_N1000000_dmax90_dz1.h5')
-                  
+
     elif case=='SOENDER_FELDING':
-        filelist.append('README_SOENDER_FELDING')
-        filelist.append('TX07_20240802_2x4_RC20-39.gex')
-        filelist.append('TX07_20240802_2x4_RC20-39_eksternGPS.gex')
-        filelist.append('TX07_20240912_2x4_RC20-39_eksterngps.gex')
-        filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
-        filelist.append('TX07_20241202_2x4_RC20_57.gex')
-        filelist.append('TX07_20241202_2x4_RC20_57_EksternGPS.gex')
-        filelist.append('20240819_AVG_export.xyz')
-        filelist.append('20240820_AVG_export.xyz')
-        filelist.append('20240821_AVG_export.xyz')
-        filelist.append('20240911_AVG_export.xyz')
-        filelist.append('20240924_AVG_export.xyz')
-        filelist.append('20240924_test_AVG_export.xyz')
-        filelist.append('20241007_AVG_export.xyz')
-        filelist.append('20241008_AVG_export.xyz')
-        filelist.append('20241029_AVG_export.xyz')
-        filelist.append('20240911_eksterngps_AVG_export.xyz')      
-        filelist.append('20241210_AVG_export.xyz')
-        filelist.append('20241210_InternGPS_AVG_export.xyz')
-        filelist.append('SdrFelding_boreholes.json')
-        filelist.append('sdr_felding_rostof_201126.xlsx')
+        if len(filelist)==0:
+            filelist.append('README_SOENDER_FELDING')
+            filelist.append('TX07_20240802_2x4_RC20-39.gex')
+            filelist.append('TX07_20240802_2x4_RC20-39_eksternGPS.gex')
+            filelist.append('TX07_20240912_2x4_RC20-39_eksterngps.gex')
+            filelist.append('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex')
+            filelist.append('TX07_20241202_2x4_RC20_57.gex')
+            filelist.append('TX07_20241202_2x4_RC20_57_EksternGPS.gex')
+            filelist.append('20240819_AVG_export.xyz')
+            filelist.append('20240820_AVG_export.xyz')
+            filelist.append('20240821_AVG_export.xyz')
+            filelist.append('20240911_AVG_export.xyz')
+            filelist.append('20240924_AVG_export.xyz')
+            filelist.append('20240924_test_AVG_export.xyz')
+            filelist.append('20241007_AVG_export.xyz')
+            filelist.append('20241008_AVG_export.xyz')
+            filelist.append('20241029_AVG_export.xyz')
+            filelist.append('20240911_eksterngps_AVG_export.xyz')
+            filelist.append('20241210_AVG_export.xyz')
+            filelist.append('20241210_InternGPS_AVG_export.xyz')
+            filelist.append('SdrFelding_boreholes.json')
+            filelist.append('sdr_felding_rostof_201126.xlsx')
+            # Target-area polygon (raw-material sub-area); all parts of the shapefile
+            for ext in ('shp', 'shx', 'dbf', 'prj', 'cpg'):
+                filelist.append('Sdr_Felding_delområde.%s' % ext)
 
-
-        
     else:
         
         filelist = []
@@ -3936,6 +3993,11 @@ def xyz_to_h5(file_xyz, file_gex, f_data_h5=None,i_lm_skip=None, i_hm_skip=None,
         nan_value = xyz_list[0].model_info.get('dummy', 9999)
     for k in ld:
         ld[k] = ld[k].replace(nan_value, np.nan)
+    # ... also in the columns stored as data (altitudes, data_obs and their std)
+    for col in [altitude, altitude_std, tx_altitude, tx_altitude_std, rx_altitude, rx_altitude_std,
+                *(data_obs or []), *(data_std or [])]:
+        if isinstance(col, str):
+            fl[col.lower()] = fl[col.lower()].replace(nan_value, np.nan)
 
     # --- Workbench inversion-node export (*_dat.xyz, *_syn.xyz) ---
     # One row per sounding and moment, all gates in one merged block.
@@ -4113,8 +4175,8 @@ def save_data_multinomial(D_obs, i_use=None, id=[],  id_prior=None, f_data_h5='d
         plots label the axis as 'LABEL (UNIT)' (or 'LABEL' if no unit is set).
     :type unit: str, optional
     :param kwargs: Additional keyword arguments.
-    :return: The path to the HDF5 file where the data was written.
-    :rtype: str
+    :return: ``(id, f_data_h5)``: the ID the data was written to, and the path of the HDF5 file.
+    :rtype: tuple
     """
     showInfo = kwargs.get('showInfo', 0)
 
@@ -4223,8 +4285,8 @@ def check_data(f_data_h5='data.h5', **kwargs):
     ------
     KeyError
         If 'D1/d_obs' dataset is missing and geometry dimensions cannot be determined.
-    FileNotFoundError
-        If the specified HDF5 file does not exist.
+        A file that does not exist is created, so this is also the result of a
+        misspelled file name when no coordinates are given.
 
     Notes
     -----
@@ -4325,9 +4387,170 @@ def check_data(f_data_h5='data.h5', **kwargs):
 
 
 
-def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', **kwargs):
+def _merge_data_mismatch(groups, groups_ref):
+    """
+    Why the observed data of a file cannot be stacked with those of a reference file.
+
+    Parameters
+    ----------
+    groups, groups_ref : dict
+        ``{'D1': {'data': {name: array}, 'attrs': {name: value}}, ...}`` of each file.
+
+    Returns
+    -------
+    str or None
+        Description of the first difference, None if the files can be merged.
+    """
+    if set(groups) != set(groups_ref):
+        return 'it has the data types %s, not %s' % (sorted(groups), sorted(groups_ref))
+
+    def properties(key, group):
+        data, attrs = group['data'], group['attrs']
+        return {'number of data per sounding': data['d_obs'].shape[1:],
+                'noise_model': attrs.get('noise_model', 'none'),
+                'is_log': int(attrs.get('is_log', 0)),
+                'id_prior': int(np.squeeze(data.get('id_prior', int(key[1:])))),
+                'uncertainty': [name for name in ('d_std', 'Cd') if name in data]}
+
+    for key in groups_ref:
+        ref = properties(key, groups_ref[key])
+        for name, value in properties(key, groups[key]).items():
+            if value != ref[name]:
+                return '%s: %s is %s, not %s' % (key, name, value, ref[name])
+    return None
+
+
+def _merge_data_group(groups, f_gex=''):
+    """
+    Merge one observed data type ('D1', 'D2', ...) of several data files.
+
+    ``d_obs``, ``d_std``, ``i_use`` and ``Cd`` are stacked. Other datasets and attributes
+    are kept if they are the same in all files. The files must be compatible, see
+    :func:`_merge_data_mismatch`.
+
+    Parameters
+    ----------
+    groups : list of dict
+        ``{'data': {name: array}, 'attrs': {name: value}}`` for each file.
+    f_gex : str, optional
+        If set, used as attribute ``gex`` of Gaussian data.
+
+    Returns
+    -------
+    (dict, dict)
+        Datasets and attributes of the merged data type.
+    """
+    def same(a, b):
+        return a is not None and b is not None and np.array_equal(a, b)
+
+    data_all = [group['data'] for group in groups]
+    attrs_all = [group['attrs'] for group in groups]
+    n_all = [data['d_obs'].shape[0] for data in data_all]
+
+    out = {'d_obs': np.concatenate([data['d_obs'] for data in data_all])}
+    out['i_use'] = np.concatenate(
+        [np.reshape(data['i_use'], (-1, 1)) if 'i_use' in data else np.ones((n, 1))
+         for n, data in zip(n_all, data_all)])
+    if 'd_std' in data_all[0]:
+        out['d_std'] = np.concatenate(
+            [np.broadcast_to(data['d_std'], data['d_obs'].shape) for data in data_all])
+    if 'Cd' in data_all[0]:
+        Cd_all = [data['Cd'] for data in data_all]
+        if Cd_all[0].ndim == 2 and all(same(Cd, Cd_all[0]) for Cd in Cd_all):
+            out['Cd'] = Cd_all[0]     # one matrix for all soundings
+        else:
+            out['Cd'] = np.concatenate([np.broadcast_to(Cd, (n,) + Cd.shape[-2:])
+                                        for n, Cd in zip(n_all, Cd_all)])
+
+    # Other datasets (id_prior, i_lm, ...) and attributes
+    for name, value in data_all[0].items():
+        if name not in out and all(same(data.get(name), value) for data in data_all):
+            out[name] = value
+    attrs = {name: value for name, value in attrs_all[0].items()
+             if all(same(a.get(name), value) for a in attrs_all)}
+    if len(f_gex) > 0 and attrs.get('noise_model') == 'gaussian':
+        attrs['gex'] = f_gex
+    return out, attrs
+
+
+def _merge_data_per_file(f_data, f_data_merged_h5, delta_line=0, showInfo=0):
+    """
+    Merge data files into one file with one data type per file, see :func:`merge_data`.
+
+    File k (k = 1..K) becomes ``/Dk``. Its ``d_obs`` and ``d_std`` (and a ``Cd`` given
+    per sounding) are NaN, and ``i_use`` is 0, for the soundings of the other files.
+    ``/Dk/id_prior`` is k. The other datasets and the attributes of the file's data type
+    are kept.
+    """
+    import h5py
+    import integrate as ig
+
+    groups, geometry = [], []
+    for i, f_data_h5 in enumerate(f_data):
+        with h5py.File(f_data_h5, 'r') as f:
+            keys = [key for key in f.keys()
+                    if re.fullmatch(r'D\d+', key) and isinstance(f[key], h5py.Group)]
+            if len(keys) != 1:
+                raise ValueError('merge_data(data_type_per_file=True): %s has the data types %s; '
+                                 'each file must have exactly one' % (f_data_h5, sorted(keys)))
+            groups.append({'data': {k: v[()] for k, v in f[keys[0]].items()},
+                           'attrs': dict(f[keys[0]].attrs)})
+        X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
+        geometry.append((X, Y, LINE + i*delta_line, ELEVATION))
+
+    n_all = [group['data']['d_obs'].shape[0] for group in groups]
+    n_total = int(np.sum(n_all))
+    offsets = np.concatenate(([0], np.cumsum(n_all)))
+    if showInfo > 0:
+        print('Merging %d data files to %s, one data type per file' % (len(f_data), f_data_merged_h5))
+
+    with h5py.File(f_data_merged_h5, 'w') as f:
+        for k, name in enumerate(('UTMX', 'UTMY', 'LINE', 'ELEVATION')):
+            f.create_dataset(name, data=np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
+        for k, group in enumerate(groups):
+            data, attrs = group['data'], group['attrs']
+            rows = slice(offsets[k], offsets[k + 1])
+            d_obs = data['d_obs']
+
+            def padded(values, fill=np.nan):
+                out = np.full((n_total,) + values.shape[1:], fill, dtype=np.float64)
+                out[rows] = values
+                return out
+
+            out = {'d_obs': padded(d_obs)}
+            i_use = np.reshape(data['i_use'], (-1, 1)) if 'i_use' in data else np.ones((n_all[k], 1))
+            out['i_use'] = padded(i_use, fill=0)
+            if 'd_std' in data:
+                out['d_std'] = padded(np.broadcast_to(data['d_std'], d_obs.shape))
+            if 'Cd' in data:
+                Cd = data['Cd']
+                out['Cd'] = padded(Cd) if Cd.ndim == 3 else Cd   # one matrix for all soundings
+            for name, value in data.items():
+                if name not in out and name != 'id_prior':
+                    out[name] = value
+            out['id_prior'] = k + 1
+
+            key = 'D%d' % (k + 1)
+            f.create_group(key)
+            for name, values in out.items():
+                write_hdf5_dataset(f, '/%s/%s' % (key, name), values, float_bits=64)
+            for name, value in attrs.items():
+                f[key].attrs[name] = value
+            if showInfo > 0:
+                print('  %s: %s, %d soundings, %d data' % (key, f_data[k], n_all[k], d_obs.shape[1]))
+
+    return f_data_merged_h5
+
+
+def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompatible=False,
+               data_type_per_file=False, **kwargs):
     """
     Merge multiple data files into a single HDF5 file.
+
+    The soundings of the files are stacked, for all data types ``/D1``, ``/D2``, ...
+    All files must have the same data types, with the same number of data per sounding,
+    noise model and ``id_prior``. ``i_use``, the data uncertainties (``d_std`` or ``Cd``)
+    and the attributes that are the same in all files are kept.
 
     :param f_data: List of input data files to merge.
     :type f_data: list
@@ -4337,10 +4560,24 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', **kwargs):
     :type delta_line: int, optional
     :param f_data_merged_h5: Output merged HDF5 file path, by default derived from f_gex.
     :type f_data_merged_h5: str, optional
+    :param skip_incompatible: If True, files that cannot be merged with the first file are
+        left out, with a message. By default (False) they raise a ValueError.
+    :type skip_incompatible: bool, optional
+    :param data_type_per_file: If True, the files are not stacked into the same data types:
+        file k (k = 1..K) becomes data type ``/Dk``, which is compared with prior data
+        ``/Dk`` (``id_prior = k``). ``d_obs`` and ``d_std`` are NaN, and ``i_use`` is 0,
+        for the soundings of the other files, so each sounding is inverted with its own
+        data only. Each file must have exactly one data type; the files may have a
+        different number of data per sounding (e.g. surveys with different GEX files and
+        gates). The attributes of each file's data type (e.g. ``gex``) are kept.
+        Default False.
+    :type data_type_per_file: bool, optional
     :param kwargs: Additional keyword arguments.
     :return: Filename of the merged HDF5 file.
     :rtype: str
-    :raises ValueError: If f_data is not a list.
+    :raises ValueError: If f_data is not a list, if a file cannot be merged (e.g. a
+        different number of gates) and ``skip_incompatible`` is False, or if the output
+        file is one of the input files.
     """
     
     import h5py
@@ -4349,72 +4586,65 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', **kwargs):
 
     showInfo = kwargs.get('showInfo', 0)
 
-    if len(f_data_merged_h5) == 0:
-        f_data_merged_h5 = f_gex.split('.')[0] + '_merged.h5'
-    
-
     # CHeck the f_data is a list. If so return a error
     if not isinstance(f_data, list):
         raise ValueError('f_data must be a list of strings')
 
+    if len(f_data_merged_h5) == 0:
+        if data_type_per_file and len(f_gex) == 0:
+            f_data_merged_h5 = 'DATA_merged_N%d.h5' % len(f_data)
+        else:
+            f_data_merged_h5 = f_gex.split('.')[0] + '_merged.h5'
+
+    _check_output_not_input(f_data_merged_h5, f_data, 'merge_data')
+
+    if data_type_per_file:
+        return _merge_data_per_file(f_data, f_data_merged_h5, delta_line=delta_line,
+                                    showInfo=showInfo)
+
     nd = len(f_data)
     if showInfo:
         print('Merging %d data sets to %s ' % (nd, f_data_merged_h5))
-    
-    f_data_h5 = f_data[0]
-    if showInfo>1:
-        print('.. Merging ', f_data_h5)    
-    Xc, Yc, LINEc, ELEVATIONc = ig.get_geometry(f_data_h5)
-    Dc = ig.load_data(f_data_h5, showInfo=showInfo-1)
-    d_obs_c = Dc['d_obs']
-    d_std_c = Dc['d_std']
-    noise_model = Dc['noise_model']
 
-    for i in range(1, len(f_data)):
-        f_data_h5 = f_data[i]                   
+    # Read everything, and check that the files can be merged, before writing.
+    # A file that does not fit is an error by default: leaving it out shifts the
+    # soundings relative to e.g. the posteriors merged by merge_posterior.
+    geometry = []   # (X, Y, LINE, ELEVATION) per merged file
+    groups = []     # {'D1': {'data': {...}, 'attrs': {...}}, ...} per merged file
+    for i, f_data_h5 in enumerate(f_data):
         if showInfo>1:
-            print('.. Merging ', f_data_h5)    
-        X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
-        D = ig.load_data(f_data_h5, showInfo=showInfo)
-
-        # attempt data merge before touching geometry
-        merge_ok = True
-        d_obs_new = list(d_obs_c)
-        d_std_new = list(d_std_c)
-        for id in range(len(d_obs_c)):
-            try:
-                d_obs_new[id] = np.vstack((d_obs_c[id], np.atleast_2d(D['d_obs'][id])))
-                d_std_new[id] = np.vstack((d_std_c[id], np.atleast_2d(D['d_std'][id])))
-            except:
-                merge_ok = False
-                if showInfo>-1:
-                    print("!!!!! Could not merge %s" % f_data_h5)
-                break
-
-        if not merge_ok:
+            print('.. Merging ', f_data_h5)
+        group = {}
+        with h5py.File(f_data_h5, 'r') as f:
+            for key in f.keys():
+                if re.fullmatch(r'D\d+', key) and isinstance(f[key], h5py.Group):
+                    group[key] = {'data': {k: v[()] for k, v in f[key].items()},
+                                  'attrs': dict(f[key].attrs)}
+        mismatch = _merge_data_mismatch(group, groups[0]) if groups else None
+        if mismatch is not None:
+            message = 'merge_data: cannot merge %s with %s: %s' % (f_data_h5, f_data[0], mismatch)
+            if not skip_incompatible:
+                raise ValueError(message + '. Use skip_incompatible=True to leave out such files.')
+            if showInfo > -1:
+                print(message + '. The file is left out.')
             continue
+        groups.append(group)
+        X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
+        geometry.append((X, Y, LINE + i*delta_line, ELEVATION))
 
-        # only append geometry when data merged successfully
-        d_obs_c = d_obs_new
-        d_std_c = d_std_new
-        Xc = np.append(Xc, X)
-        Yc = np.append(Yc, Y)
-        LINEc = np.append(LINEc, LINE+i*delta_line)
-        ELEVATIONc = np.append(ELEVATIONc, ELEVATION)
-
-    Xc = np.atleast_2d(Xc).T
-    Yc = np.atleast_2d(Yc).T
-    LINEc = np.atleast_2d(LINEc).T
-    ELEVATIONc = np.atleast_2d(ELEVATIONc).T
+    keys = sorted(groups[0], key=lambda key: int(key[1:]))
+    merged = {key: _merge_data_group([group[key] for group in groups], f_gex) for key in keys}
 
     with h5py.File(f_data_merged_h5, 'w') as f:
-        f.create_dataset('UTMX', data=Xc)
-        f.create_dataset('UTMY', data=Yc)
-        f.create_dataset('LINE', data=LINEc)
-        f.create_dataset('ELEVATION', data=ELEVATIONc)
-
-    for id in range(len(d_obs_c)):
-        write_data_gaussian(d_obs_c[id], D_std = d_std_c[id], noise_model = noise_model, f_data_h5=f_data_merged_h5, id=id+1, f_gex = f_gex)
+        for k, name in enumerate(('UTMX', 'UTMY', 'LINE', 'ELEVATION')):
+            f.create_dataset(name, data=np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
+        for key in keys:
+            data, attrs = merged[key]
+            f.create_group(key)
+            for name, values in data.items():
+                write_hdf5_dataset(f, '/%s/%s' % (key, name), values, float_bits=64)
+            for name, value in attrs.items():
+                f[key].attrs[name] = value
 
     return f_data_merged_h5
 
@@ -4542,6 +4772,7 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
         f_post_merged_h5 = 'POST_merged_N%d.h5' % nf
 
     f_data_merged_h5 = 'DATA_merged_N%d.h5' % nf
+    _check_output_not_input(f_post_merged_h5, f_post_h5_files, 'merge_posterior')
 
     if showInfo>0:
         print('Merging %d posterior files to %s' % (nf, f_post_merged_h5))
@@ -4555,6 +4786,11 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
         f_post_h5 = f_post_h5_files[i]
         with h5py.File(f_post_h5, 'r') as f:
             i_use_s = f['i_use'][:]
+            with h5py.File(f_data_h5_files[i], 'r') as f_data:
+                n_data = f_data['UTMX'].shape[0]
+            if i_use_s.shape[0] != n_data:
+                raise ValueError('merge_posterior: %s has %d soundings, but %s has %d'
+                                 % (f_post_h5, i_use_s.shape[0], f_data_h5_files[i], n_data))
             T_s = f['T'][:]
             EV_s = f['EV'][:]
             f_prior_h5 = f['/'].attrs['f5_prior']
@@ -4883,6 +5119,7 @@ def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0
     # Generate output filename if not provided
     if len(f_prior_merged_h5) == 0:
         f_prior_merged_h5 = 'PRIOR_merged_N%d.h5' % nf
+    _check_output_not_input(f_prior_merged_h5, f_prior_h5_files, 'merge_prior')
 
     if showInfo > 0:
         print('Merging %d prior files to %s' % (nf, f_prior_merged_h5))
@@ -5544,7 +5781,6 @@ def hdf5_info(f_h5, verbose=True, load_data=False):
     --------
     load_prior : Load prior model and data
     load_data : Load observational data
-    load_posterior : Load posterior results
     """
     import os
 

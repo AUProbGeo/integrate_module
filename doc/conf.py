@@ -58,7 +58,7 @@ intersphinx_mapping = {
 
 # -- Gallery -----------------------------------------------------------------
 # Which examples are *executed* is chosen per run; everything in the gallery is
-# always rendered, executed or not. See doc/Makefile and DOC_REFACTOR.md.
+# always rendered, executed or not. See doc/Makefile and doc/README.md.
 #
 #   make html                   no execution (GALLERY_TIER=none)
 #   make gallery                the cheap, self-contained examples
@@ -80,8 +80,7 @@ _TIER_CHEAP = (r'integrate_(getting_started.*|synthetic_case|linear_logspace'
 # Also self-contained, but slow: N up to 2e6, or a full timing sweep.
 _TIER_ALL = (r'integrate_(getting_started.*|synthetic_case|linear_logspace'
              r'|dual_data|priors|merge_prior|query|gaussian_noise|esbjerg'
-             r'|merge_data|timing_example|forward_.*)\.py'
-             r'|em_forward_validation\.py')
+             r'|merge_data|timing_example|forward_.*)\.py')
 
 if _GALLERY_FILE:
     _filename_pattern = re.escape(_GALLERY_FILE) + r'$'
@@ -97,7 +96,7 @@ sphinx_gallery_conf = {
     'gallery_dirs': 'auto_examples',
     'filename_pattern': _filename_pattern,
     # A helper imported by the rawmaterial examples, not an example itself.
-    'ignore_pattern': r'integrate_rawmaterial_utils\.py',
+    'ignore_pattern': r'integrate_rawmaterial_utils\.py|run_all_cases\.py',
     'subsection_order': ExplicitOrder([
         '../examples/gallery/10_getting_started',
         '../examples/gallery/20_workflow',
@@ -109,6 +108,7 @@ sphinx_gallery_conf = {
         '../examples/gallery/70_synthetic',
         '../examples/gallery/80_plotting',
         '../examples/gallery/85_rawmaterial',
+        '../examples/gallery/86_cases',
         '../examples/gallery/90_other',
     ]),
     'within_subsection_order': FileNameSortKey,

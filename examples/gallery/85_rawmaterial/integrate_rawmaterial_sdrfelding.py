@@ -8,8 +8,8 @@ invert the tTEM data to a single best-fit resistivity model, interpret
 lithology, and hand-estimate overburden and raw-material volumes,
 constrained to what raw-material boreholes could document. Those results
 live in ``ReferenceProjects/Sdr Felding og Daugard til Integrate.pptx`` and
-the target-area outline in
-``ReferenceProjects/Integrate_Daugaard_Sdr_Felding/Sdr_Felding_delområde.shp``.
+the target-area outline in ``Sdr_Felding_delområde.shp`` (downloaded with
+the case data).
 
 This notebook instead runs the **full INTEGRATE probabilistic workflow**
 (Bayesian rejection sampling over a large ensemble of prior 1D models) and
@@ -112,13 +112,14 @@ for file_gex, file_xyz in gex_xyz_groups:
 
 # %%
 # Merge all data subsets into a single data file for inversion.
-# ig.merge_data silently skips subsets whose channel/gate configuration is
-# incompatible with the reference gex (it prints "Could not merge ..." for
-# those) -- this is expected here, since the later survey dates used
+# With skip_incompatible=True, ig.merge_data leaves out subsets whose
+# channel/gate configuration differs from the first one (it prints "cannot
+# merge ..." for those) -- this is wanted here, since the later survey dates used
 # different system configurations; the merged file below still ends up with
 # the large majority of the ~34,000 soundings.
 f_gex = gex_xyz_groups[0][0]
-f_data_h5 = ig.merge_data(f_data_sub, f_gex, f_data_merged_h5='SDR_FEDL_ALL.h5')
+f_data_h5 = ig.merge_data(f_data_sub, f_gex, f_data_merged_h5='SDR_FEDL_ALL.h5',
+                          skip_incompatible=True)
 
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
 ig.plot_data(f_data_h5, hardcopy=hardcopy, showInfo=-1)
@@ -155,7 +156,7 @@ for i in range(0, len(BHOLES), n_plots_per_figure):
 # by area.
 
 # %%
-f_shp_sdrfelding = os.path.join('Integrate_Daugaard_Sdr_Felding', 'Sdr_Felding_delområde.shp')
+f_shp_sdrfelding = 'Sdr_Felding_delområde.shp'  # downloaded by ig.get_case_data
 polygons = rmu.load_target_polygons(f_shp_sdrfelding, name_field='Delområde')
 # Give the single sub-area a clearer name for the comparison table
 polygons = {'Sdr. Felding': list(polygons.values())[0]}
@@ -220,12 +221,12 @@ raw_classes, coarse_classes = rmu.resolve_material_classes(f_prior_h5, im=2)
 f_prior_data_h5 = ig.prior_data_em(f_prior_h5, f_gex, doMakePriorCopy=True)
 
 # %%
-im_prior, r_data, r_dis = 2, 1, 1000   # radii tuned for many, sparsely-spaced boreholes
+im_prior, range_data, range_xyz = 2, 1, 1000   # radii tuned for many, sparsely-spaced boreholes
 id_borehole_list = []
 for BH in BHOLES:
     id_prior, id_out = ig.save_borehole_data(
         f_prior_data_h5, f_data_h5, BH, im_prior=im_prior,
-        nan_freq=0.8, r_data=r_data, r_dis=r_dis, doPlot=False, showInfo=0)
+        range_data_nan_freq=0.8, range_data=range_data, range_xyz=range_xyz, doPlot=False, showInfo=0)
     id_borehole_list.append(id_out)
 
 # %%
@@ -236,7 +237,7 @@ f_post_h5 = ig.integrate_rejection(
     autoT=1, showInfo=1, updatePostStat=True)
 
 ig.plot_T_EV(f_post_h5, pl='CHI2', hardcopy=hardcopy)
-ig.plot_data_prior(f_prior_data_h5, f_data_h5, hardcopy=hardcopy, showInfo=-1)
+ig.plot_data_prior(f_prior_data_h5, f_data_h5, hardcopy=hardcopy)
 
 # %%
 # Resistivity/lithology profile through a few boreholes
@@ -277,11 +278,14 @@ for elevation in range(40, -21, -10):
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 # %%
+# Overburden: the block of non-raw material that starts at the surface
+class_id = ig.get_prior_model_info(f_prior_h5, im=2)['class_id']
+overburden_classes = [int(c) for c in class_id if c not in raw_classes]
 query_overburden = {
     "metric": {
         "im": 2,
-        "classes": raw_classes,
-        "thickness_mode": "first_occurrence",
+        "classes": overburden_classes,
+        "thickness_mode": "from_surface",
         "depth_min": 0.0,
     },
     "percentiles": [5, 50, 95]

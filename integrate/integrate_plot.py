@@ -119,7 +119,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.collections import PatchCollection
 from matplotlib.patches import Polygon as MplPolygon
 from integrate.integrate import integrate_posterior_stats
-from integrate.integrate_io import get_geometry, get_number_of_data
+from integrate.integrate_io import get_geometry, get_number_of_data, _not_inverted
 from integrate.integrate import posterior_cumulative_thickness
 
 
@@ -464,6 +464,7 @@ def plot_xy(values, X=None, Y=None,
         ax.set_ylabel(ylabel)
     ax.set_aspect('equal')
     ax.grid(True, linestyle='--', alpha=0.5)
+    fig.sca(ax)         # plt.plot() after this call draws on the map, not the colorbar
 
     # --- Hardcopy ---
     if hardcopy:
@@ -522,7 +523,7 @@ def plot_posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], property='med
     if isinstance(icat, int):
         icat = np.array([icat])
 
-    out = posterior_cumulative_thickness(f_post_h5, im=2, icat=icat, usePrior=usePrior, **kwargs)
+    out = posterior_cumulative_thickness(f_post_h5, im=im, icat=icat, usePrior=usePrior, **kwargs)
     if not isinstance(out, tuple):
         # Then output failed
         return
@@ -569,6 +570,17 @@ def plot_posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], property='med
 
     return fig
 
+def _index_range(i1, i2, nd):
+    """
+    First and last+1 (0-based) index of the soundings i1..i2, where i1 and i2 are
+    1-based, both included, and limited to the ``nd`` soundings there are.
+    """
+    start = max(int(i1), 1) - 1
+    if start >= nd:
+        raise ValueError("i1=%d, but there are only %d soundings" % (i1, nd))
+    return start, max(min(int(i2), nd), start + 1)
+
+
 def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None, ic=None, uselog=1, title=None, hardcopy=False, cmap=None, clim=None, i_use_key='i_use', i_realization=None, **kwargs):
     """
     Create 2D spatial scatter plot of model parameter features.
@@ -595,9 +607,9 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         **Both**: 'realization' plots an actual realization instead of a
         statistic, see ``i_use_key`` and ``i_realization``.
     i1 : int, optional
-        Starting data point index for plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     im : int, optional
         Model index to plot from (e.g., 1 for M1, 2 for M2, default is 1).
@@ -614,7 +626,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         defaults to 0 (first class) when needed (default is None).
     uselog : int, optional
         Apply logarithmic normalization to color scale (1=True, 0=False, default is 1).
-        Automatically disabled for discrete statistics (Mode, P, Entropy).
+        Automatically disabled for class ids and for P, Entropy, LogStd and KL.
     title : str, optional
         Custom plot title. If None, auto-generates descriptive title (default is None).
     hardcopy : bool, optional
@@ -626,14 +638,15 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         ``..._realization0_i_use_3d_elev20_feature.png``.
     cmap : str or None, optional
         Colormap specification (e.g., 'viridis', 'magma_r', 'RdYlBu').
-        If None, uses colormap from prior file for discrete parameters or
-        default 'resistivity' colormap for continuous parameters (default is None).
-        When explicitly provided, overrides discrete colormap from prior file.
+        If None, uses the colormap of the model parameter in the prior file
+        (see :func:`h5_get_clim_cmap`), except for P ('hot_r') and for Entropy,
+        LogStd and KL ('entropy', as in :func:`plot_profile`).
     clim : list or None, optional
-        Color scale limits as [min, max]. If None, uses automatic limits
-        (default is None). For discrete parameters, automatically set to span
-        all class IDs unless explicitly provided. When explicitly provided,
-        disables discrete colorbar with class labels.
+        Color scale limits as [min, max]. If None (default): all class ids for
+        Mode and realizations of a discrete parameter, [0, 1] for P, Entropy and
+        LogStd, the range of the values for KL, else the limits of the model
+        parameter in the prior file. When explicitly provided, disables the
+        discrete colorbar with class labels.
     i_use_key : str, optional
         Used with ``key='realization'``. Dataset in f_post_h5 with the prior
         indices of the realizations, shape (nd, nr). Default is 'i_use' (1D
@@ -820,17 +833,12 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         # Read discrete classification metadata if available
         class_id = None
         class_name = None
-        discrete_cmap = None
         if is_discrete:
             if 'class_id' in f_prior[dstr].attrs.keys():
                 class_id = f_prior[dstr].attrs['class_id'][:].flatten()
             if 'class_name' in f_prior[dstr].attrs.keys():
                 class_name = [r.decode('utf-8') if isinstance(r, bytes) else str(r)
                               for r in f_prior[dstr].attrs['class_name'][:].flatten()]
-            if 'cmap' in f_prior[dstr].attrs.keys():
-                discrete_cmap_array = f_prior[dstr].attrs['cmap'][:]
-                from matplotlib.colors import ListedColormap
-                discrete_cmap = ListedColormap(discrete_cmap_array.T)
 
     X, Y, LINE, ELEVATION = get_geometry(f_data_h5)
     wx = 10
@@ -840,27 +848,9 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         print("f_prior_h5 = %s" % f_prior_h5)
 
 
-    # For continuous models, read cmap/clim from the prior file if not user-provided
-    if not is_discrete:
-        if not cmap_user_provided or clim is None:
-            _clim_prior, _cmap_prior = h5_get_clim_cmap(f_prior_h5, dstr)
-            if not cmap_user_provided:
-                cmap = _cmap_prior
-            if clim is None:
-                clim = list(_clim_prior)
-
-    if showInfo>2:
-        print("clim=%s" % str(clim))
-        print("cmap=%s" % str(cmap))
-    
     nd = X.shape[0]
-    if i1<1: 
-        i1=0
-    if i2>nd-1:
-        i2=nd
-
-    if i2<i1:
-        i2=i1+1
+    i_start, i2 = _index_range(i1, i2, nd)
+    i1 = i_start + 1   # i1 and i2 are used in file names
 
     if len(key)==0:
         with h5py.File(f_post_h5,'r') as f_post:
@@ -892,19 +882,40 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         key_txt = 'realization' if i_realization is None else 'realization%d' % i_realization
         key_txt += '_%s' % i_use_key
 
-    # Determine if this statistic represents discrete data
-    # Discrete statistics include: Mode, P (probability), Entropy
-    discrete_stats = ['Mode', 'P', 'Entropy']
-    is_discrete_stat = is_discrete and (key in discrete_stats or is_realization)
+    if key == 'p':
+        key = 'P'
+    if key == 'P' and ic is None:
+        ic = 0   # first class
+        if showInfo>0:
+            print("  Using default ic=0 for probability extraction")
 
-    # Use discrete colormap and limits if this is discrete data with appropriate statistic
-    # Only override if user didn't explicitly provide cmap or clim
-    if is_discrete_stat and discrete_cmap is not None:
-        if not cmap_user_provided:
-            cmap = discrete_cmap
-        if clim is None and class_id is not None:
-            # Set color limits to include all class IDs with half-unit padding
-            clim = [class_id.min() - 0.5, class_id.max() + 0.5]
+    # Color scale. P, Entropy, LogStd and KL have their own, all other statistics use
+    # that of the model parameter.
+    is_class = bool(is_discrete) and (key == 'Mode' or is_realization)   # values are class ids
+    own_scale = {'P': ('hot_r', [0, 1]),
+                 'Entropy': (get_colormap_and_limits('entropy')[0], [0, 1]),
+                 'LogStd': (get_colormap_and_limits('entropy')[0], [0, 1]),
+                 'KL': (get_colormap_and_limits('entropy')[0], None)}
+    if key in own_scale:
+        uselog = False
+        cmap_default, clim_default = own_scale[key]
+        if key == 'P':
+            cbar_label = 'P(%s)' % (class_name[ic] if class_name is not None and ic < len(class_name) else 'class %d' % ic)
+        else:
+            cbar_label = key
+    else:
+        clim_default, cmap_default = h5_get_clim_cmap(f_prior_h5, dstr)
+        if is_class and class_id is not None:
+            # all classes, with half-unit padding
+            clim_default = [class_id.min() - 0.5, class_id.max() + 0.5]
+    if not cmap_user_provided:
+        cmap = cmap_default
+    if clim is None and clim_default is not None:
+        clim = list(clim_default)
+
+    if showInfo>2:
+        print("clim=%s" % str(clim))
+        print("cmap=%s" % str(cmap))
 
     # Extract data based on elevation or iz
     if elevation is not None:
@@ -916,11 +927,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         from integrate.integrate_io import extract_feature_at_elevation
 
         # Handle ic parameter for probability extraction
-        if key == 'P' or key == 'p':
-            if ic is None:
-                ic = 0  # Default to first class
-                if showInfo>0:
-                    print("  Using default ic=0 for probability extraction")
+        if key == 'P':
             D = extract_feature_at_elevation(f_post_h5, elevation=elevation, im=im, key=key, ic=ic)
         else:
             D = extract_feature_at_elevation(f_post_h5, elevation=elevation, im=im, key=key,
@@ -947,11 +954,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
             if dstr in f_post:
                 if key in f_post[dstr].keys():
                     # Handle probability extraction with ic parameter
-                    if key == 'P' or key == 'p':
-                        if ic is None:
-                            ic = 0  # Default to first class
-                            if showInfo>0:
-                                print("  Using default ic=0 for probability extraction")
+                    if key == 'P':
                         # P has shape (nd, n_classes, nz)
                         D = f_post[dstr][key][:, ic, iz][:]
                     else:
@@ -976,13 +979,13 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     plotPoints_marker = kwargs.pop('marker', '.')   # marker controls background dots
     s_val = kwargs.pop('s', 1)  # keep default s=1 for feature maps
 
-    use_discrete_cbar = (is_discrete_stat and not clim_user_provided
+    use_discrete_cbar = (is_class and not clim_user_provided
                          and class_id is not None and class_name is not None)
 
     fig, ax, sc = plot_xy(
-        D[i1:i2], X=X[i1:i2], Y=Y[i1:i2],
+        D[i_start:i2], X=X[i_start:i2], Y=Y[i_start:i2],
         cmap=cmap, clim=clim,
-        uselog=(bool(uselog) and not is_discrete_stat),
+        uselog=(bool(uselog) and not is_class),
         title=title,
         colorbar=not use_discrete_cbar,
         colorbar_label=None if use_discrete_cbar else cbar_label,
@@ -1005,6 +1008,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
         cbar.ax.invert_yaxis()
         if fontsize is not None:
             cbar.ax.tick_params(labelsize=fontsize)
+        fig.sca(ax)     # plt.plot() after this call draws on the map, not the colorbar
 
     print(title)
 
@@ -1036,9 +1040,9 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting data point index for plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     s : int, optional
         Size of scatter plot markers in points (default is 5).
@@ -1142,21 +1146,16 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
             N_UNIQUE=None
 
     nd = X.shape[0]
-    if i1<1: 
-        i1=0
-    if i2>nd-1:
-        i2=nd
-
-    if i2<i1:
-        i2=i1+1
+    i_start, i2 = _index_range(i1, i2, nd)
+    i1 = i_start + 1   # i1 and i2 are used in file names
     
     base = os.path.splitext(f_post_h5)[0]
-    shared = dict(X=X[i1:i2], Y=Y[i1:i2], s=s, fontsize=fontsize,
+    shared = dict(X=X[i_start:i2], Y=Y[i_start:i2], s=s, fontsize=fontsize,
                   plotPoints=plotPoints, **kwargs)
 
     if (pl=='all') or (pl=='T'):
         f_png = '%s_%d_%d_T.png' % (base, i1, i2) if hardcopy else False
-        plot_xy(T[i1:i2], cmap='jet', clim=list(clim), uselog=True,
+        plot_xy(T[i_start:i2], cmap='jet', clim=list(clim), uselog=True,
                 colorbar_label='Temperature', title='Temperature',
                 hardcopy=f_png, **shared)
         plt.show()
@@ -1164,7 +1163,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     if (pl=='all') or (pl=='EV'):
         # Colour scale from the plotted values (1st-99th percentile); the
         # normalized evidence is not bounded above by 0
-        ev_ok = np.asarray(EV[i1:i2], dtype=float)
+        ev_ok = np.asarray(EV[i_start:i2], dtype=float)
         ev_ok = ev_ok[np.isfinite(ev_ok)]
         if EV_min is None:
             EV_min = np.percentile(ev_ok, 1) if ev_ok.size else 0
@@ -1174,7 +1173,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
             EV_max = EV_min + 1
         cmap_ev, clim_ev = get_colormap_and_limits(cmap_type='evidence', custom_clim=[EV_min, EV_max])
         f_png = '%s_%d_%d_EV.png' % (base, i1, i2) if hardcopy else False
-        plot_xy(EV[i1:i2], cmap=cmap_ev, clim=list(clim_ev),
+        plot_xy(EV[i_start:i2], cmap=cmap_ev, clim=list(clim_ev),
                 colorbar_label='log(EV)', title='log(EV)',
                 hardcopy=f_png, **shared)
         plt.show()
@@ -1183,7 +1182,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
         with h5py.File(f_data_h5, 'r') as f_data:
             non_nan = np.sum(~np.isnan(f_data['/D1']['d_obs']), axis=1)
         f_png = '%s_%d_%d_ND.png' % (base, i1, i2) if hardcopy else False
-        plot_xy(non_nan[i1:i2], cmap='jet',
+        plot_xy(non_nan[i_start:i2], cmap='jet',
                 colorbar_label='Number of Data', title='N data',
                 hardcopy=f_png, **shared)
         plt.show()
@@ -1203,7 +1202,7 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
                 'chi2_cmap', list(zip(chi2_positions, chi2_colors)), N=256)
             chi2_norm = Normalize(vmin=CHI2_min, vmax=CHI2_max)
             f_png = '%s_%d_%d_CHI2.png' % (base, i1, i2) if hardcopy else False
-            plot_xy(CHI2_plot[i1:i2], cmap=custom_cmap, norm=chi2_norm,
+            plot_xy(CHI2_plot[i_start:i2], cmap=custom_cmap, norm=chi2_norm,
                     colorbar_label='CHI2 (Reduced χ²)', title='Reduced Chi-Squared (Goodness of Fit)',
                     hardcopy=f_png, **shared)
             plt.show()
@@ -1213,14 +1212,14 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     if (pl=='all') or (pl=='N_UNIQUE'):
         if N_UNIQUE is not None:
             if N_UNIQUE_min is None:
-                N_UNIQUE_min = max(np.nanmin(N_UNIQUE[i1:i2]), 1)
+                N_UNIQUE_min = max(np.nanmin(N_UNIQUE[i_start:i2]), 1)
             if N_UNIQUE_max is None:
-                N_UNIQUE_max = np.nanmax(N_UNIQUE[i1:i2])
+                N_UNIQUE_max = np.nanmax(N_UNIQUE[i_start:i2])
             N_UNIQUE_plot = np.maximum(N_UNIQUE, N_UNIQUE_min)
             cmap_n_unique, _ = get_colormap_and_limits(cmap_type='evidence',
                                                         custom_clim=[N_UNIQUE_min, N_UNIQUE_max])
             f_png = '%s_%d_%d_N_UNIQUE.png' % (base, i1, i2) if hardcopy else False
-            plot_xy(N_UNIQUE_plot[i1:i2], cmap=cmap_n_unique,
+            plot_xy(N_UNIQUE_plot[i_start:i2], cmap=cmap_n_unique,
                     clim=[N_UNIQUE_min, N_UNIQUE_max], uselog=True,
                     colorbar_label='N_UNIQUE',
                     title='N_UNIQUE (Number of Unique Realizations, log scale)',
@@ -1254,7 +1253,7 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
         Specific array of indices to plot. If provided, overrides i1 and i2
         (default is empty array).
     pl : {'all', 'LINE', 'ELEVATION', 'id', 'NDATA'}, optional
-        Type of geometry plot to generate (default is 'all'):
+        Type of geometry plot to generate (default is 'ELEVATION'):
         - 'all': plot all geometry types
         - 'LINE': survey line numbers only
         - 'ELEVATION': elevation data only
@@ -1437,6 +1436,49 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
     return
 
 
+def _profile_mesh(xaxis, ii, X, Y, ELEVATION, z):
+    """
+    Cells of a profile plot, for ``pcolormesh``.
+
+    Parameters
+    ----------
+    xaxis : {'index', 'id', 'x', 'y'}
+        Position along the profile: sequential number, sounding index, UTMX or UTMY.
+    ii : ndarray of int
+        Soundings in the profile.
+    X, Y, ELEVATION : ndarray (nd,)
+    z : ndarray (nz,)
+        Depth of the top of each cell. The last cell is as thick as the one above it.
+
+    Returns
+    -------
+    x : ndarray (len(ii),)
+        Position of each sounding.
+    Xc, Zc : ndarray (nz+1, len(ii)+1)
+        Position and elevation of the cell corners. A cell starts 0.5 before its sounding
+        and ends where the next one starts (the last one 0.5 after its sounding).
+    """
+    if xaxis == 'index':
+        x = np.arange(len(ii))
+    elif xaxis == 'x':
+        x = X[ii]
+    elif xaxis == 'y':
+        x = Y[ii]
+    else:
+        if xaxis != 'id':
+            print(f"Warning: Unknown xaxis option '{xaxis}'. Using 'id' instead.")
+        x = ii
+
+    z = np.sort(np.atleast_1d(z).astype(float))
+    z = np.append(z, z[-1] + (z[-1] - z[-2] if len(z) > 1 else 1.0))
+    surface = np.asarray(ELEVATION, dtype=float)[ii]
+
+    x_edges = np.append(x - 0.5, x[-1] + 0.5)
+    Xc = np.tile(x_edges, (len(z), 1))
+    Zc = np.append(surface, surface[-1])[None, :] - z[:, None]
+    return x, Xc, Zc
+
+
 def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=None, seed=None,
                          plot_prior=False, i_use_key='i_use', i_realization=None):
     """
@@ -1454,9 +1496,12 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
     (all soundings, subset by ``ii``).
     If ``plot_prior`` is True, the indices are replaced by random prior indices of the same
     shape, so the panel shows prior (not posterior) realizations.
+
+    Soundings that were not inverted are NaN when the indices come from ``/i_use``.
     """
     ii = np.asarray(ii, dtype=int)
     n_loc = len(ii)
+    skip = np.zeros(n_loc, dtype=bool)
 
     if i_plot_realization is None:
         with h5py.File(f_post_h5, 'r') as f_post:
@@ -1464,6 +1509,8 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
                 raise KeyError("'%s' has no /%s dataset; run the posterior sampling first "
                                "or pass i_plot_realization" % (f_post_h5, i_use_key))
             i_use = f_post[i_use_key][:]
+            if not plot_prior:
+                skip = _not_inverted(f_post, i_use_key)[ii]
         nd, nr = i_use.shape
         rng = np.random.default_rng(seed)
         if plot_prior:
@@ -1502,7 +1549,11 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
             M_u = f_prior[Mstr][:][u, :]
         else:
             M_u = f_prior[Mstr][u, :]
-    return M_u[inv].T
+    M = M_u[inv]
+    if skip.any():
+        M = M.astype(float)
+        M[skip] = np.nan
+    return M.T
 
 
 def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index', gap_threshold=None, panels=None, **kwargs):
@@ -1518,9 +1569,10 @@ def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index',
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting index for the data points to plot (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending index for the data points to plot (1-based indexing, default is 1e+9).
+        Last data point to plot (1-based, included). If larger than data size,
+        uses all available data (default is 1e+9).
     ii : numpy.ndarray, optional
         Specific array of indices to plot. If provided, overrides i1 and i2 (default is empty array).
     im : int, optional
@@ -1676,9 +1728,9 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting data point index for profile plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for profile plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     ii : numpy.ndarray, optional
         Specific array of indices to plot. If provided, overrides i1 and i2 (default is empty array).
@@ -1908,15 +1960,8 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         else:
             name = 'M%d' % im
         cbar_label = _axis_label(f_prior, Mstr.lstrip('/'), name)
-        if 'clim' in f_prior[Mstr].attrs.keys():
-            clim = f_prior[Mstr].attrs['clim'][:].flatten()
-        else:
-            # if clim set in kwargs, use it, otherwise use default
-            if 'clim' in kwargs:
-                clim = kwargs['clim']
-            else:
-                clim = [.1, 2600]
-                clim = [10, 500]
+        # clim in kwargs is only used if the prior has no clim
+        has_clim = 'clim' in f_prior[Mstr].attrs
         if 'class_id' in f_prior[Mstr].attrs.keys():
             class_id = f_prior[Mstr].attrs['class_id'][:].flatten()
         else:   
@@ -1926,13 +1971,9 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
                           for r in f_prior[Mstr].attrs['class_name'][:].flatten()]
         else:
             class_name = []
-        n_class = len(class_name)
-        if 'cmap' in f_prior[Mstr].attrs.keys():
-            cmap = f_prior[Mstr].attrs['cmap'][:]
-        else:
-            cmap = plt.cm.jet(np.linspace(0, 1, n_class)).T
-        from matplotlib.colors import ListedColormap
-        cmap = ListedColormap(cmap.T)            
+    clim, cmap = h5_get_clim_cmap(f_prior_h5, Mstr)
+    if not has_clim and kwargs.get('clim', None) is not None:
+        clim = kwargs['clim']
 
     if not is_discrete:
         print("%s refers to a continuous model. Use plot_profile_continuous instead" % Mstr)
@@ -1989,7 +2030,8 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         Entropy_normalized[Entropy_normalized > 1] = 1
 
         # Apply alpha scaling: higher uncertainty = more transparent
-        A = 1 - alpha * Entropy_normalized
+        # (no transparency where there is no uncertainty value)
+        A = 1 - alpha * np.nan_to_num(Entropy_normalized, nan=0.0)
 
     nm = Mode.shape[0]
     if nm<=1:
@@ -1997,26 +2039,9 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         return 1
 
     nd = LINE.shape[0]
-    id = np.arange(nd)
-    # Create a meshgrid from X and Y
-    XX, ZZ = np.meshgrid(X,z)
-    YY, ZZ = np.meshgrid(Y,z)
-    ID, ZZ = np.meshgrid(id,z)
-
-    ID = np.sort(ID, axis=0)
-    ZZ = np.sort(ZZ, axis=0)
-
-    # compute the depth from the surface plus the elevation
-    for i in range(nd):
-        ZZ[:,i] = ELEVATION[i]-ZZ[:,i]
-
     # Index selection logic - use specific indices if provided, otherwise use range
     if len(ii)==0:
-        if i1<1:
-            i1=0
-        if i2>nd-1:
-            i2=nd-1
-        ii = np.arange(i1,i2)
+        ii = np.arange(*_index_range(i1, i2, nd))
     else:
         # Ensure ii indices are within bounds
         ii = np.array(ii)
@@ -2039,87 +2064,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         ii = np.sort(ii)
     # For 'index', no additional sorting needed (will be sequential 0,1,2,3...)
 
-    # X-axis selection logic
-    if xaxis == 'id':
-        # Use data index (default behavior)
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    elif xaxis == 'x':
-        # Use X coordinates
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(X, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    elif xaxis == 'y':
-        # Use Y coordinates
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(Y, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    elif xaxis == 'index':
-        # Use sequential indices 0,1,2,3... for the SELECTED points only
-        # Create sequential x-axis for selected indices
-        n_selected = len(ii)
-        sequential_x = np.arange(n_selected)
-        XAXIS_SEQUENTIAL, ZZ_XAXIS = np.meshgrid(sequential_x, z)
-
-        # For depth, we still need to use the original indices for elevation
-        ZZ_ORIGINAL = np.zeros_like(ZZ_XAXIS)
-        for i, orig_idx in enumerate(ii):
-            ZZ_ORIGINAL[:,i] = ELEVATION[orig_idx] - z
-
-        # Get center of grid cells - now sequential
-        IID = XAXIS_SEQUENTIAL
-        IIZ = ZZ_ORIGINAL
-        # Create x-axis values for temperature plotting
-        x_axis_values = sequential_x
-    else:
-        # Default to 'id' if invalid option provided
-        print(f"Warning: Unknown xaxis option '{xaxis}'. Using 'id' instead.")
-        XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-        XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-        ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-        # Get center of grid cells
-        IID = XAXIS_DATA[:,ii]
-        IIZ = ZZ_XAXIS[:,ii]
-        # Create x-axis values for temperature plotting
-        x_axis_values = XAXIS_DATA[0,ii]
-    # IID, IIZ is the center of the cell. Create new grids, DDc, ZZc, that hold the the cordńers if the grids. 
-    # DDc should have cells of size 1, while ZZc should be the same as ZZ but with a row added at the bottom that is the same as the last row of ZZ plus 100
-    DDc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-    ZZc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-    DDc[:-1,:-1] = IID - 0.5
-    DDc[:-1,-1] = IID[:,-1] + 0.5
-    DDc[-1,:] = DDc[-2,:] + 1
-
-    ZZc[:-1,:-1] = IIZ
-    ZZc[-1,:] = ZZc[-2,:] + 1
+    x_axis_values, DDc, ZZc = _profile_mesh(xaxis, ii, X, Y, ELEVATION, z)
 
     # Gap detection and transparency
     gap_alpha = None
@@ -2132,7 +2077,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         x_diffs = np.diff(x_axis_values)
 
         # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-        gap_alpha = np.ones(IID.shape)  # Shape: (nz, n_selected)
+        gap_alpha = np.ones((DDc.shape[0]-1, DDc.shape[1]-1))  # Shape: (nz, n_selected)
 
         # Find positions where gaps exceed threshold
         large_gaps = x_diffs > gap_threshold
@@ -2154,7 +2099,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
 
                     # Find which cells in the DDc grid fall within this gap
                     # DDc contains the corner coordinates of each cell
-                    for col in range(IID.shape[1]):
+                    for col in range(gap_alpha.shape[1]):
                         # Get the x-coordinate range for this column
                         cell_x_start = DDc[0, col]
                         cell_x_end = DDc[0, col + 1]
@@ -2410,9 +2355,9 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     f_post_h5 : str
         Path to the HDF5 file containing posterior sampling results.
     i1 : int, optional
-        Starting data point index for profile plotting (1-based indexing, default is 1).
+        First data point to plot (1-based, default is 1).
     i2 : float, optional
-        Ending data point index for profile plotting. If larger than data size,
+        Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
     ii : numpy.ndarray, optional
         Specific array of indices to plot. If provided, overrides i1 and i2 (default is empty array).
@@ -2736,7 +2681,8 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         Std_normalized = np.clip(Std_normalized, 0, 1)
 
         # Apply alpha scaling: higher uncertainty = more transparent
-        A = 1 - alpha * Std_normalized
+        # (no transparency where there is no uncertainty value)
+        A = 1 - alpha * np.nan_to_num(Std_normalized, nan=0.0)
 
     nm = Mean.shape[0]
     if nm<=1:
@@ -2744,34 +2690,12 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         #print('Only nm=%d, model parameters. no profile will be plot' % (nm))
         #return 1
 
-    # Check for out of range
     nd = LINE.shape[0]
-    if i1<1: 
-        i1=0
-    if i2>nd-1:
-        i2=nd-1
-    id = np.arange(nd)
     
     if nm>=1:
-        # Create a meshgrid from X and Y
-        XX, ZZ = np.meshgrid(X,z)
-        YY, ZZ = np.meshgrid(Y,z)
-        ID, ZZ = np.meshgrid(id,z)
-
-        ID = np.sort(ID, axis=0)
-        ZZ = np.sort(ZZ, axis=0)
-
-        # compute the depth from the surface plus the elevation
-        for i in range(nd):
-            ZZ[:,i] = ELEVATION[i]-ZZ[:,i]
-
         # Index selection logic - use specific indices if provided, otherwise use range
         if len(ii)==0:
-            if i1<1:
-                i1=0
-            if i2>nd-1:
-                i2=nd-1
-            ii = np.arange(i1,i2)
+            ii = np.arange(*_index_range(i1, i2, nd))
         else:
             # Ensure ii indices are within bounds
             ii = np.array(ii)
@@ -2794,87 +2718,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             ii = np.sort(ii)
         # For 'index', no additional sorting needed ('index' will be sequential)
 
-        # X-axis selection logic
-        if xaxis == 'id':
-            # Use data index (default behavior)
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        elif xaxis == 'x':
-            # Use X coordinates
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(X, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        elif xaxis == 'y':
-            # Use Y coordinates
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(Y, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        elif xaxis == 'index':
-            # Use sequential indices 0,1,2,3... for the SELECTED points only
-            # Create sequential x-axis for selected indices
-            n_selected = len(ii)
-            sequential_x = np.arange(n_selected)
-            XAXIS_SEQUENTIAL, ZZ_XAXIS = np.meshgrid(sequential_x, z)
-
-            # For depth, we still need to use the original indices for elevation
-            ZZ_ORIGINAL = np.zeros_like(ZZ_XAXIS)
-            for i, orig_idx in enumerate(ii):
-                ZZ_ORIGINAL[:,i] = ELEVATION[orig_idx] - z
-
-            # Get center of grid cells - now sequential
-            IID = XAXIS_SEQUENTIAL
-            IIZ = ZZ_ORIGINAL
-            # Create x-axis values for temperature plotting
-            x_axis_values = sequential_x
-        else:
-            # Default to 'id' if invalid option provided
-            print(f"Warning: Unknown xaxis option '{xaxis}'. Using 'id' instead.")
-            XAXIS_DATA, ZZ_XAXIS = np.meshgrid(id, z)
-            XAXIS_DATA = np.sort(XAXIS_DATA, axis=0)
-            ZZ_XAXIS = np.sort(ZZ_XAXIS, axis=0)
-            # compute the depth from the surface plus the elevation
-            for i in range(nd):
-                ZZ_XAXIS[:,i] = ELEVATION[i]-ZZ_XAXIS[:,i]
-            # Get center of grid cells
-            IID = XAXIS_DATA[:,ii]
-            IIZ = ZZ_XAXIS[:,ii]
-            # Create x-axis values for temperature plotting
-            x_axis_values = XAXIS_DATA[0,ii]
-        # IID, IIZ is the center of the cell. Create new grids, DDc, ZZc, that hold the the cordńers if the grids. 
-        # DDc should have cells of size 1, while ZZc should be the same as ZZ but with a row added at the bottom that is the same as the last row of ZZ plus 100
-        DDc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-        ZZc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-        DDc[:-1,:-1] = IID - 0.5
-        DDc[:-1,-1] = IID[:,-1] + 0.5
-        DDc[-1,:] = DDc[-2,:] + 1
-
-        ZZc[:-1,:-1] = IIZ
-        ZZc[-1,:] = ZZc[-2,:] + 1
+        x_axis_values, DDc, ZZc = _profile_mesh(xaxis, ii, X, Y, ELEVATION, z)
 
         # Gap detection and transparency
         gap_alpha = None
@@ -2887,7 +2731,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             x_diffs = np.diff(x_axis_values)
 
             # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-            gap_alpha = np.ones(IID.shape)  # Shape: (nz, n_selected)
+            gap_alpha = np.ones((DDc.shape[0]-1, DDc.shape[1]-1))  # Shape: (nz, n_selected)
 
             # Find positions where gaps exceed threshold
             large_gaps = x_diffs > gap_threshold
@@ -2909,7 +2753,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
 
                         # Find which cells in the DDc grid fall within this gap
                         # DDc contains the corner coordinates of each cell
-                        for col in range(IID.shape[1]):
+                        for col in range(gap_alpha.shape[1]):
                             # Get the x-coordinate range for this column
                             cell_x_start = DDc[0, col]
                             cell_x_end = DDc[0, col + 1]
@@ -3412,7 +3256,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
     :type plType: str, optional
     :param uselog: Apply logarithmic scaling to data visualization (default is True)
     :type uselog: bool, optional
-    :param kwargs: Additional plotting arguments including hardcopy, figsize, colormap options
+    :param kwargs: ``hardcopy`` (save the figures as PNG files, default True) and ``showInfo``
     :type kwargs: dict
     
     :returns: None (creates matplotlib plots)
@@ -3421,7 +3265,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
     .. note::
         The function automatically handles different data formats and creates appropriate
         visualizations based on data dimensions and type. Supports saving plots to file
-        when hardcopy=True is specified in kwargs.
+        (the default; use hardcopy=False to turn it off).
 
     :raises: None
     """
@@ -3777,9 +3621,9 @@ def plot_data_prior(f_prior_data_h5,
     if 'hardcopy' not in kwargs:
         kwargs['hardcopy'] = True
     if kwargs['hardcopy']:
-        # strip the filename from f_data_h5
+        # in the folder of f_data_h5
         pt_tag = '_'.join(plot_type)
-        plt.savefig('%s_%s_id%d_%s_%s.png' % (os.path.splitext(f_data_h5)[0],os.path.splitext(f_prior_data_h5)[0],id,d_str,pt_tag), bbox_inches='tight')
+        plt.savefig('%s_%s_id%d_%s_%s.png' % (os.path.splitext(f_data_h5)[0],os.path.splitext(os.path.basename(f_prior_data_h5))[0],id,d_str,pt_tag), bbox_inches='tight')
     plt.show()
     
     return True
@@ -3850,7 +3694,7 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
     
     ## Check if the data file f_data_h5 exists
     if not os.path.exists(f_post_h5):
-        print("plot_data: File %s does not exist" % f_data_h5)
+        print("plot_data_prior_post: File %s does not exist" % f_post_h5)
         return
 
 
@@ -3925,79 +3769,61 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
                 else:
                     d_std = np.zeros(d_obs.shape)
 
-            if i_plot==-1:
-                # get 400 random unique index of d_obs
-                i_use = np.random.choice(d_obs.shape[0], nr, replace=False)
+            ns, ndata = d_obs.shape
+            if i_plot>-1:
+                if _not_inverted(f_post)[i_plot]:
+                    print("plot_data_prior_post: data point i_plot=%d was not inverted, nothing to plot" % i_plot)
+                    return
+                i_use = f_post['/i_use'][i_plot].flatten()[0:nr]
+                nr = len(i_use)
+                d_post = np.zeros((nr,ndata))
+                for i in range(nr):
+                    d_post[i]=f_prior[Dkey][i_use[i],:]
             else:
-                nr = np.min([nr,d_obs.shape[0]])
-                i_use = f_post['/i_use'][i_plot,0:nr]
-                i_use = i_use.flatten()
-            nr=len(i_use)
+                # random data points, and no posterior
+                i_d = np.random.choice(ns, min(nr, ns), replace=False)
 
-            ns,ndata = f_data['/%s' % Dkey]['d_obs'].shape
-            d_post = np.zeros((nr,ndata))
-            d_prior = np.zeros((nr,ndata))
-
+            # random prior realizations
             N = f_prior[Dkey].shape[0]
-            # set id_plot to be nr random locagtions in 1:ndata
             i_prior_plot = np.random.randint(0,N,nr)
+            d_prior = np.zeros((nr,ndata))
             for i in range(nr):
                 d_prior[i]=f_prior[Dkey][i_prior_plot[i],:]
-                if i_plot>-1:
-                    d_post[i]=f_prior[Dkey][i_use[i],:]
 
-            #i_plot=[]
             fig, ax = plt.subplots(1,1,figsize=(7,7))
             if ndata>1:
-                if is_log:
-                    if showInfo>1:
-                        print('plot_data_prior_post: Plotting log10(d_prior)')
-                        print('This is not implemented yet')
-                    ax.plot(d_prior.T,'-',linewidth=.2, label='d_prior', color=cols[0])
-                    ax.plot(d_post.T,'-',linewidth=.2, label='d_prior', color=cols[1])
-                    ax.plot(d_obs[i_plot,:],'.',markersize=6, label='d_obs', color=cols[2])
+                plot = ax.plot if is_log else ax.semilogy
+                plot(d_prior.T,'-',linewidth=.2, label='d_prior', color=cols[0])
+
+                if i_plot>-1:
+                    plot(d_post.T,'-',linewidth=.2, label='d_post', color=cols[1])
+                    plot(d_obs[i_plot,:],'.',markersize=6, label='d_obs', color=cols[2])
                     try:
-                        ax.plot(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                        ax.plot(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
+                        plot(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
+                        plot(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
                     except:
                         pass
-                    plt.ylabel(data_label, **fs_kw)
                 else:
-                    ax.semilogy(d_prior.T,'-',linewidth=.2, label='d_prior', color=cols[0])
+                    plot(d_obs[i_d,:].T,'-',linewidth=1, label='d_obs', color=cols[2])
+                    plot(d_obs[i_d,:].T,'*',linewidth=1, label='d_obs', color=cols[2])
 
-                    if i_plot>-1:
-                        ax.semilogy(d_post.T,'-',linewidth=.2, label='d_prior', color=cols[1])
-
-                        ax.semilogy(d_obs[i_plot,:],'.',markersize=6, label='d_obs', color=cols[2])
-                        try:
-                            ax.semilogy(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                            ax.semilogy(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                        except:
-                            pass
-                    else:
-                        # select nr random unqiue index of d_obs
-                        i_d = np.random.choice(d_obs.shape[0], nr, replace=False)
-                        if is_log:
-                            ax.plot(d_obs[i_d,:].T,'-',linewidth=.1, label='d_obs', color=cols[2])
-                            ax.plot(d_obs[i_d,:].T,'*',linewidth=.1, label='d_obs', color=cols[2])
-                        else:
-                            ax.semilogy(d_obs[i_d,:].T,'-',linewidth=1, label='d_obs', color=cols[2])
-                            ax.semilogy(d_obs[i_d,:].T,'*',linewidth=1, label='d_obs', color=cols[2])
-
-                    if ylim is not None:
-                        plt.ylim(ylim)
-                    plt.ylabel(data_label, **fs_kw)
-                    plt.xlabel('Data #', **fs_kw)
-                    if fontsize is not None:
-                        ax.tick_params(labelsize=fontsize)
-                    plt.grid()
-
+                if ylim is not None:
+                    plt.ylim(ylim)
+                plt.ylabel(data_label, **fs_kw)
+                plt.xlabel('Data #', **fs_kw)
+                if fontsize is not None:
+                    ax.tick_params(labelsize=fontsize)
+                plt.grid()
 
             else:
                 # nadat=1
                 plt.hist(d_prior.flatten(), bins=50, alpha=0.5, color=cols[0], label='d_prior', density=True)
-                plt.hist(d_post.flatten(), bins=50, alpha=0.5, color=cols[1], label='d_post', density=True)
-                plt.plot([d_obs[i_plot],d_obs[i_plot]], [0, plt.ylim()[1]], 'r-', label='d_obs', linewidth=2)
+                if i_plot>-1:
+                    plt.hist(d_post.flatten(), bins=50, alpha=0.5, color=cols[1], label='d_post', density=True)
+                    plt.plot([d_obs[i_plot],d_obs[i_plot]], [0, plt.ylim()[1]], 'r-', label='d_obs', linewidth=2)
+                else:
+                    d_obs_plot = d_obs[i_d].flatten()
+                    plt.hist(d_obs_plot[np.isfinite(d_obs_plot)], bins=50, alpha=0.5, color=cols[2], label='d_obs', density=True)
 
                 plt.xlabel(data_label, **fs_kw)
                 plt.ylabel('PDF', **fs_kw)
@@ -4054,12 +3880,12 @@ def find_points_along_line_segments(X, Y, Xl, Yl, ID=None, tolerance=None, metho
     Yl : array-like
         Y coordinates defining line segment endpoints (length = number of segments)
     ID : array-like, optional
-        Point identifiers (same length as X, Y)
+        Not used (only its length is checked)
     tolerance : float, optional
         Maximum distance from line segments to include points
         If None, uses 1% of the maximum coordinate range
     method : str, optional
-        Selection method: 'closest' (default), 'within_tolerance', or 'perpendicular'
+        Not used: all points within ``tolerance`` of a segment are returned
 
     Returns:
     --------
@@ -4197,7 +4023,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
         Whether to use log10 scale for both histogram and realizations plot. If None
         (default), automatically determines scale based on data range:
         - Discrete parameters: always linear
-        - Continuous parameters: log if data spans > 2 orders of magnitude, else linear
+        - Continuous parameters: log if data spans > 1.3 orders of magnitude, else linear
         Set to True to force log10 scale, or False to force linear scale.
         For continuous parameters, this controls both the histogram bins (log10 values)
         and the color normalization in the realizations plot (LogNorm vs linear).
@@ -4225,7 +4051,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
     selects a subset).
 
     For continuous parameters: left panel (width 1) shows a histogram,
-    middle panel (width 1.5) shows statistics vs depth (Mean, Median, ±1 Std),
+    middle panel (width 1.5) shows statistics vs depth (Mean, Median, 2.5-97.5 % range),
     and right panel (width 2) shows realizations with LogNorm or linear colormap.
 
     For discrete parameters: left panel (width 1) shows a class distribution
@@ -4234,12 +4060,12 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
 
     The ``use_log`` parameter controls log10 vs linear scaling for histogram bins
     and colormap normalization. When ``use_log=None``, log scale is chosen
-    automatically for continuous parameters spanning more than 2 orders of magnitude.
+    automatically for continuous parameters spanning more than 1.3 orders of magnitude.
 
     **Automatic Scale Selection (when use_log=None):**
     For continuous parameters, the function automatically chooses between log and
     linear scale based on the data range. Log scale is used if the data spans more
-    than 2 orders of magnitude (e.g., 0.1 to 100 or larger), otherwise linear scale
+    than 1.3 orders of magnitude (a factor of 20), otherwise linear scale
     is used. This ensures appropriate visualization for both wide-range parameters
     (like resistivity) and narrow-range parameters (like thickness in meters).
 
@@ -4634,7 +4460,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         Whether to use log10 scale for both histogram and realizations plot. If None
         (default), automatically determines scale based on data range:
         - Discrete parameters: always linear
-        - Continuous parameters: log if data spans > 2 orders of magnitude, else linear
+        - Continuous parameters: log if data spans > 1.3 orders of magnitude, else linear
         Set to True to force log10 scale, or False to force linear scale.
     showInfo : int, optional
         Verbosity level for diagnostic output. If > 0, prints data range and
@@ -4653,7 +4479,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
 
     For continuous parameters: left panel (width 1) shows a histogram of posterior
     samples, middle panel (width 1.5) shows posterior statistics vs depth (Mean,
-    Median, ±1 Std, using pre-computed stats when available), and right panel
+    Median, 2.5-97.5 % range, using pre-computed stats when available), and right panel
     (width 2) shows the accepted realizations.
 
     For discrete parameters: left panel (width 1) shows a class distribution
@@ -4720,6 +4546,10 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
 
         if i_plot < 0 or i_plot >= n_data:
             print("plot_post_stats: i_plot=%d out of bounds [0, %d)" % (i_plot, n_data))
+            return
+
+        if _not_inverted(f_post)[i_plot]:
+            print("plot_post_stats: data point i_plot=%d was not inverted, nothing to plot" % i_plot)
             return
 
         # Get accepted indices for this data point
@@ -5129,11 +4959,13 @@ def h5_get_clim_cmap(f_prior_h5, Mstr='/M1'):
     Returns
     -------
     clim : list
-        Color scale limits as [min_value, max_value]. Returns [10, 500]
-        as default if 'clim' attribute is not found.
-    cmap : matplotlib.colors.ListedColormap or str  
-        Colormap object created from stored colormap array, or 'jet'
-        string as default if 'cmap' attribute is not found.
+        Color scale limits as [min_value, max_value]. If the 'clim' attribute is
+        not found: half a class outside the first and last ``class_id`` for a
+        discrete model, else [10, 500].
+    cmap : matplotlib.colors.ListedColormap or str
+        Colormap object created from stored colormap array. If the 'cmap'
+        attribute is not found: one 'jet' color per class for a discrete model,
+        else the string 'jet'.
 
     Notes
     -----
@@ -5142,16 +4974,27 @@ def h5_get_clim_cmap(f_prior_h5, Mstr='/M1'):
     colormaps are typically set during prior model generation to ensure
     consistent visualization across different plotting functions.
     """
+    from matplotlib.colors import ListedColormap
     with h5py.File(f_prior_h5,'r') as f_prior:
-        if 'clim' in f_prior[Mstr].attrs.keys():
-            clim = f_prior[Mstr].attrs['clim'][:].flatten()
+        attrs = f_prior[Mstr].attrs
+        class_id = None
+        if attrs.get('is_discrete', 0) and not ('clim' in attrs and 'cmap' in attrs):
+            if 'class_id' in attrs:
+                class_id = np.asarray(attrs['class_id']).flatten()
+            else:
+                class_id = np.unique(f_prior[Mstr][:])
+                class_id = class_id[np.isfinite(class_id)]
+
+        if 'clim' in attrs:
+            clim = np.asarray(attrs['clim']).flatten()
+        elif class_id is not None:
+            clim = [float(np.min(class_id)) - 0.5, float(np.max(class_id)) + 0.5]
         else:
-            clim = [.1, 2600]
             clim = [10, 500]
-        if 'cmap' in f_prior[Mstr].attrs.keys():
-            cmap = f_prior[Mstr].attrs['cmap'][:]
-            from matplotlib.colors import ListedColormap
-            cmap = ListedColormap(cmap.T)
+        if 'cmap' in attrs:
+            cmap = ListedColormap(attrs['cmap'][:].T)
+        elif class_id is not None:
+            cmap = ListedColormap(plt.cm.jet(np.linspace(0, 1, int(np.ptp(class_id)) + 1)))
         else:
             cmap = 'jet'
 

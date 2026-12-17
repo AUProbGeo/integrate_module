@@ -159,7 +159,8 @@ Common options::
        pairs (``1:4``).
    * - ``--nr``
      -
-     - Number of resamples used for temperature estimation (default 400)
+     - Number of posterior samples per data point (default 400; the Python
+       function uses 1000)
    * - ``--cpus``
      - ``-c``
      - Number of CPU cores (0 = auto-detect)
@@ -177,7 +178,8 @@ Common options::
      - Restrict to the N best-fitting samples (0 = disabled)
    * - ``--ip-range``
      -
-     - Comma-separated range of prior sample indices, for distributed processing
+     - Data points to invert (indices from 0), e.g. ``0,1,2`` or ``0-99`` (99
+       included), for distributed processing. Default: all
    * - ``--backend``
      -
      - ``numpy`` (default) or ``jax``
@@ -231,12 +233,13 @@ sampling, evidence, CHI2) run on-device (GPU, if available), and only the
 small final result per batch is transferred back to the host -- this
 avoids a PCIe bottleneck that otherwise makes a naive GPU path much slower
 than the CPU path. Data points are processed in batches; tune the batch
-size with ``Nbatch=<int>`` (default 64), passed through ``**kwargs``.
+size with ``Nbatch=<int>``, passed through ``**kwargs``. By default it is
+chosen from the free memory of the device, at most 64.
 
-This backend requires JAX to be installed separately, e.g.::
+JAX for CPU is installed with INTEGRATE. For GPU use, install the
+``jax-cuda`` extra (CUDA 13)::
 
-    pip install jax          # CPU only
-    pip install jax[cuda12]  # GPU (CUDA 12)
+    pip install "integrate_module[jax-cuda]"
 
 It is marked experimental: it is newer and less exercised than the
 ``numpy`` backend, and its main advantage only materialises on GPU

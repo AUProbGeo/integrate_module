@@ -35,10 +35,6 @@ dependencies = [
     "litellm",
     "libaarhusxyz",
     "jax",
-    "uvicorn[standard]",
-    "python-fasthtml",
-    "openpyxl",
-    "httpx",
     "threadpoolctl",
 ]
 
@@ -81,7 +77,6 @@ Repository = "https://github.com/AUProbGeo/integrate_module"
 Issues = "https://github.com/AUProbGeo/integrate_module/issues"
 
 [project.scripts]
-integrate = "frontend.app:main"
 integrate_timing = "integrate.integrate_timing_cli:main"
 integrate_rejection = "integrate.integrate_rejection_cli:main"
 hdf5_info = "integrate.integrate_hdf5_info_cli:main"
@@ -89,12 +84,7 @@ hdf5_info = "integrate.integrate_hdf5_info_cli:main"
 [tool.setuptools]
 packages = [
     "integrate",
-    "frontend", "frontend.pages", "frontend.services",
 ]
-
-[tool.setuptools.package-data]
-# Ship the FastHTML frontend's static assets (CSS, JS, fonts).
-frontend = ["static/**/*"]
 
 [dependency-groups]
 dev = [

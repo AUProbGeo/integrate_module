@@ -177,10 +177,6 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# INTEGRATE UI frontend
-ui/frontend/node_modules/
-# ...but keep the app source under src/lib/ (the generic `lib/` rule above hides it)
-!ui/frontend/src/lib/
 .superpowers/
 
 # Generated example run output / large data (keep the repo slim -- these are
@@ -191,7 +187,6 @@ examples/SCI7_40_ml_Daugaard_I01_MOD*
 examples/SCI7_40_ml_sharp2_I02_MOD*
 examples/SCI7_40_ml_sharp2_Daugaard.gdb
 examples/PROPR_WB_UNIFORM_3-6_N100000_log-uniform*
-!ui/frontend/src/assets/*.png
 
 # Example datasets -- fetched on demand by get_case_data() / the example
 # scripts themselves, not source; do not commit them

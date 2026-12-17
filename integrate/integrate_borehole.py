@@ -1,3 +1,6 @@
+"""Boreholes as observed data: class probabilities and prior data of well logs."""
+import numpy as np
+
 
 def compute_P_obs_discrete(depth_top=None, depth_bottom=None, lithology_obs=None, z=None, class_id=None, lithology_prob=0.8, P_prior=None, W=None):
     """
@@ -124,6 +127,12 @@ def compute_P_obs_discrete(depth_top=None, depth_bottom=None, lithology_obs=None
 
     return P_obs
 
+def _model_bottom(z):
+    """Depth [m] of the bottom of the last cell, which is as thick as the one above."""
+    z = np.asarray(z, dtype=float).flatten()
+    return z[-1] + (z[-1] - z[-2] if len(z) > 1 else np.inf)
+
+
 def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
     """
     Compute the mode (most frequent) class for each realization and depth interval.
@@ -132,8 +141,11 @@ def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
     for each interval counts every class across all realizations at once, so
     the cost is a few array operations per interval, independent of a Python
     loop over N realizations. Ties are resolved to the smallest class value.
+
+    ``z`` is the top of each cell. An interval that goes below the model uses the
+    cells down to the last one. For an interval entirely below the model the last
+    cell is returned: the caller must mark it as not observed.
     """
-    import numpy as np
     import time
 
     nreal = len(M_lithology)
@@ -147,11 +159,14 @@ def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
     # Sorted class values, so argmax ties give the smallest class
     classes = np.unique(M_lithology)
 
+    z = np.asarray(z, dtype=float).flatten()
+    edges = np.append(z, _model_bottom(z))
+
     for i in range(nl):
         id_top = np.argmin(np.abs(z - depth_top[i]))
-        id_bottom = np.argmin(np.abs(z - depth_bottom[i]))
+        id_bottom = np.argmin(np.abs(edges - depth_bottom[i]))   # first cell below the interval
 
-        if id_top == id_bottom:
+        if id_bottom <= id_top:
             lithology_mode[:, i] = M_lithology[:, id_top]
         else:
             lithology_layer = M_lithology[:, id_top:id_bottom]
@@ -269,10 +284,15 @@ def welllog_compute_P_obs_class_mode(M_lithology=None, depth_top=None, depth_bot
     Notes
     -----
     The function extracts class mode for each depth interval by:
+
     1. Finding depth indices corresponding to interval boundaries
     2. Extracting class values within the interval
     3. Computing the most frequent (mode) class
     4. Assigning probabilities based on match with observed class
+
+    An interval that goes below the model uses the cells down to the model bottom.
+    An interval entirely below the model is not compared with any cell: its column of
+    P_obs is NaN, and it does not affect the inversion.
 
     This approach is suitable for well log observations where each interval represents
     the dominant class within that depth range, rather than the full depth profile.
@@ -335,7 +355,11 @@ def welllog_compute_P_obs_class_mode(M_lithology=None, depth_top=None, depth_bot
 
     # Convert observed lithologies to P_obs probabilities
     P_obs = np.zeros((nclass, n_obs)) * np.nan
+    z_bottom = np.inf if z is None else _model_bottom(z)
     for i in range(n_obs):
+        if depth_top[i] >= z_bottom:
+            continue   # below the model: not observed (NaN)
+
         # Get the probability for this specific interval
         lithology_prob_i = lithology_prob_array[i]
 
@@ -473,7 +497,7 @@ def Pobs_to_datagrid(P_obs, X, Y, f_data_h5, range_data=10, range_xyz=100, doPlo
         Binary mask of shape (nd, 1) indicating which grid points should be used
         (1) or ignored (0) in the inversion. Points with temperature < 100 are used.
     T_all : ndarray
-        Temperature values of shape (nd, 1) applied to each grid point based on distance
+        Temperature values of shape (nd,) applied to each grid point based on distance
         from the observation point.
 
     Notes
@@ -532,7 +556,8 @@ def Pobs_to_datagrid(P_obs, X, Y, f_data_h5, range_data=10, range_xyz=100, doPlo
     # T = 1/w_dis means T increases with distance (weaker influence)
     #T_all = 1 / w_dis
     #T_all = 1 / w_data
-    T_all = 1 / w_combined
+    with np.errstate(divide='ignore'):   # weight 0: T = inf, capped below
+        T_all = 1 / w_combined
 
     # Cap maximum temperature at 100 (beyond this, observation has negligible effect)
     T_all[T_all > 100] = 100
@@ -613,6 +638,10 @@ def get_weight_from_position(f_data_h5, x_well=0, y_well=0, i_ref=-1, range_xyz=
     - Distance weights: exp(-dis² / range_xyz²)
     - Data weights:     exp(-sum_dd² / range_data²)
     where dis is geographic distance and sum_dd is cumulative data difference.
+
+    Missing data (NaN, and values <= 0 with ``useLog``) are left out of sum_dd, which
+    is scaled by (number of gates)/(number of valid gates). A sounding with no valid
+    gate gets data weight 0.
     """
     import integrate as ig
     import numpy as np
@@ -633,18 +662,21 @@ def get_weight_from_position(f_data_h5, x_well=0, y_well=0, i_ref=-1, range_xyz=
         n_not_nan = np.sum(~np.isnan(d_obs), axis=0)
         n_not_nan_freq = n_not_nan / d_obs.shape[0]
         gates = np.where(n_not_nan_freq > range_data_nan_freq)[0]
-    # Remove gates that are NaN at the reference sounding
-    gates = gates[~np.isnan(d_obs[i_ref, gates])]
-    i_use = gates
-    # select gates to use, manually
+    d_test = d_obs[:, gates]
     if useLog:
-        d_ref = np.log10(d_obs[i_ref,i_use])
-        d_test = np.log10(d_obs[:,i_use])
-    else:
-        d_ref = d_obs[i_ref,i_use]
-        d_test =d_obs[:,i_use]
-    dd = np.abs(d_test - d_ref)
-    sum_dd = np.sum(dd, axis=1)
+        # values <= 0 have no logarithm: handled as missing
+        d_test = np.log10(np.where(d_test > 0, d_test, np.nan))
+    # Remove gates that are missing at the reference sounding
+    d_test = d_test[:, np.isfinite(d_test[i_ref])]
+    dd = np.abs(d_test - d_test[i_ref])
+    # Compare each sounding using its valid gates only. The sum is scaled to the
+    # full number of gates, so it does not depend on how many are missing.
+    n_gates = dd.shape[1]
+    n_valid = np.sum(np.isfinite(dd), axis=1)
+    sum_dd = np.nansum(dd, axis=1)
+    if n_gates > 0:
+        # no valid gate: nothing to compare, so no data similarity (weight 0)
+        sum_dd = np.where(n_valid > 0, sum_dd * n_gates / np.maximum(n_valid, 1), np.inf)
     w_data = np.exp(-1*sum_dd**2/range_data**2)
 
 
@@ -727,6 +759,7 @@ def prior_data_borehole_class_mode(f_prior_h5, im_prior, BH, parallel=False, **k
         Dataset index of the new /D{id_prior} entry added to f_prior_h5.
     """
     import h5py
+    import numpy as np
     import integrate as ig
 
     showInfo = kwargs.get('showInfo', 1)
@@ -740,7 +773,10 @@ def prior_data_borehole_class_mode(f_prior_h5, im_prior, BH, parallel=False, **k
         M_lithology, z=z, class_id=class_id, W=BH,
         parallel=parallel, showInfo=showInfo)
 
-    id_prior = ig.save_prior_data(f_prior_h5, class_mode, showInfo=showInfo)
+    # class_id: the class of each row of P_obs, needed since some classes may
+    # never be the mode of an interval
+    id_prior = ig.save_prior_data(f_prior_h5, class_mode, showInfo=showInfo,
+                                  attrs={'class_id': np.asarray(class_id).flatten()})
 
     return P_obs, id_prior
 

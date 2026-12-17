@@ -191,6 +191,8 @@ A script that downloads and installs GA-AEM is located in ``scripts/cmake_build_
 ::
 
     sh scripts/cmake_build_script_DebianUbuntu_gatdaem1d.sh
+    cd ga-aem/install-ubuntu/python
+    pip install .
     
 Compile GA-AEM Python module on macOS/Homebrew
 -----------------------------------------------
