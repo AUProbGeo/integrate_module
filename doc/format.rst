@@ -32,7 +32,7 @@ both formats with the ``libaarhusxyz`` library [libaarhusxyz]_.
 response of the inverted models) exports. These hold the gates of all moments
 in one merged block; the gates are mapped onto the used gates of the GEX file by
 gate time, and soundings processed with another GEX file are dropped. See
-:doc:`auto_examples/45_forward/integrate_forward_accuracy_workbench`.
+:doc:`auto_examples/45_forward/ttem_forward_test`.
 
 
 By default, observed data in ``/D1`` is compared with prior data in ``/D1``, ``/D2`` with ``/D2``, etc.

@@ -56,7 +56,7 @@ Backends
 * ``'simpeg'`` -- SimPEG [SimPEG]_ ``Simulation1DLayered``, see
   :mod:`integrate.simpeg_forward`. It is compared to the HGG Workbench
   (AarhusInv) in
-  :doc:`this example <auto_examples/45_forward/integrate_forward_accuracy_workbench>`.
+  :doc:`this example <auto_examples/45_forward/ttem_forward_test>`.
 
 .. note::
 
@@ -257,7 +257,7 @@ Examples
 Runnable examples of these backends and functions:
 
 * :doc:`Run time of the EM forward backends <auto_examples/45_forward/integrate_forward_backends_runtime>`
-* :doc:`Accuracy against the HGG Workbench (AarhusInv) <auto_examples/45_forward/integrate_forward_accuracy_workbench>`
+* :doc:`Accuracy against AarhusInv (HGG Workbench), tTEM <auto_examples/45_forward/ttem_forward_test>`
 * :doc:`Effect of the forward model on the posterior <auto_examples/45_forward/integrate_forward_effect_on_posterior>`
 * :doc:`Borehole data with prior conditioning <auto_examples/30_data/integrate_boreholes>`
 * :doc:`Generic prior model generation <auto_examples/90_other/integrate_priors>`

@@ -32,6 +32,7 @@ from integrate.integrate import prior_data_identity
 from integrate.gaaem_forward import forward_gaaem
 from integrate.gaaem_forward import prior_data_gaaem
 from integrate.integrate import forward_em
+from integrate.integrate import em_forward_available
 from integrate.anemone_forward import forward_anemone
 from integrate.anemone_forward import prior_data_anemone
 from integrate.anemone_forward import gex_to_anemone_system

@@ -998,6 +998,38 @@ def _em_method_available(method):
     return result
 
 
+def em_forward_available(method):
+    """
+    Return True if an EM forward method can be used.
+
+    This is the check :func:`forward_em` and :func:`prior_data_em` make: the
+    backend package is actually imported (for ga-aem this also loads the
+    gatdaem1d shared library). Use it to decide which methods to run, since
+    ``forward_em`` falls back to another backend, with only a warning, if the
+    requested one is not available.
+
+    Parameters
+    ----------
+    method : str
+        ``'anemone'``, ``'ga-aem'`` (or ``'gaaem'``) or ``'simpeg'``.
+
+    Returns
+    -------
+    bool
+        True if the backend can be imported.
+
+    Raises
+    ------
+    ValueError
+        For an unknown method.
+    """
+    key = str(method).lower()
+    if key not in _EM_METHODS:
+        raise ValueError("unknown EM forward method %r; use 'ga-aem', 'anemone' or 'simpeg'"
+                         % (method,))
+    return _em_method_available(_EM_METHODS[key])[0]
+
+
 def _em_method_resolve(method=None, fallback=True):
     """
     Resolve the EM forward method; return ``(method, source)``.
