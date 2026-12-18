@@ -15,12 +15,29 @@ import sys
 import os
 import multiprocessing
 
+import h5py
+import numpy as np
+
 # Import the integrate module
 try:
     import integrate as ig
 except ImportError:
     print("Error: Could not import integrate module. Please ensure it is properly installed.")
     sys.exit(1)
+
+def parse_ip_range(s):
+    """Parse an --ip-range value: '0,3,5' -> [0, 3, 5]; '0-3,7' -> [0, 1, 2, 3, 7]."""
+    ip = []
+    for x in [x.strip() for x in s.split(',')]:
+        try:
+            first, last = [int(v) for v in x.split('-')] if '-' in x else [int(x)] * 2
+        except ValueError:
+            first, last = 1, 0
+        if last < first:
+            raise ValueError("invalid --ip-range %r: use data point indices (from 0) like 0,1,2 or 0-99" % s)
+        ip.extend(range(first, last + 1))
+    return np.unique(ip)
+
 
 def parse_per_type(s, cast):
     """Parse a --auto-temp / --temp-base value.
@@ -115,7 +132,7 @@ For more information, see the INTEGRATE documentation.
     parser.add_argument('--nr', 
                        type=int, 
                        default=400,
-                       help='Number of resamples for temperature estimation (default: 400)')
+                       help='Number of posterior samples per data point (default: 400)')
     
     parser.add_argument('--cpus', '-c', 
                        type=int, 
@@ -139,7 +156,8 @@ For more information, see the INTEGRATE documentation.
     parser.add_argument('--ip-range', 
                        type=str, 
                        default='',
-                       help='Comma-separated IP range for distributed processing')
+                       help='Data points to invert (indices from 0), e.g. 0,1,2 or 0-99 '
+                            '(99 included), for distributed processing. Default: all')
     
     parser.add_argument('--use-n-best',
                        type=int,
@@ -200,7 +218,16 @@ For more information, see the INTEGRATE documentation.
 
     ip_range = []
     if args.ip_range:
-        ip_range = [x.strip() for x in args.ip_range.split(',')]
+        try:
+            ip_range = parse_ip_range(args.ip_range)
+        except ValueError as e:
+            print(f"Error: {e}")
+            return 1
+        with h5py.File(args.data, 'r') as f:
+            nd = max(f[k]['d_obs'].shape[0] for k in f if k[0] == 'D' and 'd_obs' in f[k])
+        if ip_range[-1] >= nd:
+            print(f"Error: --ip-range {args.ip_range}: {args.data} has {nd} data points (0-{nd - 1})")
+            return 1
     
     # Set up parallel processing
     parallel = not args.no_parallel

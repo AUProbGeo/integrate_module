@@ -59,10 +59,10 @@ Until it is released: **do not use `gate_integration='boxcar'`** with
    AarhusInv (DAUGAARD tTEM): `'centre'` 0.8 % (LM) / 0.9 % (HM), `'boxcar'`
    (with the fix) 0.24 % / 0.20 %. This changes default results, so mention it
    in the release notes.
-6. Re-run the AarhusInv comparison and check that `anemone vs AarhusInv` is
-   about 0.2-0.3 % (median) with boxcar:
+6. Re-run the AarhusInv comparison and check that `anemone (boxcar)` has a
+   median |err| of about 0.2 % in the overall table:
    ```bash
-   cd examples && python integrate_compare_anemone_gaaem_aarhusinv.py
+   cd examples/gallery/45_forward && python ttem_forward_test.py
    ```
 7. Run the full suite: `pytest`.
 

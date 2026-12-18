@@ -96,7 +96,7 @@ def use_parallel(**kwargs):
     Returns
     -------
     bool
-        True if parallel processing is safe, False otherwise.
+        Always True: parallel processing works on all platforms.
     """
     import os
     showInfo = kwargs.get('showInfo', 0)
@@ -143,17 +143,18 @@ def logl_T_est(logL, N_above=10, P_acc_lev=0.2):
 
     Notes
     -----
-    The function sorts the logL array in ascending order after normalizing the data 
-    by subtracting the maximum value from each element. It then removes any NaN values 
-    from the sorted array. If the sorted array is not empty, it calculates T_est based 
-    on the N_above+1th last element in the sorted array and the natural logarithm of 
-    P_acc_lev. If the sorted array is empty, it sets T_est to infinity.
+    Only finite values are used: logL is NaN or -inf for realizations that cannot
+    explain the data (zero likelihood), whatever the temperature. The finite values are
+    sorted, relative to their maximum, and T_est is set from the (N_above+1)th largest
+    and the natural logarithm of P_acc_lev. With N_above or fewer finite values the
+    smallest of them is used. If there are no finite values, T_est is infinity.
     """
-    sorted_logL = np.sort(logL - np.nanmax(logL))
-    sorted_logL = sorted_logL[~np.isnan(sorted_logL)]
-    
+    logL = np.asarray(logL)
+    sorted_logL = np.sort(logL[np.isfinite(logL)])
+
     if sorted_logL.size > 0:
-        logL_lev = sorted_logL[-N_above-1]
+        sorted_logL = sorted_logL - sorted_logL[-1]
+        logL_lev = sorted_logL[max(sorted_logL.size - N_above - 1, 0)]
         T_est = logL_lev / np.log(P_acc_lev)
         T_est = np.nanmax([1, T_est])
     else:
@@ -486,8 +487,10 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
     f_post_h5 : str, optional
         Path to the POST HDF5 file. Default is 'POST.h5'.
     ip_range : array-like or None, optional
-        Indices of data locations to process. If None, all locations are processed.
-        Locations not in ip_range receive NaN values. Default is None.
+        Indices of data locations to process. Locations not in ip_range receive
+        NaN values. If None (default), all locations are processed, except, for
+        ``i_use_key='i_use'``, those that were not inverted (e.g. outside the
+        ``ip_range`` of the inversion), as they have no posterior.
     i_use_key : str, optional
         Name of the dataset in f_post_h5 holding the realization indices,
         shape (Np, nr), indices into the prior. Default is 'i_use' (the 1D
@@ -498,7 +501,8 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
             Verbosity level. 0 = silent, 1 = progress bars. Default is 0.
         usePrior : bool, optional
             If True, use randomly drawn prior samples instead of i_use indices
-            (useful for computing prior statistics as a baseline). Default is False.
+            (useful for computing prior statistics as a baseline). This overwrites the
+            posterior statistics in f_post_h5: use a copy of the file. Default is False.
         updateGeometryFromData : bool, optional
             Copy UTMX, UTMY, LINE, ELEVATION from the DATA.h5 file into POST.h5
             if not already present. Default is True.
@@ -627,8 +631,11 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
         if i_use_key not in f:
             raise KeyError("'%s' not found in %s" % (i_use_key, f_post_h5))
         i_use = f[i_use_key][:]
+        # soundings without a posterior: their rows of /i_use are random
+        skip = ig.integrate_io._not_inverted(f, i_use_key)
 
     if usePrior:
+        skip[:] = False
         with h5py.File(f_prior_h5, 'r') as f_prior:
             N = f_prior['/M1'].shape[0]
             nr=i_use.shape[1]
@@ -639,9 +646,13 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
     # Handle ip_range parameter
     nsounding = i_use.shape[0]
     if ip_range is None or len(ip_range) == 0:
-        ip_range = np.arange(nsounding)
+        ip_range = np.where(~skip)[0]
         if showInfo > 0:
-            print(f'Computing posterior statistics for all {nsounding} data points')
+            if skip.any():
+                print(f'Computing posterior statistics for {len(ip_range)} of {nsounding} data points '
+                      '(the others were not inverted)')
+            else:
+                print(f'Computing posterior statistics for all {nsounding} data points')
     else:
         ip_range = np.asarray(ip_range)
         if showInfo > 0:
@@ -731,18 +742,25 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
                     # One sort serves both the median and the trimmed harmonic
                     # mean. 1/m is decreasing, so trimming the sorted m
                     # symmetrically trims the same samples as sorting 1/m.
-                    m_sorted = np.sort(np.maximum(m_post, 1e-10), axis=1)
+                    m_sorted = np.sort(m_post, axis=1)
+                    # NaN sorts last: the order statistics are NaN, as the other
+                    # statistics, if any realization is NaN
+                    has_nan = np.isnan(m_sorted[:, -1, :])
+                    if nr % 2 == 1:
+                        median = m_sorted[:, i_mid, :]
+                    else:
+                        median = 0.5 * (m_sorted[:, i_mid - 1, :] + m_sorted[:, i_mid, :])
+                    M_median[ip_batch, :] = np.where(has_nan, np.nan, median)
+                    # log and 1/m need positive values (clipping keeps the order)
+                    m_sorted = np.maximum(m_sorted, 1e-10)
                     log_m = np.log(m_sorted)                              # one log for LogMean and LogStd
                     M_mean[ip_batch, :] = np.mean(m_post, axis=1)
                     M_std[ip_batch, :] = np.std(m_post, axis=1)
-                    if nr % 2 == 1:
-                        M_median[ip_batch, :] = m_sorted[:, i_mid, :]
-                    else:
-                        M_median[ip_batch, :] = 0.5 * (m_sorted[:, i_mid - 1, :] + m_sorted[:, i_mid, :])
                     # float64 accumulation: float32 sums of logs lose ~1e-5 relative accuracy
                     M_logmean[ip_batch, :] = np.exp(np.mean(log_m, axis=1, dtype=np.float64))
                     M_logstd[ip_batch, :] = np.std(log_m, axis=1, dtype=np.float64) / np.log(10.0)
-                    M_harmonicmean[ip_batch, :] = 1.0 / np.mean(1.0 / m_sorted[:, k_trim:nr - k_trim, :], axis=1, dtype=np.float64)
+                    harmonicmean = 1.0 / np.mean(1.0 / m_sorted[:, k_trim:nr - k_trim, :], axis=1, dtype=np.float64)
+                    M_harmonicmean[ip_batch, :] = np.where(has_nan, np.nan, harmonicmean)
                     if computeKL_continuous:
                         # Posterior histograms for all soundings in the batch at
                         # once, with the same bins as np.histogram: [b_i, b_i+1),
@@ -978,6 +996,38 @@ def _em_method_available(method):
         result = (False, str(exc) or exc.__class__.__name__)
     _EM_METHOD_AVAILABLE[method] = result
     return result
+
+
+def em_forward_available(method):
+    """
+    Return True if an EM forward method can be used.
+
+    This is the check :func:`forward_em` and :func:`prior_data_em` make: the
+    backend package is actually imported (for ga-aem this also loads the
+    gatdaem1d shared library). Use it to decide which methods to run, since
+    ``forward_em`` falls back to another backend, with only a warning, if the
+    requested one is not available.
+
+    Parameters
+    ----------
+    method : str
+        ``'anemone'``, ``'ga-aem'`` (or ``'gaaem'``) or ``'simpeg'``.
+
+    Returns
+    -------
+    bool
+        True if the backend can be imported.
+
+    Raises
+    ------
+    ValueError
+        For an unknown method.
+    """
+    key = str(method).lower()
+    if key not in _EM_METHODS:
+        raise ValueError("unknown EM forward method %r; use 'ga-aem', 'anemone' or 'simpeg'"
+                         % (method,))
+    return _em_method_available(_EM_METHODS[key])[0]
 
 
 def _em_method_resolve(method=None, fallback=True):
@@ -1343,6 +1393,10 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
     # f_prior = h5py.File(f_prior_data_h5, 'r+')
     with h5py.File(f_prior_data_h5, 'a') as f:
         D = f[Mname][:]
+        attrs = {'description': 'Identity of %s' % Mname}
+        if 'class_id' in f[Mname].attrs:
+            # the class of each row of multinomial observed data
+            attrs['class_id'] = np.asarray(f[Mname].attrs['class_id']).flatten()
         # check if Dname exists, if so, delete it
         if Dname in f.keys():
             if forceDeleteExisting:
@@ -1353,7 +1407,7 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
                 return f_prior_data_h5, id
 
     ig.save_prior_data(f_prior_data_h5, D, id=id, f5_forward='none', with_noise=0,
-                       attrs={'description': 'Identity of %s' % Mname}, showInfo=showInfo)
+                       attrs=attrs, showInfo=showInfo)
 
     ig.save_compute_time(f_prior_data_h5, Dname, time.time() - t0_compute, 'prior_data_identity', t0_compute)
     return f_prior_data_h5, id
@@ -2368,7 +2422,8 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
     im : int, optional
         Index of model parameter number, M[im]. Default is 2.
     icat : list, optional
-        List of category indices. Default is [0].
+        List of category indices: positions in the class list (``class_id``) of the
+        model, not class ids. Default is [0].
     usePrior : bool, optional
         Flag indicating whether to use prior. Default is False.
     **kwargs : dict
@@ -2421,30 +2476,14 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
             z = f_prior[Mstr].attrs['z'][:].flatten()
         except:
             z = f_prior[Mstr].attrs['x'][:].flatten()
-        is_discrete = f_prior[Mstr].attrs['is_discrete']
-        if 'clim' in f_prior[Mstr].attrs.keys():
-            clim = f_prior[Mstr].attrs['clim'][:].flatten()
-        else:
-            # if clim set in kwargs, use it, otherwise use default
-            if 'clim' in kwargs:
-                clim = kwargs['clim']
-            else:
-                clim = [.1, 2600]
-                clim = [10, 500]
         if 'class_id' in f_prior[Mstr].attrs.keys():
             class_id = f_prior[Mstr].attrs['class_id'][:].flatten()
-        else:   
-            print('No class_id found')
+        else:
+            class_id = np.unique(f_prior[Mstr][:])
         if 'class_name' in f_prior[Mstr].attrs.keys():
             class_name = f_prior[Mstr].attrs['class_name'][:].flatten()
         else:
-            class_name = []
-        n_class = len(class_name)
-        if 'cmap' in f_prior[Mstr].attrs.keys():
-            cmap = f_prior[Mstr].attrs['cmap'][:]
-        else:
-            cmap = plt.cm.hot(np.linspace(0, 1, n_class)).T
-        from matplotlib.colors import ListedColormap
+            class_name = np.array(['%d' % c for c in class_id])
 
     with h5py.File(f_post_h5,'r') as f_post:
         #P=f_post[Mstr+'/P'][:]
@@ -2470,7 +2509,7 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
 
     for i in range(ns):
 
-        jj = i_use[i,:].astype(int)-1
+        jj = i_use[i,:].astype(int)   # i_use is 0-based
         m_sample = M_prior[jj,:]
             
         cum_thick = np.zeros((nr))
@@ -2482,8 +2521,6 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
             i_match = (m_sample == class_id[icat[ic]]).astype(int)
             i_match = i_match[:,0:nz-1]
             
-            n_cat = np.sum(m_sample==icat[ic], axis=0)
-        
             cum_thick = cum_thick + np.sum(i_match*thick, axis=1)
 
         thick_mean[i] = np.mean(cum_thick)
@@ -2733,7 +2770,7 @@ def synthetic_case(case='Wedge', **kwargs):
             layer_depths[ix, 1] = z1  # Layer 2 starts at z1
 
             # Layer 3 (bottom layer, below wedge)
-            iz3 = np.where(z>=z1)[0]
+            iz3 = np.where(z>z2)[0]
             M[ix,iz3] = rho3_interp[ix]
             M_ref_lith[ix,iz3] = 3
             layer_depths[ix, 2] = z2  # Layer 3 starts at bottom of wedge
@@ -2889,8 +2926,9 @@ def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=No
         If True, treat the parameter as discrete. Default is False.
     log_base : int, float, or None
         Base of the logarithm. None uses natural log (nats).
-        For discrete parameters, passing log_base=N (number of classes)
-        normalizes the result to [0, 1], where 1 means complete certainty.
+        For discrete parameters with a uniform prior over N classes,
+        log_base=N normalizes the result to [0, 1], where 1 means that the
+        posterior is certain of one class.
 
     Returns
     -------
@@ -2923,7 +2961,7 @@ def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=No
         q = (q + 1e-10) / (np.sum(q) + len(all_vals) * 1e-10)
 
         # 3. Discrete KL: D_KL(posterior || prior) = Σ q·log(q/p)
-        return np.sum(p * np.log(p / q)) / log_divisor
+        return np.sum(q * np.log(q / p)) / log_divisor
     else:
         # Continuous KL using KDE
         kde_p = gaussian_kde(prior_sample)
@@ -2940,7 +2978,10 @@ def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=No
         q_vals /= q_vals.sum()
 
         # Numerical integration: D_KL(posterior || prior) = Σ q·log(q/p)
-        return np.sum(p_vals * np.log(p_vals / (q_vals + 1e-10))) / log_divisor
+        # (0·log(0) = 0 where the posterior density underflows to zero)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            terms = np.where(q_vals > 0, q_vals * np.log(q_vals / (p_vals + 1e-10)), 0.0)
+        return np.sum(terms) / log_divisor
 
 
 def entropy(P, base = None):
@@ -3389,8 +3430,7 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
         uses this many CPUs regardless of the current Nproc_arr entry. The inversion
         (rejection sampling) still varies over Nproc_arr. Default is 0 (use Nproc_arr value).
     forward : str, optional
-        EM forward backend: 'anemone' (default when installed), 'ga-aem' or
-        'simpeg'. If None, the first installed backend in the order anemone,
+        EM forward backend: 'ga-aem' (default), 'anemone' or 'simpeg'. If None, the first installed backend in the order anemone,
         ga-aem, simpeg is used.
         Dispatched through :func:`prior_data_em`.
     device : str, optional

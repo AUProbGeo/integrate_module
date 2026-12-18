@@ -283,7 +283,7 @@ if useMergedPrior:
 # %%
 if useGenericPrior:
     f_prior_h5 = ig.prior_model_layered(N=N_use,lay_dist='chi2', NLAY_deg=4, RHO_min=1, RHO_max=3000, f_prior_h5='PRIOR.h5')
-    f_prior_data_generic_h5 = ig.prior_data_em(f_prior_h5, file_gex, NdoMakePriorCopy=True)
+    f_prior_data_generic_h5 = ig.prior_data_em(f_prior_h5, file_gex, doMakePriorCopy=True)
     f_prior_data_h5_list.append(f_prior_data_generic_h5)
 
 # %%
@@ -292,7 +292,7 @@ for i_prior in range(len(f_prior_data_h5_list)):
     f_prior_data_h5= f_prior_data_h5_list[i_prior]
     ig.prior_set(f_prior_data_h5, im=1, name='Resistivity', label='Resistivity', unit='Ohm·m')
     ig.integrate_update_prior_attributes(f_prior_data_h5)
-    ig.plot_data_prior(f_prior_data_h5, f_data_h5, i_plot=100, hardcopy=hardcopy)
+    ig.plot_data_prior(f_prior_data_h5, f_data_h5, hardcopy=hardcopy)
 
 
 # %%
@@ -453,7 +453,7 @@ with h5py.File(f_data_h5, 'a') as f:
     f['D1'].attrs['label'] = 'dB/dt'
     f['D1'].attrs['unit'] = 'V/(Am^4)'
 
-ig.plot_data_prior(f_prior_data_h5, f_data_h5, i_plot=100, hardcopy=hardcopy)
+ig.plot_data_prior(f_prior_data_h5, f_data_h5, hardcopy=hardcopy)
 ig.plot_data_prior_post(f_post_h5, i_plot=i_plot_1, hardcopy=hardcopy)
 
 
@@ -1090,8 +1090,7 @@ if doTestInversion:
                                         showInfo=1)
         i_use, T, EV, EV_post, EV_post_mean, LOGL_mean, N_UNIQUE, ip_range_alt = OUT
         i_use_compare.append(i_use)
-        EV_cplt.plot(P_compare_ev[:,0],P_valley_check[ip_range,0].flatten(),'g.', markersize=.1);plt.xlabel('P(Valley) from EV (_range)');plt.ylabel('P(Valley) from M3');plt.axis('equal' )
-    ompare.append(EV.flatten())
+        EV_compare.append(EV.flatten())
 
 # %%
 if doTestInversion:
@@ -1150,6 +1149,8 @@ if doTestInversion:
     plt.grid(True, which='both', alpha=0.3)
 
 
+    with h5py.File(f_post_h5_list[0],'r') as f:
+        EV1 = f['/EV'][:][ip_range]
     plt.figure(figsize=(4, 4))
     plt.plot(EV_compare[0],EV1,'.')
     plt.xlabel('EV [] from integrate_rejection_range()');

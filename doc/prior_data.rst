@@ -54,8 +54,9 @@ Backends
   `GitHub <https://github.com/hydrogeophysicsgroup/anemone>`_).
 * ``'ga-aem'`` -- GA-AEM [GA-AEM]_ (``gatdaem1d``), see :mod:`integrate.gaaem_forward`.
 * ``'simpeg'`` -- SimPEG [SimPEG]_ ``Simulation1DLayered``, see
-  :mod:`integrate.simpeg_forward`. Its validation against GA-AEM/AarhusInv is
-  described in ``SIMPEG_VS_GAAEM.md`` in the repository root.
+  :mod:`integrate.simpeg_forward`. It is compared to the HGG Workbench
+  (AarhusInv) in
+  :doc:`this example <auto_examples/45_forward/ttem_forward_test>`.
 
 .. note::
 
@@ -134,10 +135,9 @@ written ``/D<id>`` dataset.
     ig.prior_data_em(f_prior_h5, file_gex='system.gex', method='anemone', device='cpu')   # force CPU
     ig.prior_data_em(f_prior_h5, file_gex='system.gex', method='anemone', device='cuda')  # force GPU
 
-An explicitly requested device is used as given, without any check: e.g.
-``device='cuda'`` on a machine without a usable GPU, or ``device='mps'``
-while MPS lacks float64, fails with the corresponding Torch error rather than
-falling back to CPU.
+If a requested device (``device=`` or ``EM_FORWARD_DEVICE``) is not usable, e.g.
+``'cuda'`` on a machine without a working GPU, or ``'mps'`` while MPS lacks
+float64, a ``RuntimeWarning`` is issued and ``'cpu'`` is used.
 
 Varying flight height and GPU memory (anemone only)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -257,8 +257,7 @@ Examples
 Runnable examples of these backends and functions:
 
 * :doc:`Run time of the EM forward backends <auto_examples/45_forward/integrate_forward_backends_runtime>`
-* :doc:`Accuracy against the HGG Workbench (AarhusInv) <auto_examples/45_forward/integrate_forward_accuracy_workbench>`
-* :doc:`Validation against Aarhus Workbench for tTEM: accuracy and run time <auto_examples/45_forward/em_forward_validation>`
+* :doc:`Accuracy against AarhusInv (HGG Workbench), tTEM <auto_examples/45_forward/ttem_forward_test>`
 * :doc:`Effect of the forward model on the posterior <auto_examples/45_forward/integrate_forward_effect_on_posterior>`
 * :doc:`Borehole data with prior conditioning <auto_examples/30_data/integrate_boreholes>`
 * :doc:`Generic prior model generation <auto_examples/90_other/integrate_priors>`

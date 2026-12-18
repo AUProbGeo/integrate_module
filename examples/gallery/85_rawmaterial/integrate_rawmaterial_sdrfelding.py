@@ -156,7 +156,7 @@ f_data_merged_h5 = 'SDR_FELDING_ALL.h5'
 if compute(f_data_merged_h5):
     f_data_sub = [ig.xyz_to_h5(file_xyz, gex, f_data_h5='%s_data.h5' % os.path.splitext(gex)[0], showInfo=-1)
                   for gex, file_xyz in gex_xyz_groups]
-    ig.merge_data(f_data_sub, file_gex, f_data_merged_h5=f_data_merged_h5)
+    ig.merge_data(f_data_sub, file_gex, f_data_merged_h5=f_data_merged_h5, skip_incompatible=True)
 
 f_data_h5 = f'SDR_FELDING_gf{inflateNoise:g}{SUFFIX}.h5'
 if compute(f_data_h5):

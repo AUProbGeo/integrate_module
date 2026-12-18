@@ -30,6 +30,7 @@ hardcopy = True
 import matplotlib.pyplot as plt
 import numpy as np
 import copy
+import json
 
 # %%
 N = 1_000_000 # Number of prior model realizations to generate (this is just for testing, use a larger number for better results)
@@ -425,7 +426,7 @@ else:
             {
                 "im": 2,
                 "classes": [1, 3, 4, 6, 7, 8],  # All classes except sand (2) and gravel (5)
-                "thickness_mode": "first_occurrence",
+                "thickness_mode": "from_surface",
                 "thickness_comparison": "<",
                 "thickness_threshold": 3.0,
                 "depth_min": 0.0,

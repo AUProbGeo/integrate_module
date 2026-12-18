@@ -6,6 +6,7 @@ It includes the main rejection sampling algorithm, likelihood calculations, and 
 processing support for efficient posterior sampling.
 
 Key Functions:
+
 - integrate_rejection(): Main rejection sampling function
 - integrate_rejection_em_height(): EM forward modelling and rejection sampling
   with a varying flight height (one prior per flight-height interval)
@@ -331,6 +332,12 @@ def integrate_rejection(f_prior_h5='prior.h5',
             print('  -- id_prior override applied: id_use=%s -> prior ids=%s'
                   % (id_use, id_data_prior))
     D, idx = ig.load_prior_data(f_prior_h5, id_use=id_data_prior, N_use=N_use, Randomize=True, showInfo=showInfo)
+
+    # Class id of each row of the multinomial observed data
+    DATA['class_id'] = [
+        _prior_class_id(f_prior_h5, id_data_prior[i], DATA['d_obs'][i].shape[1])
+        if DATA['noise_model'][i] == 'multinomial' else None
+        for i in range(len(id_use))]
     
     
     if showInfo>1:
@@ -453,7 +460,9 @@ def integrate_rejection(f_prior_h5='prior.h5',
                     Nchunks = Ncpu
             else:
                 Nchunks = 1
-        ip_range_shuffled = ip_range.copy()
+        # No empty chunks: an empty ip_range means 'all data points'
+        Nchunks = min(Nchunks, len(ip_range))
+        ip_range_shuffled = np.array(ip_range)
         np.random.shuffle(ip_range_shuffled)
         ip_chunks = np.array_split(ip_range_shuffled, Nchunks)
 
@@ -1097,6 +1106,24 @@ def _logmeanexp(L):
     return max_L + np.log(np.nansum(np.exp(L - max_L)) / L.size)
 
 
+def _count_data(noise_model, d_obs, d_std=None, Cd=None):
+    """
+    Number of data used in the likelihood of one data type at one data point.
+
+    Gaussian: channels with both an observation and a noise level (``d_std``, or the
+    diagonal of the [Nd,Nd] covariance ``Cd``). Multinomial, ``d_obs`` (nclass, nm):
+    observed features, not classes times features.
+    """
+    if noise_model == 'multinomial':
+        return int(np.sum(~np.isnan(d_obs).any(axis=0)))
+    used = ~np.isnan(d_obs)
+    if Cd is not None:
+        used &= ~np.isnan(np.diag(Cd))
+    elif d_std is not None:
+        used &= ~np.isnan(d_std)
+    return int(np.sum(used))
+
+
 def _combined_chi2(chi2_types, n_types):
     """
     Combined reduced chi-squared of all data types: sum_i chi2_i*n_i / sum_i n_i.
@@ -1132,7 +1159,7 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
     active : array of bool, shape (Ndt,)
         True for the data types used at this data point.
     n_per_type : array, shape (Ndt,)
-        Number of (non-NaN) data per data type.
+        Number of data used per data type (see _count_data).
     lnc_per_type : array, shape (Ndt,)
         Gaussian normalization constant per data type (0 if not normalized).
     L_types_normalized : bool
@@ -1182,7 +1209,7 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
             else:
                 T_i = float(T_base_arr[i])
             T_types[i] = T_i
-            # T_i is inf only if all L_i are NaN: then data type i is left out
+            # T_i is inf only if no L_i is finite: then data type i is left out
             if np.isfinite(T_i):
                 L_T += L_i / T_i
         T = np.nanmax(T_types) if np.any(~np.isnan(T_types)) else np.nan
@@ -1229,6 +1256,83 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
     return i_use, T, T_types, EV, EV_types, CHI2_types
 
 
+def _prior_class_id(f_prior_h5, id_prior, nclass):
+    """
+    Class ids of the rows of multinomial observed data compared to /D{id_prior}.
+
+    Row ``k`` of ``d_obs`` (nclass, nm) is the probability of class
+    ``class_id[k]``. The ids must come from the definition of the classes, not
+    from the classes that happen to occur in the prior data: if one class never
+    occurs there, the remaining ones would be matched to the wrong rows.
+
+    Uses the attribute ``/D{id_prior}.attrs['class_id']``. For files without it,
+    ``class_id`` is taken from the discrete model (/M1, /M2, ...) that has
+    ``nclass`` classes including all those in /D{id_prior}, and otherwise from
+    the classes in /D{id_prior} if there are exactly ``nclass`` of them.
+
+    Raises
+    ------
+    ValueError
+        If ``class_id`` does not have ``nclass`` entries or cannot be determined.
+    """
+    key = '/D%d' % id_prior
+    with h5py.File(f_prior_h5, 'r') as f:
+        if 'class_id' in f[key].attrs:
+            class_id = np.asarray(f[key].attrs['class_id']).flatten()
+            if len(class_id) != nclass:
+                raise ValueError(
+                    "%s:%s has %d classes (class_id=%s), but the observed multinomial "
+                    "data have %d" % (f_prior_h5, key, len(class_id), class_id, nclass))
+            return class_id
+
+        D = f[key][:]
+        present = np.unique(D[~np.isnan(D)])
+        candidates = set()
+        for name in f.keys():
+            if name[0] == 'M' and 'class_id' in f[name].attrs:
+                c = np.asarray(f[name].attrs['class_id']).flatten()
+                if len(c) == nclass and np.all(np.isin(present, c)):
+                    candidates.add(tuple(c.tolist()))
+    if len(candidates) == 1:
+        return np.array(candidates.pop())
+    if len(present) == nclass:
+        return present
+    raise ValueError(
+        "Cannot match the %d classes of the observed multinomial data to %s:%s, which "
+        "contains the classes %s. Set the attribute 'class_id' on %s (one id per row of "
+        "d_obs), e.g. ig.save_prior_data(..., attrs={'class_id': class_id})."
+        % (nclass, f_prior_h5, key, present, key))
+
+
+def _multinomial_to_idx(D_i, DATA, i):
+    """
+    Convert the class ids in prior data ``D_i`` to row indices of ``DATA['d_obs'][i]``.
+
+    Uses ``DATA['class_id'][i]``, as set by :func:`integrate_rejection`. Without it
+    (``integrate_rejection_range`` called directly), the classes in ``D_i`` are used
+    if there is one for each row of the observed data.
+
+    Returns
+    -------
+    D_idx : numpy.ndarray
+        Row indices, -1 for NaN and for classes not in ``class_id``.
+    class_id : numpy.ndarray
+        Class id of each row.
+    """
+    import integrate as ig
+
+    class_id = DATA.get('class_id')
+    class_id = None if class_id is None else class_id[i]
+    D_idx, class_id, _ = ig.class_id_to_idx(D_i, class_id)
+    nclass = DATA['d_obs'][i].shape[1]
+    if len(class_id) != nclass:
+        raise ValueError(
+            "Multinomial data type %d has %d classes, but the prior data contain the "
+            "classes %s. Set DATA['class_id'][%d] to the class id of each row of d_obs."
+            % (i, nclass, class_id, i))
+    return D_idx, class_id
+
+
 def integrate_rejection_range(D,
                               DATA,
                               idx = [],
@@ -1262,7 +1366,7 @@ def integrate_rejection_range(D,
         Default is empty list.
     N_use : int, optional
         Maximum number of prior samples to evaluate.
-        Default is 1000.
+        Default is None, which uses all.
     id_use : list, optional
         List of data identifiers to use for likelihood calculation.
         Default is [] which use all data types available.
@@ -1313,7 +1417,9 @@ def integrate_rejection_range(D,
     EV_all : ndarray, shape (nump,)
         Evidence values for each data point.
     EV_post_all : ndarray, shape (nump,)
-        Posterior evidence values for each data point.
+        Not computed at present: NaN.
+    EV_post_all_mean : ndarray, shape (nump,)
+        Not computed at present: NaN.
     CHI2_all : ndarray, shape (nump, Ndt)
         Reduced chi-squared per data type for each data point.
     N_UNIQUE_all : ndarray, shape (nump,)
@@ -1412,34 +1518,17 @@ def integrate_rejection_range(D,
         print('Number of data type(s) used, Ndt=%d' % Ndt)
         print('Noise model(s):', noise_model)
         
-    # Convert class id to index
-    # The class_id_list, could /should be loaded prior_h5:/M1/class_id !!
-
-    # Select whether to convert CLASS to IDX before doing inversion?
-    # class_is_idx = True is MUCH faster!!
+    # Convert the class ids of multinomial prior data to row indices of d_obs
+    # (much faster than converting for every data point). The list is copied, so
+    # that the caller's D is not changed.
     class_is_idx = True
-    #class_is_idx = False
-    
-    
+    D = list(D)
     class_id_list = []
-    updated_data_ids = []
     for i in range(Ndt):
-        i_prior = i
-        if (noise_model[i]=='multinomial'):
-            Di, class_id, class_id_out = ig.class_id_to_idx(D[i_prior])
-            #print(class_id_out)
-            if (class_is_idx)&(i_prior not in updated_data_ids):
-                updated_data_ids.append(i_prior)
-                D[i_prior]=Di
-                if showInfo>1:
-                    print('Updated prior id %d' % i_prior)
-            
-            if (class_is_idx):                
-                class_id_list.append(class_id_out)
-            else:
-                class_id_list.append(class_id)
-
-        else:    
+        if noise_model[i] == 'multinomial':
+            D[i], class_id = _multinomial_to_idx(D[i], DATA, i)
+            class_id_list.append(class_id)
+        else:
             class_id_list.append([])
 
     if showInfo>2:
@@ -1470,7 +1559,6 @@ def integrate_rejection_range(D,
             print('Ndt=%d, ip=%d/%d, N=%d' % (Ndt, ip, nump, N))
 
         # Loop over the number of data types Ndt
-        total_n_data_non_nan = 0  # Initialize total count for all data types
         n_data_per_type = np.zeros(Ndt)  # Track data count per data type
         log_norm_const_per_type = np.zeros(Ndt)  # Gaussian normalization constant used per data type (0 unless normalize_likelihood)
         active = np.zeros(Ndt, dtype=bool)  # data types used at this data point
@@ -1488,7 +1576,6 @@ def integrate_rejection_range(D,
                 print("-i=%d, Using data type %d" % (i,Ndt))
                 print("len(D)",len(D))
                 
-            n_data_non_nan=0
             if (use_data_point==1):
                 #if i_use_data[i]==1:
                 #    print('Using data %d' % i)
@@ -1506,10 +1593,8 @@ def integrate_rejection_range(D,
                 #id = id_use[i_prior]
                 if noise_model[i]=='gaussian':
                     d_obs = DATA['d_obs'][i][ip].astype(dtype, copy=False)
-                    n_data_non_nan = np.sum(~np.isnan(d_obs))
-                    total_n_data_non_nan += n_data_non_nan
-                    n_data_per_type[i] = n_data_non_nan
-                        
+                    Cd = d_std = None
+
                     if DATA['Cd'][i] is not None:
                         # if Cd is 3 dimensional, take the slice for this data point
                         if len(DATA['Cd'][i].shape) == 3:
@@ -1533,14 +1618,13 @@ def integrate_rejection_range(D,
                     else:
                         raise ValueError('Gaussian data type %d has neither d_std or Cd' % i)
 
+                    n_data_per_type[i] = _count_data('gaussian', d_obs, d_std, Cd)
                     L[i] = L_single
                     active[i] = True
                     t.append(time.time()-t0)
                 elif noise_model[i]=='multinomial':
                     d_obs = DATA['d_obs'][i][ip].astype(dtype, copy=False)
-                    n_data_non_nan = np.sum(~np.isnan(d_obs))
-                    total_n_data_non_nan += n_data_non_nan
-                    n_data_per_type[i] = n_data_non_nan
+                    n_data_per_type[i] = _count_data('multinomial', d_obs)
 
                     if showInfo>3:
                         print(D[i])
@@ -1592,8 +1676,8 @@ def integrate_rejection_range(D,
         #EV_post = maxlogL + np.log(np.nansum(exp_logL[i_use])/len(L[i_use]))
         
         # Compute normalized posterior evidence per data point
-        if total_n_data_non_nan > 0:
-            EV_post_mean = EV_post / total_n_data_non_nan
+        if np.sum(n_data_per_type) > 0:
+            EV_post_mean = EV_post / np.sum(n_data_per_type)
         else:
             EV_post_mean = np.nan
 
@@ -1713,10 +1797,19 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
     if _spec_patched:
         _main_module.__spec__ = _types.SimpleNamespace(name='__main__')
 
+    # An empty ip_range means 'all data points' in integrate_rejection_range
+    ip_chunks = [c for c in ip_chunks if len(c) > 0]
+
+    # One random stream per chunk. Without it, forked workers all start from the same
+    # copy of the parent's random state, so the chunks would draw the same numbers.
+    # Derived from np.random, so a seed set by the user gives reproducible results.
+    seed_sequence = np.random.SeedSequence(np.random.randint(0, 2**31 - 1, size=4).tolist())
+    seeds = [child.generate_state(4) for child in seed_sequence.spawn(len(ip_chunks))]
+
     try:
         with ctx.Pool(Ncpu) as p:
             # New implementation with shared memory
-            chunk_args = [(i, ip_chunks, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype) for i in range(len(ip_chunks))]
+            chunk_args = [(i, ip_chunks, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seeds[i]) for i in range(len(ip_chunks))]
             if progress_callback is None:
                 results = p.map(integrate_posterior_chunk, chunk_args)
             else:
@@ -1797,8 +1890,9 @@ def integrate_posterior_chunk(args):
     args : tuple
         Packed arguments: (i_chunk, ip_chunks, DATA, idx, N_use, id_use,
         shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level,
-        normalize_likelihood). See ``integrate_rejection_range`` for descriptions
-        of individual fields.
+        normalize_likelihood, dtype, seed). See ``integrate_rejection_range`` for
+        descriptions of individual fields. ``seed`` is the seed of ``np.random``
+        for this chunk.
 
     Returns
     -------
@@ -1819,7 +1913,8 @@ def integrate_posterior_chunk(args):
     #import integrate as ig
     
     # New implementation with shared memory
-    i_chunk, ip_chunks, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype = args
+    i_chunk, ip_chunks, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seed = args
+    np.random.seed(seed)
     # Old implementation where D was copied to each process
     #i_chunk, ip_chunks, D, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best = args
     #D=reconstruct_shared_arrays(shared_memory_refs)
@@ -2072,11 +2167,11 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
         Number of data points to use for approximation. If 0, uses all data.
         Default is 0.
     checkNaN : bool, optional
-        If True, handles NaN values in d_obs by ignoring them in calculations.
-        Default is True.
+        If True, channels with NaN in d_obs or on the diagonal of Cd are left
+        out. Default is True.
     useVectorized : bool, optional
         If True, uses vectorized computation for better performance.
-        Default is False.
+        Default is True.
     normalize : bool, optional
         If True, include the Gaussian normalization constant
         -0.5*(n*log(2*pi) + log|Cd|) in the returned log-likelihood, giving
@@ -2110,13 +2205,16 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
     """
 
     if checkNaN:
-        # find index of non-nan values in d_obs or non-nan values in np.sum(Cd, axis=0)
-        #ind = np.where(~np.isnan(d_obs))[0]
+        # Use the channels with an observation and a variance. A channel with NaN in
+        # its whole row and column of Cd is missing; the others are still used.
         # NaN in D (where d_obs exists) is NOT removed here; such realizations
         # get logL = -inf below (issue #47).
-        ind = np.where(~np.isnan(d_obs) & ~np.isnan(np.sum(Cd, axis=0)))[0]
+        ind = np.where(~np.isnan(d_obs) & ~np.isnan(np.diag(Cd)))[0]
         dd = D[:,ind] - d_obs[ind]
         Cd_sub = Cd[np.ix_(ind, ind)]
+        if np.isnan(Cd_sub).any():
+            raise ValueError("Cd has NaN covariances between channels that have a variance. "
+                             "Set the diagonal to NaN for the channels that should not be used.")
         iCd = np.linalg.inv(Cd_sub)
     else:
         dd = D - d_obs

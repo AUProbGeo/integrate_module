@@ -12,6 +12,8 @@ import numpy as np
 import h5py
 from tqdm import tqdm
 
+from integrate.integrate_io import _not_inverted
+
 
 def _decode_hdf5_strings(arr):
     if arr is None:
@@ -57,6 +59,40 @@ def _get_clipped_thickness(z, depth_min, depth_max):
         return t, t > 0
 
 
+_COMPARISONS = {'<': np.less, '<=': np.less_equal, '>': np.greater, '>=': np.greater_equal}
+
+# Values accepted in queries, for callers that validate a query before running it
+COMPARISONS = tuple(_COMPARISONS)
+THICKNESS_MODES = ('cumulative', 'first_occurrence', 'from_surface')
+
+
+def _compare(values, comparison, threshold):
+    """Compare values with a threshold; raise ValueError if the operator is unknown."""
+    if comparison not in _COMPARISONS:
+        raise ValueError("Unknown comparison %r in query: use one of %s"
+                         % (comparison, ', '.join(COMPARISONS)))
+    return _COMPARISONS[comparison](values, threshold)
+
+
+def _from_surface_thickness(condition, t):
+    """
+    Thickness of the contiguous True run that starts at the top, per sample row.
+
+    Parameters
+    ----------
+    condition : ndarray (N_samples, N_layers) bool
+    t : ndarray (N_layers,) or (N_samples, N_layers) float
+        Thickness inside the depth interval. Layers with thickness 0 are outside it.
+
+    Returns
+    -------
+    metric : ndarray (N_samples,) float
+        0 where the first layer in the interval is not True.
+    """
+    run = np.logical_and.accumulate(condition | (t <= 0), axis=1)
+    return (run * t).sum(axis=1)
+
+
 def _first_occurrence_thickness(condition, t):
     """
     Thickness of the first contiguous True run per sample row.
@@ -84,6 +120,23 @@ def _first_occurrence_thickness(condition, t):
     return (in_run * t_2d).sum(axis=1).astype(float)
 
 
+def _depth_bound(metric_def, field, tightest, scalar_model_values):
+    """
+    Depth bound of a query: ``field`` (fixed), ``field + '_im'`` (per realization, from
+    a scalar model), or the ``tightest`` (np.minimum/np.maximum) of both if both are given.
+    None if there is no bound.
+    """
+    fixed = metric_def.get(field, None)
+    im = metric_def.get(field + '_im', None)
+    if im is None:
+        return fixed
+    if not scalar_model_values or im not in scalar_model_values:
+        raise ValueError("%s_im=%s in query: model M%s is not a scalar model (one value per "
+                         "realization)" % (field, im, im))
+    values = scalar_model_values[im]
+    return values if fixed is None else tightest(values, fixed)
+
+
 def _compute_metric(M_samples, z, metric_def, scalar_model_values=None):
     """
     Compute the raw per-realization metric value for a model.
@@ -105,17 +158,13 @@ def _compute_metric(M_samples, z, metric_def, scalar_model_values=None):
     -------
     metric : ndarray (N_samples,)
         For scalar models: raw model value per realization.
-        For depth models: cumulative or first-occurrence thickness [m] of
-        layers satisfying the class/value condition.
+        For depth models: thickness [m] of layers satisfying the class/value
+        condition: all ('cumulative'), the first contiguous block at any depth
+        ('first_occurrence'), or the block that starts at the surface or at
+        ``depth_min`` ('from_surface', 0 if there is none).
     """
-    depth_min = metric_def.get('depth_min', None)
-    depth_max = metric_def.get('depth_max', None)
-
-    if scalar_model_values:
-        if 'depth_max_im' in metric_def:
-            depth_max = scalar_model_values.get(metric_def['depth_max_im'], depth_max)
-        if 'depth_min_im' in metric_def:
-            depth_min = scalar_model_values.get(metric_def['depth_min_im'], depth_min)
+    depth_min = _depth_bound(metric_def, 'depth_min', np.maximum, scalar_model_values)
+    depth_max = _depth_bound(metric_def, 'depth_max', np.minimum, scalar_model_values)
 
     t, layer_mask = _get_clipped_thickness(z, depth_min, depth_max)
     n_layers = len(z) - 1
@@ -134,15 +183,19 @@ def _compute_metric(M_samples, z, metric_def, scalar_model_values=None):
     if 'classes' in metric_def:
         condition = np.isin(np.round(M_sel).astype(int), metric_def['classes'])
     else:
-        v_cmp = metric_def.get('value_comparison', '<')
-        v_thr = metric_def.get('value_threshold', 0.0)
-        condition = M_sel < v_thr if v_cmp == '<' else M_sel > v_thr
+        condition = _compare(M_sel, metric_def.get('value_comparison', '<'),
+                             metric_def.get('value_threshold', 0.0))
 
     mode = metric_def.get('thickness_mode', 'cumulative')
     if mode == 'cumulative':
         return (condition * t_sel).sum(axis=1)
-    else:
-        return _first_occurrence_thickness(condition, t_sel)
+    elif mode == 'first_occurrence':
+        # only layers inside the depth interval can start the first block
+        return _first_occurrence_thickness(condition & (t_sel > 0), t_sel)
+    elif mode == 'from_surface':
+        return _from_surface_thickness(condition, t_sel)
+    raise ValueError("Unknown thickness_mode %r in query: use one of %s"
+                     % (mode, ', '.join(THICKNESS_MODES)))
 
 
 def _evaluate_constraint(M_samples, z, constraint, scalar_model_values=None):
@@ -175,19 +228,11 @@ def _evaluate_constraint(M_samples, z, constraint, scalar_model_values=None):
         if 'classes' in constraint:
             valid = np.isin(np.round(raw).astype(int), constraint['classes'])
         else:
-            v_cmp = constraint.get('value_comparison', '<')
-            v_thr = constraint.get('value_threshold', 0.0)
-            valid = raw < v_thr if v_cmp == '<' else raw > v_thr
+            valid = _compare(raw, constraint.get('value_comparison', '<'),
+                             constraint.get('value_threshold', 0.0))
     else:
-        t_cmp = constraint.get('thickness_comparison', '>')
-        t_thr = constraint.get('thickness_threshold', 0.0)
-        _ops = {
-            '>':  lambda m: m > t_thr,
-            '<':  lambda m: m < t_thr,
-            '>=': lambda m: m >= t_thr,
-            '<=': lambda m: m <= t_thr,
-        }
-        valid = _ops.get(t_cmp, _ops['>'])(raw)
+        valid = _compare(raw, constraint.get('thickness_comparison', '>'),
+                         constraint.get('thickness_threshold', 0.0))
 
     return ~valid if constraint.get('negate', False) else valid
 
@@ -200,7 +245,7 @@ def _collect_needed_ims(items):
     for c in items:
         needed.add(c['im'])
         for field in ('depth_max_im', 'depth_min_im'):
-            if field in c:
+            if c.get(field) is not None:
                 needed.add(c[field])
     return needed
 
@@ -226,6 +271,8 @@ def _load_query_inputs(f_post_h5, needed_ims, i_use_key='i_use'):
     X, Y : ndarray or None
     prior_models : dict {im: (M, z, is_discrete)}
     N_data, N_post : int
+    skip : ndarray (N_data,) bool
+        Soundings that were not inverted: their rows of ``/i_use`` are random.
     """
     with h5py.File(f_post_h5, 'r') as f:
         if i_use_key not in f:
@@ -235,6 +282,7 @@ def _load_query_inputs(f_post_h5, needed_ims, i_use_key='i_use'):
             raise KeyError("Dataset '/%s' not found in '%s'. 2-D integer datasets in the file: %s"
                            % (i_use_key, f_post_h5, cand))
         i_use = f[i_use_key][:]
+        skip = _not_inverted(f, i_use_key)
         f_prior_h5 = str(f.attrs.get('f5_prior', ''))
         f_data_h5 = str(f.attrs.get('f5_data', ''))
         X = f['UTMX'][:] if 'UTMX' in f else None
@@ -263,7 +311,7 @@ def _load_query_inputs(f_post_h5, needed_ims, i_use_key='i_use'):
             is_discrete = bool(f[key].attrs.get('is_discrete', 0))
         prior_models[im] = (M, z, is_discrete)
 
-    return i_use, X, Y, prior_models, N_data, N_post
+    return i_use, X, Y, prior_models, N_data, N_post, skip
 
 
 def _build_scalar_vals(prior_models, idx):
@@ -334,7 +382,8 @@ def query_probability(f_post_h5, query_dict, i_use_key='i_use'):
     Returns
     -------
     P : ndarray (N_data,)
-        Probability [0, 1] for each data location.
+        Probability [0, 1] for each data location. NaN at locations that were not
+        inverted (e.g. outside ``ip_range``), when ``i_use_key='i_use'``.
     meta : dict
         Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_query'.
 
@@ -357,12 +406,15 @@ def query_probability(f_post_h5, query_dict, i_use_key='i_use'):
 
     q_c = {'constraints': query_dict['constraints']}
     needed_ims = _query_needed_ims(q_c)
-    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
+    i_use, X, Y, prior_models, N_data, N_post, skip = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
 
-    P = np.zeros(N_data)
+    P = np.full(N_data, np.nan)
     i_use_query = []
     for i in tqdm(range(N_data), desc='Evaluating probability query', unit='location'):
         idx = i_use[i]
+        if skip[i]:
+            i_use_query.append(idx[:0])
+            continue
         _, valid = _query_values(prior_models, q_c, idx)
         P[i] = valid.mean()
         i_use_query.append(idx[valid])
@@ -403,7 +455,8 @@ def query_percentile(f_post_h5, query_dict, i_use_key='i_use'):
     Returns
     -------
     percentile_values : ndarray (N_data, n_percentiles)
-        Requested percentile values for each data location.
+        Requested percentile values for each data location. NaN at locations that
+        were not inverted (e.g. outside ``ip_range``), when ``i_use_key='i_use'``.
     meta : dict
         Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_key', 'percentiles'.
 
@@ -426,12 +479,14 @@ def query_percentile(f_post_h5, query_dict, i_use_key='i_use'):
 
     percentiles = query_dict.get('percentiles', [5, 50, 95])
     needed_ims = _query_needed_ims(query_dict)
-    i_use, X, Y, prior_models, N_data, N_post = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
+    i_use, X, Y, prior_models, N_data, N_post, skip = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
 
     n_pct = len(percentiles)
-    result = np.zeros((N_data, n_pct))
+    result = np.full((N_data, n_pct), np.nan)
 
     for i in tqdm(range(N_data), desc='Evaluating percentile query', unit='location'):
+        if skip[i]:
+            continue
         values, valid = _query_values(prior_models, query_dict, i_use[i])
         result[i, :] = np.percentile(values * valid, percentiles)
 
@@ -529,9 +584,10 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
         column to the right of the probability map. The query text appears at the
         top and the interpretation below. Default False.
     hardcopy : bool or str, optional
-        Save the probability map figure. If True, saves as 'query_plot.png'.
-        If a string, uses that as the filename (a '.png' extension is appended
-        if the string has no extension). Default False.
+        Save the figure in the current folder. If True, the name is made from
+        f_post_h5 or f_prior_h5. If a string, it is the filename: ':' and '/' are
+        replaced by '_', and '.png' is appended if it has no image extension.
+        Default False.
     **kwargs
         All remaining keyword arguments are forwarded to :func:`plot_xy`, giving
         full control over ``cmap``, ``clim``, ``uselog``, ``colorbar``,
@@ -547,7 +603,7 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
     >>> query_plot(P, meta, ip=1000, query_dict=query_def, f_post_h5='posterior.h5')
     >>> query_plot(P, meta, ip=1000, query_dict=query_def, f_prior_h5='prior.h5')
     >>> # With LLM query text and interpretation:
-    >>> query_dict, interp = ig.query_from_text(text, f_prior_h5)
+    >>> query_dict, interp, prompt = ig.query_from_text(text, f_prior_h5)
     >>> P, meta = ig.query(f_post_h5, query_dict)
     >>> ig.query_plot(P, meta, query_text=text, interpretation=interp)
     """
@@ -639,6 +695,9 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
         plt.tight_layout()
 
     # If ip provided and we have necessary data, plot detailed model view
+    if ip is not None and np.all(np.isnan(P[ip])):
+        print("query_plot: data point ip=%d was not inverted, nothing to plot" % ip)
+        return
     if ip is not None and query_dict is not None and f_prior_h5 is not None:
         # Load prior model for the first constraint
         im = query_dict['constraints'][0]['im']
@@ -837,7 +896,7 @@ def query_percentile_plot(percentile_values, meta, query_text=None, interpretati
         else:
             ax.plot(vals)
             ax.set_xlabel('Location index')
-        ax.set_title(f'P{pct}  (median={np.median(vals):.1f})')
+        ax.set_title(f'P{pct}  (median={np.nanmedian(vals):.1f})')
 
     if text_panel:
         tax = axes[0, n_pct]
@@ -1075,7 +1134,7 @@ def _build_llm_system_prompt(f_prior_h5, context=None):
                 lines.append("    (Class IDs not available in prior file)")
         else:
             lines = [f"  Model im={im}: {name} (CONTINUOUS), depth {depth_min:.1f}–{depth_max:.1f} m, {n_layers} layers"]
-            lines.append("    Use 'value_comparison' ('<' or '>') and 'value_threshold' for this model.")
+            lines.append("    Use 'value_comparison' ('<', '<=', '>' or '>=') and 'value_threshold' for this model.")
 
         model_sections.append('\n'.join(lines))
 
@@ -1167,9 +1226,9 @@ A constraint list contains one or more constraint objects combined with logical 
 |----------------------|-------------|-------------------|-------------------------------------|--------------------------------------------------|
 | im                   | int         | always            | 1, 2, 3, ...                        | Prior model index (see Available Models below)   |
 | classes              | list[int]   | discrete only     | class IDs from the model            | Match any of these class IDs (discrete models)   |
-| value_comparison     | str         | continuous only   | "<" or ">"                          | Compare model value against threshold            |
+| value_comparison     | str         | continuous only   | "<", "<=", ">" or ">="              | Compare model value against threshold            |
 | value_threshold      | float       | continuous only   | any float                           | Threshold for continuous value comparison        |
-| thickness_mode       | str         | depth models only | "cumulative" or "first_occurrence"  | How to aggregate thickness of matching layers    |
+| thickness_mode       | str         | depth models only | "cumulative", "first_occurrence" or "from_surface" | How to aggregate thickness of matching layers |
 | thickness_comparison | str         | depth models only | ">", "<", ">=", "<="                | Operator applied to the computed thickness       |
 | thickness_threshold  | float       | depth models only | any float (meters)                  | Thickness threshold in meters                    |
 | depth_min            | float       | optional          | any float                           | Upper boundary of depth interval [m]             |
@@ -1186,7 +1245,9 @@ A constraint list contains one or more constraint objects combined with logical 
 
 ### thickness_mode explained
 - "cumulative": sum the thickness of ALL matching layers within the depth interval
-- "first_occurrence": thickness of the FIRST contiguous block of matching layers
+- "first_occurrence": thickness of the FIRST contiguous block of matching layers, at ANY depth within the interval
+- "from_surface": thickness of the contiguous block of matching layers that STARTS at the surface (or at depth_min).
+  It is 0 if the top layer does not match. Use this for overburden, cover and top layers.
 
 ### Scalar models (marked SCALAR or SCALAR-DISCRETE above)
 These store a single value per realization, not a depth profile. For scalar models:
@@ -1206,9 +1267,9 @@ It uses the same fields as a constraint, minus: thickness_comparison, thickness_
 |------------------|-----------|-------------------|-------------------------------------|-----------------------------------------------|
 | im               | int       | always            | 1, 2, 3, ...                        | Prior model index                             |
 | classes          | list[int] | DISCRETE only     | class IDs from the model            | Thickness of these classes is measured        |
-| value_comparison | str       | CONTINUOUS only   | "<" or ">"                          | Condition on value before measuring thickness |
+| value_comparison | str       | CONTINUOUS only   | "<", "<=", ">" or ">="              | Condition on value before measuring thickness |
 | value_threshold  | float     | CONTINUOUS only   | any float                           | Threshold for the value condition             |
-| thickness_mode   | str       | depth models only | "cumulative" or "first_occurrence"  | How to aggregate thickness                    |
+| thickness_mode   | str       | depth models only | "cumulative", "first_occurrence" or "from_surface" | How to aggregate thickness     |
 | depth_min        | float     | optional          | any float                           | Upper depth boundary [m]                      |
 | depth_max        | float     | optional          | any float                           | Lower depth boundary [m]                      |
 | depth_max_im     | int       | optional          | SCALAR model im                     | Per-realization depth_max from scalar model   |
@@ -1296,17 +1357,17 @@ Query: "Probability that clay > 5 m within 0–20 m AND resistivity > 500 ohm-m 
 }}
 ```
 
-### Example 4: First-occurrence with negation
-Query: "Probability that the first occurrence of clay at the surface is less than 3 m thick"
+### Example 4: Layer at the surface
+Query: "Probability that the clay layer at the surface is less than 3 m thick"
 ```json
 {{
-  "interpretation": "Probability that the first contiguous block of clay (class 2) starting from the surface is less than 3 m thick, within 0–30 m depth.",
+  "interpretation": "Probability that the block of clay (class 2) starting at the surface is less than 3 m thick (0 m if there is no clay at the surface), within 0–30 m depth.",
   "query_type": "probability",
   "constraints": [
     {{
       "im": 2,
       "classes": [2],
-      "thickness_mode": "first_occurrence",
+      "thickness_mode": "from_surface",
       "thickness_comparison": "<",
       "thickness_threshold": 3.0,
       "depth_min": 0.0,
@@ -1410,7 +1471,7 @@ Query: "What is the total volume of Sand and Grus within the top 30 m?"
 Query: "How much Sand and Grus can be extracted where the overburden is less than 2 m thick?"
 ```json
 {{
-  "interpretation": "P5/P50/P95 of the total volume of Sand (class 1) and Grus (class 2), counted only where the first block of other material from the surface (the overburden) is less than 2 m thick.",
+  "interpretation": "P5/P50/P95 of the total volume of Sand (class 1) and Grus (class 2), counted only where the block of other material starting at the surface (the overburden) is less than 2 m thick.",
   "query_type": "volume",
   "metric": {{
     "im": 2,
@@ -1422,7 +1483,7 @@ Query: "How much Sand and Grus can be extracted where the overburden is less tha
     {{
       "im": 2,
       "classes": [3, 4, 5],
-      "thickness_mode": "first_occurrence",
+      "thickness_mode": "from_surface",
       "thickness_comparison": "<",
       "thickness_threshold": 2.0,
       "depth_min": 0.0,
@@ -2269,7 +2330,8 @@ def find_coherent_area(X, Y, P, p_min, X_center=None, Y_center=None, max_area_m2
     # Drop edge-affected soundings: they can neither seed nor join a region.
     good, _, _ = flag_edge_cells(X, Y, vor, cells, boundary,
                                  edge_buffer=edge_buffer, k=cell_area_k, elong_max=elong_max)
-    P_eff = np.where(good, P, -np.inf)
+    good_P = good & np.isfinite(P)       # P is NaN where there is no posterior
+    P_eff = np.where(good_P, P, -np.inf)
 
     # Resolve the seed: explicit index, nearest kept sounding to the requested
     # center, or (default) the highest-probability kept sounding.
@@ -2277,8 +2339,10 @@ def find_coherent_area(X, Y, P, p_min, X_center=None, Y_center=None, max_area_m2
         seed = int(seed_index)
         if not good[seed]:
             raise ValueError("seed_index %d is an edge-affected (dropped) sounding" % seed)
+        if not good_P[seed]:
+            raise ValueError("seed_index %d has no probability (P is NaN)" % seed)
     elif X_center is not None:
-        cand = np.where(good)[0]
+        cand = np.where(good_P)[0]
         seed = int(cand[np.argmin((X[cand] - X_center) ** 2 + (Y[cand] - Y_center) ** 2)])
     else:
         seed = int(np.nanargmax(P_eff))
@@ -2384,6 +2448,9 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
 
     For the same ``i_use_key`` both methods give the same mean.
 
+    With ``i_use_key='i_use'``, soundings that were not inverted (e.g. outside
+    ``ip_range``) are left out: their area is not part of the total.
+
     Parameters
     ----------
     f_post_h5 : str
@@ -2424,7 +2491,8 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
         ``method='sounding'``), ``mean``, ``percentiles``, ``method``,
         ``i_use_key``, ``unit`` ('m3', 'm2' or 'value*m2' for a scalar
         metric), ``mask``, ``cell_area``, ``area_m2`` (summed area of the
-        selected soundings), ``n_sounding``, ``N_real``.
+        soundings used), ``n_sounding`` (soundings used), ``n_not_inverted``
+        (selected, but left out), ``N_real``.
 
     Examples
     --------
@@ -2449,9 +2517,14 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
     percentiles = list(percentiles)
 
     needed_ims = _query_needed_ims(query_dict)
-    i_use, X, Y, prior_models, N_data, N_real = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
+    i_use, X, Y, prior_models, N_data, N_real, skip = _load_query_inputs(f_post_h5, needed_ims, i_use_key)
     mask, cell_area = _resolve_volume_area(area, X, Y, N_data, hull_ratio=hull_ratio)
+    n_not_inverted = int(np.sum(mask & skip & (cell_area > 0)))
+    mask = mask & ~skip
     isel = np.where(mask & (cell_area > 0))[0]
+    if n_not_inverted > 0 and showInfo > 0:
+        print("query_volume: %d soundings that were not inverted are left out, and their area "
+              "is not part of the total" % n_not_inverted)
 
     if 'metric' in query_dict:
         _, z_m, _ = prior_models[query_dict['metric']['im']]
@@ -2476,12 +2549,16 @@ def query_volume(f_post_h5, query_dict, area=None, method='sounding', i_use_key=
     else:
         mean = float(V_real[0])
         V_real = None
+    if isel.size == 0 and n_not_inverted > 0:      # unknown, not 0
+        mean = np.nan
+        V_pct = np.full(len(percentiles), np.nan)
 
     meta = {
         'V_real': V_real, 'mean': mean, 'percentiles': percentiles,
         'method': method, 'i_use_key': i_use_key, 'unit': unit,
         'mask': mask, 'cell_area': cell_area,
         'area_m2': float(cell_area[isel].sum()), 'n_sounding': int(isel.size),
+        'n_not_inverted': n_not_inverted,
         'N_real': int(N_real),
     }
     if showInfo > 0:

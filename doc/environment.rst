@@ -80,9 +80,10 @@ See :doc:`prior_data`.
        ``method`` is not given. If unset, the first installed of anemone,
        ga-aem, simpeg is used.
    * - ``EM_FORWARD_DEVICE``
-     - ``cpu`` (default), ``cuda``
+     - ``cpu``, ``cuda``, ``mps``
      - Torch device used by the ``anemone`` forward method when ``device``
-       is not given. Ignored by the other methods.
+       is not given. If unset, a GPU is used when one is available, otherwise
+       the CPU. Ignored by the other methods.
 
 
 Rejection sampling and JAX / GPU
@@ -152,33 +153,3 @@ used, with the provider's usual variable.
      - URL, e.g. ``http://myserver:11434``
      - Ollama server to use for ``model='ollama...'``. Default
        ``http://localhost:11434``.
-
-
-Web interface (frontend)
-========================
-
-Only used by the web interface in ``frontend/`` (see ``frontend/README.md``).
-
-.. list-table::
-   :header-rows: 1
-   :widths: 32 23 45
-
-   * - Variable
-     - Values
-     - Effect
-   * - ``WB_WORKSPACE``, ``INTEGRATE_WORKSPACE``
-     - folder
-     - Working folder, when ``--workspace`` is not given (``WB_WORKSPACE``
-       first). Default: the current directory.
-   * - ``INTEGRATE_LLM_MODEL``
-     - LiteLLM model string, e.g. ``anthropic/claude-sonnet-4-6``
-     - Server-wide model for the Query page. Shown read-only in the page.
-   * - ``ANTHROPIC_API_KEY``, ``OLLAMA_API_KEY``
-     - API key
-     - If ``INTEGRATE_LLM_MODEL`` is unset, use Claude or Ollama with this
-       key on the server.
-   * - ``INTEGRATE_CLAUDE_MODEL``, ``INTEGRATE_OLLAMA_MODEL``
-     - LiteLLM model string
-     - Model used with ``ANTHROPIC_API_KEY`` / ``OLLAMA_API_KEY``
-       (defaults ``anthropic/claude-sonnet-4-6`` and
-       ``ollama_chat/qwen3:latest``).

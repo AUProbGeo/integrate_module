@@ -108,7 +108,7 @@ Constraint Fields
    * - ``value_comparison``
      - str
      - CONTINUOUS / SCALAR
-     - ``"<"`` or ``">"``
+     - ``"<"``, ``"<="``, ``">"`` or ``">="``
      - Compare model value against threshold
    * - ``value_threshold``
      - float
@@ -118,7 +118,7 @@ Constraint Fields
    * - ``thickness_mode``
      - str
      - depth models only
-     - ``"cumulative"`` or ``"first_occurrence"``
+     - ``"cumulative"``, ``"first_occurrence"`` or ``"from_surface"``
      - How to aggregate thickness of matching layers
    * - ``thickness_comparison``
      - str
@@ -162,7 +162,14 @@ Constraint Fields
     Sum the thickness of **all** matching layers within the depth interval.
 
 ``"first_occurrence"``
-    Thickness of the **first** contiguous run of matching layers.
+    Thickness of the **first** contiguous run of matching layers, at any depth
+    within the interval.
+
+``"from_surface"``
+    Thickness of the contiguous run of matching layers that **starts at the
+    surface** (or at ``depth_min``). It is 0 if the top layer does not match. Use
+    this for overburden: with ``"first_occurrence"``, a clay layer below sand at
+    the surface would count as overburden.
 
 
 Model Types
@@ -188,7 +195,8 @@ Cross-model depth bounds
     model.  For each realization, the value of that scalar model is used as
     the maximum / minimum depth of the interval.  This enables constraints like "Sand
     above the water table" where the depth cutoff varies per realization.
-    These may be combined with fixed ``depth_min`` / ``depth_max``.
+    These may be combined with fixed ``depth_min`` / ``depth_max``: the tighter
+    of the two bounds is then used for each realization.
 
 
 Percentile Query Format
@@ -235,7 +243,7 @@ overburden is less than 2 m thick:
     query = {
         "metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"},
         "constraints": [
-            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "first_occurrence",
+            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "from_surface",
              "thickness_comparison": "<", "thickness_threshold": 2.0}
         ],
         "percentiles": [5, 50, 95]
@@ -316,6 +324,7 @@ Executing a Probability Query
 
 .. code-block:: python
 
+    import numpy as np
     import integrate as ig
 
     P, meta = ig.query_probability(f_post_h5, query)
@@ -323,13 +332,14 @@ Executing a Probability Query
     P, meta = ig.query(f_post_h5, query)
 
     print(f"N locations : {meta['N_data']}")
-    print(f"Mean P      : {P.mean():.3f}")
+    print(f"Mean P      : {np.nanmean(P):.3f}")
 
 **Returns:**
 
 ``P``
     ``ndarray`` of shape ``(N_data,)`` — probability [0, 1] for each survey
-    data point.
+    data point. NaN for data points that were not inverted (see
+    :ref:`query_not_inverted`).
 
 ``meta``
     Dict with keys ``'X'``, ``'Y'``, ``'N_data'``, ``'N_post'``,
@@ -346,13 +356,14 @@ Executing a Percentile Query
     # or equivalently:
     pct_values, meta = ig.query(f_post_h5, query)
 
-    print(f"Median Sand+Grus thickness: {pct_values[:, 1].mean():.1f} m")
+    print(f"Median Sand+Grus thickness: {np.nanmean(pct_values[:, 1]):.1f} m")
 
 **Returns:**
 
 ``pct_values``
     ``ndarray`` of shape ``(N_data, n_percentiles)`` — one column per
-    requested percentile, one row per survey location.
+    requested percentile, one row per survey location. NaN for locations that
+    were not inverted (see :ref:`query_not_inverted`).
 
 ``meta``
     Dict with keys ``'X'``, ``'Y'``, ``'N_data'``, ``'N_post'``,
@@ -386,6 +397,21 @@ not matter for per-sounding answers, but it does matter for totals over many
 soundings (see :ref:`query_volume`). 3D realizations, where neighbouring
 soundings are correlated, can be made with ``integrate_jointsim`` (in
 development), which writes them to ``/i_use_3d``.
+
+.. _query_not_inverted:
+
+Soundings that were not inverted
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When only a part of the survey was inverted (``ip_range`` in
+``ig.integrate_rejection``), the other soundings have no posterior. ``ig.query``
+returns NaN for them, and ``ig.query_volume`` leaves them out: their area is not
+part of the total, and ``meta['n_not_inverted']`` tells how many there were. Use
+``np.nanmean`` etc. for averages over soundings.
+
+This applies to ``i_use_key='i_use'``. Other realization sets, such as
+``/i_use_3d``, can hold values simulated from the neighbouring soundings, and are
+used as they are.
 
 
 .. _query_volume:
@@ -488,7 +514,8 @@ To combine several areas, sum ``meta['V_real']`` over the areas (with
     for ``method='sounding'``), ``'mean'``, ``'percentiles'``, ``'method'``,
     ``'i_use_key'``, ``'unit'`` (``'m3'``, ``'m2'``, or ``'value*m2'`` for a
     SCALAR metric), ``'mask'``, ``'cell_area'``, ``'area_m2'`` (summed area of
-    the soundings used), ``'n_sounding'``, ``'N_real'``.
+    the soundings used), ``'n_sounding'``, ``'n_not_inverted'`` (soundings left
+    out), ``'N_real'``.
 
 
 Visualising Results
@@ -602,7 +629,7 @@ Example 3: Multi-Constraint AND
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 *Probability that Sand and Grus together exceed 20 m within 0–30 m depth
-AND the first Sand/Grus layer at the top is at least 3 m thick.*
+AND the Sand/Grus layer at the surface is at least 3 m thick.*
 
 Both constraints must hold simultaneously.
 
@@ -622,7 +649,7 @@ Both constraints must hold simultaneously.
             {
                 "im": 2,
                 "classes": [1, 2],          # Sand or Grus; negate flips the test below
-                "thickness_mode": "first_occurrence",
+                "thickness_mode": "from_surface",
                 "thickness_comparison": "<",
                 "thickness_threshold": 3.0,
                 "depth_min": 0.0,
@@ -784,7 +811,7 @@ likely, with the P5–P95 range from 3D realizations.*
     query = {
         "metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"},
         "constraints": [
-            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "first_occurrence",
+            {"im": 2, "classes": [1, 2, 3, 4], "thickness_mode": "from_surface",
              "thickness_comparison": "<", "thickness_threshold": 2.0}]
     }
     V_pct, meta_v = ig.query_volume(f_post_h5, query, area=AREA,

@@ -95,8 +95,7 @@ ig.plot_T_EV(f_post_h5, pl='EV', hardcopy=hardcopy)
 # find index id of data points wher LINE==1000
 #i_plot= np.where( np.abs(LINE-1200)<1  )[0]
 #ig.plot_profile(f_post_h5, i1=i_plot[0], i2=i_plot[-1], im=1)
-ig.plot_profile(f_post_h5, i_plot=10000, i2=14000, im=1, hardcopy=hardcopy)
-#ig.plot_profile(f_post_h5, i_plot=0, i2=2000, im=2)h yg sa
+ig.plot_profile(f_post_h5, i1=10000, i2=14000, im=1, hardcopy=hardcopy)
 # %%
 
 # Plot a 2D feature: Resistivity in layer 10
@@ -109,12 +108,9 @@ plt.show()
 
 #ig.plot_feature_2d(f_post_h5,im=1,iz=80,key='Median')
 
-try:
-    # Plot a 2D feature: The number of layers
-    ig.plot_feature_2d(f_post_h5,im=2,iz=0,key='Mean', title_text = 'Number of layers', uselog=0, clim=[1,6], cmap='jet', s=1, hardcopy=hardcopy)
-    plt.show()
-except:
-    pass
+# Plot a 2D feature: The number of layers (/M3)
+ig.plot_feature_2d(f_post_h5,im=3,iz=0,key='Mean', title='Number of layers', uselog=0, clim=[1,6], cmap='jet', s=1, hardcopy=hardcopy)
+plt.show()
 
 # %%
 # f_csv, f_point_csv = ig.post_to_csv(f_post_h5)
