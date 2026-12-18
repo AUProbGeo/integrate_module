@@ -30,10 +30,18 @@ line (``python integrate_cases.py HALD``) or with the environment variable
 ``CASE`` (``CASE=HALD python integrate_cases.py``). The environment variable
 ``N_PRIOR`` sets the number of prior realizations.
 
+The data are the averaged data ('AVG', default) or the raw data ('RAW'), set in
+section 0, as the second command-line argument (``python integrate_cases.py
+HALD RAW``) or with the environment variable ``DATA_TYPE``. RAW data are not
+available for ESBJERG, GRUSGRAV and SOENDER_FELDING. The data type is part of
+the names of the data and posterior files (and of the figures made from them).
+The prior and prior data do not depend on it, so AVG and RAW runs share them.
+
 To run all cases, or some of them, use ``run_all_cases.py`` in this folder::
 
     python run_all_cases.py                     # all cases
     python run_all_cases.py HALD OERUM --N 50000
+    python run_all_cases.py HALD OERUM --data RAW
 
 Each case is run in its own folder ``CASE_<case>``.
 """
@@ -85,27 +93,37 @@ if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
 N = 2_000_000  # number of prior realizations (use e.g. 50_000 for a quick run)
 N = int(os.environ.get('N_PRIOR', N))  # set by e.g. run_all_cases.py --N 50000
 
+data_type = 'AVG'  # 'AVG' (averaged data) or 'RAW' (raw data)
+data_type = os.environ.get('DATA_TYPE', data_type)  # set by e.g. run_all_cases.py --data RAW
+if len(sys.argv) > 2 and not sys.argv[2].startswith('-'):
+    data_type = sys.argv[2]
+data_type = data_type.upper()
+if data_type not in ('AVG', 'RAW'):
+    raise ValueError("The data type must be 'AVG' or 'RAW', not %r" % data_type)
+if data_type == 'RAW' and case in ['ESBJERG', 'GRUSGRAV', 'SOENDER_FELDING']:
+    raise ValueError('No RAW data are available for %s; use AVG' % case)
+
 # Compute times of all runs are added to this file, in the folder the run starts in
 f_timing = os.path.abspath('TIMING_integrate_cases.csv')
 
 # Work in a folder of its own, as several cases use GEX files with the same name
 os.makedirs('CASE_%s' % case, exist_ok=True)
 os.chdir('CASE_%s' % case)
-print('Case: %s' % case)
+print('Case: %s, %s data' % (case, data_type))
 
 # %% [markdown]
 # 1\. Case settings
 # -----------------
 #
 # ``ig.get_case_data`` downloads the files of the case. ``data_groups`` lists,
-# for each GEX file, the data files measured with it. ``Xl``, ``Yl`` are the start
+# for each GEX file, the data files measured with it (AVG or RAW). ``Xl``, ``Yl`` are the start
 # and end point of the resistivity profile plotted in section 6.
 
 # %%
 if case == 'DAUGAARD':
     files = ig.get_case_data(case=case)
     data_groups = [
-        ('TX07_20231016_2x4_RC20-33.gex', ['DAUGAARD_AVG.h5']),
+        ('TX07_20231016_2x4_RC20-33.gex', ['DAUGAARD_%s.h5' % data_type]),
     ]
     Xl, Yl = [542930, 545200], [6176420, 6174580]  # start and end point of the profile (UTM)
 
@@ -131,28 +149,28 @@ elif case == 'GRUSGRAV':
 elif case == 'FANGEL':
     files = ig.get_case_data(case=case)
     data_groups = [
-        ('TX07_20230828_2x4_RC20-33.gex', ['FANGEL_AVG.h5']),
+        ('TX07_20230828_2x4_RC20-33.gex', ['FANGEL_%s.h5' % data_type]),
     ]
     Xl, Yl = [581170, 582990], [6127400, 6130960]  # start and end point of the profile (UTM)
 
 elif case == 'HALD':
     files = ig.get_case_data(case=case)
     data_groups = [
-        ('TX07_20230731_2x4_RC20-33.gex', ['HALD_AVG.h5']),
+        ('TX07_20230731_2x4_RC20-33.gex', ['HALD_%s.h5' % data_type]),
     ]
     Xl, Yl = [565690, 567720], [6268940, 6272080]  # start and end point of the profile (UTM)
 
 elif case == 'OERUM':
     files = ig.get_case_data(case=case)
     data_groups = [
-        ('TX07_20240802_2x4_RC20-39.gex', ['OERUM_AVG.h5']),
+        ('TX07_20240802_2x4_RC20-39.gex', ['OERUM_%s.h5' % data_type]),
     ]
     Xl, Yl = [532760, 536160], [6258410, 6258050]  # start and end point of the profile (UTM)
 
 elif case == 'HJOELLUND':
     files = ig.get_case_data(case=case)
     data_groups = [
-        ('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex', ['HJOELLUND_AVG.h5']),
+        ('TX07_20241014_2x4_RC20_33_and_57_EksternGPS.gex', ['HJOELLUND_%s.h5' % data_type]),
     ]
     Xl, Yl = [520770, 521170], [6210910, 6213430]  # start and end point of the profile (UTM)
 
@@ -160,8 +178,8 @@ elif case == 'HADERUP':
     # 2 surveys with each their own GEX file (39 and 40 gates)
     files = ig.get_case_data(case=case, loadType='gex')
     data_groups = [
-        ('TX07_20240802_2x4_RC20-39.gex', ['HADERUP_TX07_20240802_2x4_RC20-39_AVG.h5']),
-        ('TX07_20241202_2x4_RC20_57.gex', ['HADERUP_TX07_20241202_2x4_RC20_57_AVG.h5']),
+        ('TX07_20240802_2x4_RC20-39.gex', ['HADERUP_TX07_20240802_2x4_RC20-39_%s.h5' % data_type]),
+        ('TX07_20241202_2x4_RC20_57.gex', ['HADERUP_TX07_20241202_2x4_RC20_57_%s.h5' % data_type]),
     ]
     Xl, Yl = [497330, 500130], [6249150, 6251180]  # start and end point of the profile (UTM)
 
@@ -189,6 +207,10 @@ elif case == 'SOENDER_FELDING':
 else:
     raise ValueError('Unknown case %s' % case)
 
+# Download the data files that are not downloaded yet (e.g. the RAW data)
+ig.get_case_data(case=case, filelist=[f for file_gex, f_data_files in data_groups
+                                      for f in f_data_files])
+
 # %% [markdown]
 # 2\. Data
 # --------
@@ -201,7 +223,7 @@ else:
 # %%
 f_data_groups = []
 for file_gex, f_data_files in data_groups:
-    f_data_group_h5 = '%s_%s_data.h5' % (case, os.path.splitext(file_gex)[0])
+    f_data_group_h5 = '%s_%s_%s_data.h5' % (case, data_type, os.path.splitext(file_gex)[0])
     if f_data_files[0].lower().endswith('.xyz'):
         ig.xyz_to_h5(f_data_files, file_gex, f_data_h5=f_data_group_h5, showInfo=-1)
     else:
@@ -209,7 +231,7 @@ for file_gex, f_data_files in data_groups:
     f_data_groups.append(f_data_group_h5)
 
 f_data_h5 = ig.merge_data(f_data_groups, data_type_per_file=True,
-                          f_data_merged_h5='DATA_%s.h5' % case, showInfo=1)
+                          f_data_merged_h5='DATA_%s_%s.h5' % (case, data_type), showInfo=1)
 
 # The soundings of each data type
 DATA = ig.load_data(f_data_h5)
@@ -281,7 +303,7 @@ for id in range(1, len(data_groups) + 1):
 # %%
 t0 = time.time()
 f_post_h5 = ig.integrate_rejection(f_prior_data_h5, f_data_h5,
-                                   f_post_h5='POST_%s_N%d.h5' % (case, N),
+                                   f_post_h5='POST_%s_%s_N%d.h5' % (case, data_type, N),
                                    autoT=1, showInfo=0)
 t_inversion = time.time() - t0
 
@@ -344,7 +366,7 @@ plt.show()
 
 # %%
 t_total = time.time() - t_start
-print('Compute time for %s, N=%d:' % (case, N))
+print('Compute time for %s (%s data), N=%d:' % (case, data_type, N))
 print('  a) prior models : %8.1f s%s' % (t_prior, ' (reused)' if prior_reused else ''))
 print('  b) prior data   : %8.1f s%s' % (t_prior_data, ' (reused)' if prior_data_reused else ''))
 print('  c) inversion    : %8.1f s' % t_inversion)
@@ -354,10 +376,10 @@ write_header = not os.path.exists(f_timing)
 with open(f_timing, 'a') as f:
     if write_header:
         f.write('date,case,N,n_soundings,n_gex,EM_FORWARD_METHOD,EM_FORWARD_DEVICE,REJECTION_BACKEND,'
-                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused\n')
-    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d\n' % (
+                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused,data_type\n')
+    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s\n' % (
         time.strftime('%Y-%m-%d %H:%M:%S'), case, N, len(X), len(data_groups),
         os.environ.get('EM_FORWARD_METHOD', 'default'), os.environ.get('EM_FORWARD_DEVICE', 'default'),
         os.environ.get('REJECTION_BACKEND', 'numpy'),
-        t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused))
+        t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused, data_type))
 print('Compute time added to %s' % f_timing)

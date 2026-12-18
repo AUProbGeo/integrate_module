@@ -2,19 +2,20 @@
 Run integrate_cases.py for all case studies, or for some of them.
 
 Each case is run as its own process, with the environment variable ``CASE``
-set. The output is shown and also written to ``CASE_<case>/integrate_cases.log``.
+set. The output is shown and also written to ``CASE_<case>/integrate_cases_<AVG|RAW>.log``.
 A case that fails does not stop the other cases. A summary is printed at the end,
 with the compute time of the prior models, the prior data, the inversion and the
 whole run. integrate_cases.py also adds these to ``TIMING_integrate_cases.csv``.
 
-In Jupyter or an editor with ``# %%`` cells, set ``cases``, ``N`` and ``show``
-in the first cell and run the cells.
+In Jupyter or an editor with ``# %%`` cells, set ``cases``, ``N``, ``data_type``
+and ``show`` in the first cell and run the cells.
 
 From a shell::
 
     python run_all_cases.py                          # all cases
     python run_all_cases.py HALD OERUM               # some cases
     python run_all_cases.py --N 50000                # all cases, 50 000 prior realizations
+    python run_all_cases.py DAUGAARD HALD --data RAW # the RAW data (default: AVG)
     python run_all_cases.py --show                   # show the figures (each window blocks)
 
 The case folders are made in the current folder.
@@ -32,6 +33,7 @@ CASES = ['DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUN
 
 cases = CASES  # or e.g. cases = ['HALD', 'OERUM']
 N = None       # number of prior realizations; None: as set in integrate_cases.py
+data_type = 'AVG'  # 'AVG' or 'RAW' data (no RAW data for ESBJERG, GRUSGRAV, SOENDER_FELDING)
 show = False   # True: show the figures; False: only write them to files
 
 # %% From a shell, the settings above can be given on the command line
@@ -48,10 +50,12 @@ if not in_notebook:
                         help='cases to run (default: all): ' + ' '.join(CASES))
     parser.add_argument('--N', type=int, default=N,
                         help='number of prior realizations (default: as set in integrate_cases.py)')
+    parser.add_argument('--data', choices=['AVG', 'RAW'], default=data_type,
+                        help='use the averaged (AVG, default) or the raw (RAW) data')
     parser.add_argument('--show', action='store_true', default=show,
                         help='show the figures; by default they are only written to files')
     args = parser.parse_args()
-    cases, N, show = args.cases, args.N, args.show
+    cases, N, data_type, show = args.cases, args.N, args.data, args.show
 
 unknown = [case for case in cases if case not in CASES]
 if unknown:
@@ -69,15 +73,15 @@ if not script.exists():
 # %% Run the cases
 summary = []
 for case in cases:
-    env = dict(os.environ, CASE=case)
+    env = dict(os.environ, CASE=case, DATA_TYPE=data_type)
     if N is not None:
         env['N_PRIOR'] = str(N)
     if not show:
         env['MPLBACKEND'] = 'agg'  # plt.show() does not block
 
     os.makedirs('CASE_%s' % case, exist_ok=True)
-    f_log = os.path.join('CASE_%s' % case, 'integrate_cases.log')
-    print('=== %s: %s (log: %s)' % (case, script.name, f_log), flush=True)
+    f_log = os.path.join('CASE_%s' % case, 'integrate_cases_%s.log' % data_type)
+    print('=== %s, %s data: %s (log: %s)' % (case, data_type, script.name, f_log), flush=True)
 
     t0 = time.time()
     with open(f_log, 'w') as log:
@@ -96,12 +100,13 @@ for case in cases:
     timing = None
     if p.returncode == 0 and os.path.exists('TIMING_integrate_cases.csv'):
         with open('TIMING_integrate_cases.csv') as f:
-            rows = [row for row in csv.DictReader(f) if row['case'] == case]
+            rows = [row for row in csv.DictReader(f) if row['case'] == case
+                    and row.get('data_type') in (data_type, None)]
         timing = rows[-1] if rows else None
     summary.append((case, status, dt, timing))
 
 # %% Summary: compute time in seconds
-print('\nSummary (compute time in s; r: reused an existing file)')
+print('\nSummary, %s data (compute time in s; r: reused an existing file)' % data_type)
 print('  %-16s %-22s %9s %9s %9s %9s %9s' % ('case', 'status', 'N', 'prior', 'prior data',
                                              'inversion', 'total'))
 for case, status, dt, t in summary:
@@ -116,7 +121,7 @@ for case, status, dt, t in summary:
 
 n_failed = sum(status != 'OK' for _, status, _, _ in summary)
 if n_failed:
-    print('%d of %d case(s) failed; see the logs in CASE_<case>/integrate_cases.log'
+    print('%d of %d case(s) failed; see the logs in CASE_<case>/integrate_cases_<AVG|RAW>.log'
           % (n_failed, len(summary)))
 if not in_notebook:
     sys.exit(1 if n_failed else 0)
