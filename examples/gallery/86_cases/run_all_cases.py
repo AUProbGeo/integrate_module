@@ -24,6 +24,7 @@ From a shell::
 The case folders are made in the current folder.
 """
 # %%
+import codecs
 import csv
 import os
 import subprocess
@@ -112,11 +113,27 @@ for case in cases:
 
     t0 = time.time()
     with open(f_log, 'w') as log:
+        # Read bytes and pass the output on as it comes, with the carriage returns of the
+        # progress bars (tqdm) as they are: in text mode, Python turns each '\r' into a new
+        # line, so every update of a bar would be a line of its own. The log gets only the
+        # last state of each bar.
         p = subprocess.Popen([sys.executable, '-u', str(script)], env=env,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        for line in p.stdout:
-            sys.stdout.write(line)
-            log.write(line)
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
+        pending = ''
+        while True:
+            chunk = os.read(p.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            text = decoder.decode(chunk)
+            sys.stdout.write(text)
+            sys.stdout.flush()
+            *lines, pending = (pending + text).split('\n')
+            for line in lines:
+                parts = [part for part in line.split('\r') if part.strip()]
+                log.write((parts[-1] if parts else '') + '\n')
+        parts = [part for part in pending.split('\r') if part.strip()]
+        log.write(parts[-1] if parts else '')
         p.wait()
     dt = time.time() - t0
 
