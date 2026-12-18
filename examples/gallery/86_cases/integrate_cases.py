@@ -37,11 +37,19 @@ available for ESBJERG, GRUSGRAV and SOENDER_FELDING. The data type is part of
 the names of the data and posterior files (and of the figures made from them).
 The prior and prior data do not depend on it, so AVG and RAW runs share them.
 
+``NDATA_min`` (default None: all soundings) inverts only the soundings with at
+least ``NDATA_min`` data (gates with data, all data types together). Set it in
+section 0, as the third command-line argument (``python integrate_cases.py
+HALD RAW 20``) or with the environment variable ``NDATA_MIN``. The selected
+soundings are written to their own data file, and ``NDATA<NDATA_min>`` is added
+to the names of the data and posterior files.
+
 To run all cases, or some of them, use ``run_all_cases.py`` in this folder::
 
     python run_all_cases.py                     # all cases
     python run_all_cases.py HALD OERUM --N 50000
     python run_all_cases.py HALD OERUM --data RAW
+    python run_all_cases.py HALD OERUM --data RAW --ndata_min 20
 
 Each case is run in its own folder ``CASE_<case>``.
 """
@@ -103,13 +111,23 @@ if data_type not in ('AVG', 'RAW'):
 if data_type == 'RAW' and case in ['ESBJERG', 'GRUSGRAV', 'SOENDER_FELDING']:
     raise ValueError('No RAW data are available for %s; use AVG' % case)
 
+NDATA_min = None  # None: all soundings; e.g. 20: only the soundings with at least 20 data
+NDATA_min = os.environ.get('NDATA_MIN', NDATA_min)  # set by e.g. run_all_cases.py --ndata_min 20
+if len(sys.argv) > 3 and not sys.argv[3].startswith('-'):
+    NDATA_min = sys.argv[3]
+if NDATA_min is not None:
+    NDATA_min = int(NDATA_min)
+
+# The data type, and NDATA_min if set, are part of the names of the data and posterior files
+data_label = data_type if NDATA_min is None else '%s_NDATA%d' % (data_type, NDATA_min)
+
 # Compute times of all runs are added to this file, in the folder the run starts in
 f_timing = os.path.abspath('TIMING_integrate_cases.csv')
 
 # Work in a folder of its own, as several cases use GEX files with the same name
 os.makedirs('CASE_%s' % case, exist_ok=True)
 os.chdir('CASE_%s' % case)
-print('Case: %s, %s data' % (case, data_type))
+print('Case: %s, %s data, NDATA_min=%s' % (case, data_type, NDATA_min))
 
 # %% [markdown]
 # 1\. Case settings
@@ -233,6 +251,35 @@ for file_gex, f_data_files in data_groups:
 f_data_h5 = ig.merge_data(f_data_groups, data_type_per_file=True,
                           f_data_merged_h5='DATA_%s_%s.h5' % (case, data_type), showInfo=1)
 
+# %% [markdown]
+# If ``NDATA_min`` is set, only the soundings with at least ``NDATA_min`` data are
+# used. They are copied to a data file of their own: every dataset with one row per
+# sounding (d_obs, d_std, i_use, UTMX, ...) keeps the selected rows, and the rest
+# (e.g. the gate indices and the GEX file) is copied as it is.
+
+# %%
+if NDATA_min is not None:
+    n_data = np.sum(ig.get_number_of_data(f_data_h5), axis=0)  # data per sounding, all data types
+    ii_use = np.where(n_data >= NDATA_min)[0]
+    print('%d of %d soundings have at least %d data' % (len(ii_use), len(n_data), NDATA_min))
+    if len(ii_use) == 0:
+        raise ValueError('No sounding has %d data or more (at most %d); use a smaller NDATA_min'
+                         % (NDATA_min, np.max(n_data)))
+
+    f_data_all_h5 = f_data_h5
+    f_data_h5 = 'DATA_%s_%s.h5' % (case, data_label)
+    with h5py.File(f_data_all_h5, 'r') as f_in, h5py.File(f_data_h5, 'w') as f_out:
+        def copy_selected(name, obj):
+            if isinstance(obj, h5py.Group):
+                f_out.create_group(name)
+            elif obj.ndim > 0 and obj.shape[0] == len(n_data) and not name.endswith(('i_lm', 'i_hm')):
+                f_out.create_dataset(name, data=obj[:][ii_use])  # one row per sounding
+            else:
+                f_out.create_dataset(name, data=obj[()])
+            f_out[name].attrs.update(obj.attrs)
+        f_in.visititems(copy_selected)
+        f_out.attrs.update(f_in.attrs)
+
 # The soundings of each data type
 DATA = ig.load_data(f_data_h5)
 ii_groups = [np.where(i_use[:, 0] == 1)[0] for i_use in DATA['i_use']]
@@ -303,7 +350,7 @@ for id in range(1, len(data_groups) + 1):
 # %%
 t0 = time.time()
 f_post_h5 = ig.integrate_rejection(f_prior_data_h5, f_data_h5,
-                                   f_post_h5='POST_%s_%s_N%d.h5' % (case, data_type, N),
+                                   f_post_h5='POST_%s_%s_N%d.h5' % (case, data_label, N),
                                    autoT=1, showInfo=0)
 t_inversion = time.time() - t0
 
@@ -366,7 +413,7 @@ plt.show()
 
 # %%
 t_total = time.time() - t_start
-print('Compute time for %s (%s data), N=%d:' % (case, data_type, N))
+print('Compute time for %s (%s data, NDATA_min=%s), N=%d:' % (case, data_type, NDATA_min, N))
 print('  a) prior models : %8.1f s%s' % (t_prior, ' (reused)' if prior_reused else ''))
 print('  b) prior data   : %8.1f s%s' % (t_prior_data, ' (reused)' if prior_data_reused else ''))
 print('  c) inversion    : %8.1f s' % t_inversion)
@@ -376,10 +423,11 @@ write_header = not os.path.exists(f_timing)
 with open(f_timing, 'a') as f:
     if write_header:
         f.write('date,case,N,n_soundings,n_gex,EM_FORWARD_METHOD,EM_FORWARD_DEVICE,REJECTION_BACKEND,'
-                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused,data_type\n')
-    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s\n' % (
+                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused,data_type,ndata_min\n')
+    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%s\n' % (
         time.strftime('%Y-%m-%d %H:%M:%S'), case, N, len(X), len(data_groups),
         os.environ.get('EM_FORWARD_METHOD', 'default'), os.environ.get('EM_FORWARD_DEVICE', 'default'),
         os.environ.get('REJECTION_BACKEND', 'numpy'),
-        t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused, data_type))
+        t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused, data_type,
+        '' if NDATA_min is None else NDATA_min))
 print('Compute time added to %s' % f_timing)
