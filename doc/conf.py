@@ -97,8 +97,9 @@ sphinx_gallery_conf = {
     'examples_dirs': '../examples/gallery',
     'gallery_dirs': 'auto_examples',
     'filename_pattern': _filename_pattern,
-    # A helper imported by the rawmaterial examples, not an example itself.
-    'ignore_pattern': r'integrate_rawmaterial_utils\.py|run_all_cases\.py',
+    # Not examples: a helper imported by the rawmaterial examples, and the scripts
+    # that run the examples.
+    'ignore_pattern': r'integrate_rawmaterial_utils\.py|run_all_cases\.py|gallery_run_all\.py',
     'subsection_order': ExplicitOrder([
         '../examples/gallery/10_getting_started',
         '../examples/gallery/20_workflow',
