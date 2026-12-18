@@ -2,12 +2,20 @@
 Daugaard: probabilistic raw-material assessment with INTEGRATE
 ==============================================================
 
-WSP previously assessed raw-material (sand/gravel) potential at three
-target sub-areas in Daugaard ("Delområde 1/2/3") using a **sequential,
-deterministic** workflow: invert the tTEM data to a single best-fit
-resistivity model, interpret lithology, and hand-estimate overburden and
-raw-material volumes per sub-area (WSP's results, from
+The råstofundersøgelse (raw-material survey, carried out by WSP) assessed
+the raw-material (sand/gravel) potential at three hand-drawn sub-areas in
+Daugaard ("Delområde 1/2/3") with a **traditional, deterministic**
+workflow: invert the tTEM data to a single best-fit resistivity model (the
+traditional inversion), interpret lithology, and hand-estimate overburden
+and raw-material volumes per sub-area (from
 ``Sdr Felding og Daugard til Integrate.pptx``).
+
+Naming convention in the figures (the same as in the BLOK 2 presentation):
+the deterministic estimate is "Råstofkortlægning"
+(``REFERENCE_LABEL``), its sub-areas are "Delområde 1/2/3"
+(``SUBAREA_NAMES``), the deterministic least-squares tTEM inversion is the
+"traditional inversion" (Workbench), and areas grown from the posterior
+are "data-driven areas".
 
 This example redoes the assessment probabilistically, in a linear order:
 
@@ -22,9 +30,9 @@ This example redoes the assessment probabilistically, in a linear order:
    boreholes only, and tTEM + boreholes. This gives ``f_post_h5_list``
    (4 posteriors) from ``f_prior_h5_list`` (2 priors).
 6. Plot the posteriors, and compare the generic posterior with the
-   deterministic WorkBench inversion.
-7. Estimate the producible raw-material volume and compare it with
-   WSP's results.
+   traditional (deterministic) inversion from Workbench.
+7. Estimate the producible raw-material volume and compare it with the
+   råstofundersøgelse.
 
 Every expensive step writes to a fixed file name. With ``reuse_h5 = True``
 a step is skipped when its file already exists, so the script can be
@@ -36,10 +44,10 @@ the ``integrate_rawmaterial_utils`` helper module are found.
 """
 # %%
 try:
-    get_ipython()
-    get_ipython().run_line_magic('load_ext', 'autoreload')
-    get_ipython().run_line_magic('autoreload', '2')
-except Exception:
+    get_ipython() # type: ignore
+    get_ipython().run_line_magic('load_ext', 'autoreload') # type: ignore
+    get_ipython().run_line_magic('autoreload', '2') # type: ignore
+except Exception:  # noqa: BLE001
     pass
 
 # %%
@@ -50,6 +58,11 @@ import os
 # Trim JAX/XLA compile time on the first run. XLA_FLAGS is read when jax is
 # first imported (via `import integrate`), so this must come first.
 os.environ["XLA_FLAGS"] = "--xla_gpu_autotune_level=1 --xla_backend_optimization_level=1"
+# By default JAX reserves 75% of the GPU memory per process when it first uses
+# the GPU, so a second Python process (e.g. another interactive window) may
+# run out of GPU memory. Take GPU memory as needed instead (also read when jax
+# is first imported).
+os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
 
 # Choose the forward model (the default is ga-aem)
 #os.environ["EM_FORWARD_METHOD"] = "anemone"
@@ -63,20 +76,22 @@ os.environ["XLA_FLAGS"] = "--xla_gpu_autotune_level=1 --xla_backend_optimization
 
 
 import time
+
 import h5py
-import numpy as np
-import matplotlib.pyplot as plt
-import integrate as ig
 import integrate_rawmaterial_utils as rmu
+import matplotlib.pyplot as plt
+import numpy as np
+
+import integrate as ig
 
 hardcopy = True
 
 #N = 50_001
 N = 100_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
 N = 500_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
-#N = 2_000_000 
+N = 100_000 
 #N = 4_000_000
-#N = 5_000_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
+N = 5_000_000        # number of prior realizations (use e.g. 10_000 for a quick demo)
 
 inflateNoise = 2     # multiply the tTEM data std by this (0 = use as-is)
 reuse_h5 = False      # True: reuse existing HDF5 files; False: delete them and recompute everything
@@ -85,14 +100,19 @@ reuse_h5 = False      # True: reuse existing HDF5 files; False: delete them and 
 # writes to its own set of files.
 SUFFIX = '_N%d_iN%d' % (N, inflateNoise)
 
+# Names used in the figure labels (see the naming convention above)
+REFERENCE_LABEL = 'Råstofkortlægning'   # the deterministic estimate
+REFERENCE_TICK = 'Traditionel\nkortlægning'  # the same, as a short bar label
+SUBAREA_NAMES = ['Delområde 1', 'Delområde 2', 'Delområde 3']   # the råstofundersøgelse's sub-areas
+
 
 def compute(f_h5):
     """Return True if f_h5 must be computed. If reuse_h5 is False, an existing f_h5 is deleted."""
     if os.path.exists(f_h5):
         if reuse_h5:
-            print("Using existing %s" % f_h5)
+            print(f"Using existing {f_h5}")
             return False
-        print("Deleting existing %s" % f_h5)
+        print(f"Deleting existing {f_h5}")
         os.remove(f_h5)
     return True
 
@@ -110,11 +130,11 @@ t_start = time.time()
 case = 'DAUGAARD'
 f_data_h5 = ig.get_case_data(case=case, showInfo=1)[0]
 file_gex = ig.get_gex_file_from_data(f_data_h5)
-print("Using data file: %s" % f_data_h5)
-print("Using GEX file: %s" % file_gex)
+print(f"Using data file: {f_data_h5}")
+print(f"Using GEX file: {file_gex}")
 
 f_data_org_h5 = f_data_h5
-f_data_h5 = 'DAUGAARD_AVG_gf%g%s.h5' % (inflateNoise, SUFFIX)
+f_data_h5 = f'DAUGAARD_AVG_gf{inflateNoise:g}{SUFFIX}.h5'
 if compute(f_data_h5):
     ig.copy_hdf5_file(f_data_org_h5, f_data_h5)
     if inflateNoise != 0:
@@ -150,8 +170,8 @@ print(f"Filtered boreholes: {N_before} -> {N_after} (kept those within {min_dis}
 #
 # A west-to-east profile through a band of boreholes is used for all
 # profile plots below (``id_line``). ``pl_data`` are two example soundings
-# used for single-sounding plots. WSP's target polygons (Delområde 1/2/3)
-# are matched to their names by polygon area.
+# used for single-sounding plots. The råstofundersøgelse's sub-area polygons
+# (Delområde 1/2/3) are matched to their names by polygon area.
 
 # %%
 BH_PROFILE_NAMES = ['Dau02', 'Dau04', '116. 1602', '116. 1867',
@@ -168,27 +188,27 @@ print("Found %d soundings within %.0f m of the W-E profile" % (len(id_line), buf
 pl_data = [id_line[10], id_line[100]]
 
 DAUGAARD_AREA_ID_MAP = {
-    308812.2: 'Area 1',
-    106727.7: 'Area 2',
-    196598.0: 'Area 3',
+    308812.2: SUBAREA_NAMES[0],
+    106727.7: SUBAREA_NAMES[1],
+    196598.0: SUBAREA_NAMES[2],
 }
 polygons = rmu.load_target_polygons('Fokusområder_polygon_daugaard.shp', area_id_map=DAUGAARD_AREA_ID_MAP)
 
 # %%
-fig, ax, sc = ig.plot_xy(ELEVATION, X=X, Y=Y, cmap='jet', colorbar_label='Elevation [m]',
-                         title='Daugaard: data, boreholes, profile and target areas', s=3)
+fig, ax, sc = ig.plot_xy(ELEVATION, X=X, Y=Y, cmap='jet', colorbar_label='Kote [m]',
+                         title='Daugård: data, boringer, profil og delområde 1-3', s=3)
 # sort X[id_line], Y[id_line] by X to get a continuous profile line
 x_sorted_idx = np.argsort(X[id_line])
-ax.plot(X[id_line][x_sorted_idx], Y[id_line][x_sorted_idx], 'k-', lw=3, ms=8, label='profile')
+ax.plot(X[id_line][x_sorted_idx], Y[id_line][x_sorted_idx], 'k-', lw=3, ms=8, label='profil')
 # Selected soundings (shown in detail later): large magenta stars drawn on top of everything
 for j, i in enumerate(pl_data):
     ax.plot(X[i], Y[i], '*', ms=24, mfc='magenta', mec='k', mew=1.5, zorder=10,        
-            label='selected soundings' if j == 0 else None)
+            label='udvalgte soundings' if j == 0 else None)
     ax.annotate('d%d (%d)' % (j + 1, i), (X[i], Y[i]), xytext=(10, 10), textcoords='offset points',
                 fontsize=12, fontweight='bold', zorder=11, rotation=30,
                 rotation_mode='anchor', ha='left', va='bottom',
-                bbox=dict(boxstyle='round,pad=0.2', fc='w', ec='k', alpha=0.8))
-ax.plot([bh['X'] for bh in BHOLES], [bh['Y'] for bh in BHOLES], 'ko', ms=12, mew=1.5, label='boreholes')
+                bbox={'boxstyle': 'round,pad=0.2', 'fc': 'w', 'ec': 'k', 'alpha': 0.8})
+ax.plot([bh['X'] for bh in BHOLES], [bh['Y'] for bh in BHOLES], 'ko', ms=12, mew=1.5, label='boringer')
 for bh in BHOLES:
     ax.annotate(bh['name'], (bh['X'], bh['Y']), xytext=(4, 4), textcoords='offset points',
                 fontsize=7, color='r')
@@ -212,14 +232,14 @@ plt.show()
 #   resistivity (``/M1``) and lithology (``/M2``).
 
 # %%
-f_prior_generic_h5 = 'DAUGAARD_PRIOR_GENERIC%s.h5' % SUFFIX
+f_prior_generic_h5 = f'DAUGAARD_PRIOR_GENERIC{SUFFIX}.h5'
 if compute(f_prior_generic_h5):
     ig.prior_model_layered(N=N, lay_dist='uniform', 
                            NLAY_min=2, NLAY_max = 6,
                            RHO_min=5, RHO_max=1000,
                            f_prior_h5=f_prior_generic_h5, showInfo=1)
 
-f_prior_xls_h5 = 'DAUGAARD_PRIOR_ROSTOF%s.h5' % SUFFIX
+f_prior_xls_h5 = f'DAUGAARD_PRIOR_ROSTOF{SUFFIX}.h5'
 if compute(f_prior_xls_h5):
     from geoprior1d import geoprior1d
     f_xlsx = ig.get_case_data(case=case, filelist=['rawmaterial/daugaard_rostof.xlsx'])[0]
@@ -230,7 +250,7 @@ if compute(f_prior_xls_h5):
     # geoprior1d is not part of INTEGRATE, so store its computation time on
     # the model arrays here (INTEGRATE's own generators do this themselves).
     with h5py.File(f_prior_xls_h5, 'r') as f:
-        M_keys = ['/' + k for k in f.keys() if k[0] == 'M']
+        M_keys = ['/' + k for k in f if k[0] == 'M']
     ig.save_compute_time(f_prior_xls_h5, M_keys, time.time() - t0, 'geoprior1d', t0)
 
 f_prior_h5_list = [f_prior_generic_h5, f_prior_xls_h5]
@@ -249,9 +269,9 @@ ig.prior_describe(f_prior_xls_h5)
 # the borehole observations into ``f_data_h5``.
 
 # %% Prior tTEM data
-f_prior_data_generic_h5 = 'DAUGAARD_PRIOR_GENERIC_DATA%s.h5' % SUFFIX
-f_prior_data_xls_h5 = 'DAUGAARD_PRIOR_ROSTOF_DATA%s.h5' % SUFFIX
-f_prior_data_xls_bh_h5 = 'DAUGAARD_PRIOR_ROSTOF_DATA_BH%s.h5' % SUFFIX
+f_prior_data_generic_h5 = f'DAUGAARD_PRIOR_GENERIC_DATA{SUFFIX}.h5'
+f_prior_data_xls_h5 = f'DAUGAARD_PRIOR_ROSTOF_DATA{SUFFIX}.h5'
+f_prior_data_xls_bh_h5 = f'DAUGAARD_PRIOR_ROSTOF_DATA_BH{SUFFIX}.h5'
 
 for f_prior_h5, f_prior_data_h5 in [(f_prior_generic_h5, f_prior_data_generic_h5),
                                     (f_prior_xls_h5, f_prior_data_xls_h5)]:
@@ -295,7 +315,7 @@ plt.show()
 fig, ax, sc = ig.plot_discrete_data_entropy(f_data_h5, cmap='hot',
                                             plotPoints=True, plotPoints_size=1, plotPoints_color='k',
                                             plotPoints_alpha=0.1, hardcopy=False)
-ax.plot([bh['X'] for bh in BHOLES], [bh['Y'] for bh in BHOLES], 'rx', ms=9, mew=1.5, label='boreholes')
+ax.plot([bh['X'] for bh in BHOLES], [bh['Y'] for bh in BHOLES], 'rx', ms=9, mew=1.5, label='boringer')
 ax.legend(loc='best')
 if hardcopy:
     fig.savefig('daugaard_borehole_entropy' + SUFFIX + '.png', dpi=150, bbox_inches='tight')
@@ -320,7 +340,7 @@ inversions = [  # (label, prior data file, data types to use)
 f_post_h5_list = []
 t_inversion = {}
 for label, f_prior_data_h5, id_use in inversions:
-    f_post_h5 = 'DAUGAARD_POST_%s%s.h5' % (label, SUFFIX)
+    f_post_h5 = f'DAUGAARD_POST_{label}{SUFFIX}.h5'
     if compute(f_post_h5):
         t0 = time.time()
         # Anneal the tTEM data (autoT=1) but not the borehole data (autoT=0, T=1),
@@ -335,7 +355,7 @@ for label, f_prior_data_h5, id_use in inversions:
     f_post_h5_list.append(f_post_h5)
 
 for label, t in t_inversion.items():
-    print('Inversion %s: %.1f s' % (label, t))
+    print(f'Inversion {label}: {t:.1f} s')
 
 f_post = dict(zip([inv[0] for inv in inversions], f_post_h5_list))
 
@@ -363,14 +383,13 @@ for i_plot in pl_data:
 # shown, and the boreholes are overlaid as lithology columns.
 
 # %%
-bhole_kw = dict(BHOLES=BHOLES, bhole_im=2, bhole_max_dist=100, bhole_width=10, bhole_label=True)
-profile_kw = dict(ii=id_line, xaxis='x', gap_threshold=100, hardcopy=hardcopy)
+bhole_kw = {'BHOLES': BHOLES, 'bhole_im': 2, 'bhole_max_dist': 100, 'bhole_width': 10, 'bhole_label': True}
+profile_kw = {'ii': id_line, 'xaxis': 'x', 'gap_threshold': 100, 'hardcopy': hardcopy}
 
 for label, f_post_h5 in f_post.items():
     is_xls = label.startswith('XLS')
     kw = bhole_kw if is_xls else {}
     ig.plot_profile(f_post_h5, im=1, txt=label, **profile_kw, **kw)
-    #
     ig.plot_profile(f_post_h5, im=1, panels=['harmonicmean', 'std'], txt=label, **profile_kw, **kw)
     # same, with the colors faded where the posterior std is large
     ig.plot_profile(f_post_h5, im=1, panels=['harmonicmean', 'std'], alpha=0.95,
@@ -401,10 +420,11 @@ for elevation in [40, 30, 20, 10]:
     plt.show()
 
 # %%
-# 8b. Generic posterior vs. deterministic WorkBench inversion
-# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+# 8b. Generic posterior vs. traditional (deterministic) inversion
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 #
-# The WorkBench least-squares results (smooth and sharp) are put onto the
+# The traditional inversion: the Workbench least-squares results (smooth and
+# sharp). They are put onto the
 # depth grid of the generic posterior (in a copy of its file) and plotted
 # along the same profile, for comparison with the generic posterior above.
 
@@ -464,7 +484,7 @@ for label, f_xyz in f_xyz_list.items():
         f['/M1/Std'] = M1_std
         f['/M1/LogStd'] = M1_logstd
 
-    ig.plot_profile(f_lsq_h5, im=1, panels=['mean', 'std'], txt='WB_%s' % label, **profile_kw)
+    ig.plot_profile(f_lsq_h5, im=1, panels=['mean', 'std'], txt=f'WB_{label}', **profile_kw)   # 'WB' = Workbench, the traditional inversion
 
 # %%
 # 9. Raw-material volume
@@ -497,8 +517,8 @@ fine_classes = query_raw['constraints'][1]['classes']   # everything else: overb
 
 # %%
 # For each XLS posterior: the raw-material probability map ``P_raw``, and the
-# P5/P50/P95 overburden and raw-material volume inside each of WSP's
-# polygons (sum of thickness percentile x area of each sounding's footprint
+# P5/P50/P95 overburden and raw-material volume inside each Delområde
+# polygon (sum of thickness percentile x area of each sounding's footprint
 # inside the polygon).
 
 # %%
@@ -521,8 +541,8 @@ pct_raw_material = {}
 prob_results = {}   # prob_results[label][polygon name] = {'overburden': V, 'raw_material': V}
 for label in xls_labels:
     P_raw[label], meta_raw = ig.query(f_post[label], query_raw)
-    ig.query_plot(P_raw[label], meta_raw, query_text="P(raw material), %s" % label, text_panel=True,
-                  hardcopy='daugaard_P_raw_%s%s' % (label, SUFFIX) if hardcopy else False)
+    ig.query_plot(P_raw[label], meta_raw, query_text=f"P(råstof), {label}", text_panel=True,
+                  hardcopy=f'daugaard_P_raw_{label}{SUFFIX}' if hardcopy else False)
     pct_overburden[label], _ = ig.query(f_post[label], query_overburden)
     pct_raw_material[label], _ = ig.query(f_post[label], query_raw_material)
 
@@ -538,12 +558,14 @@ for label in xls_labels:
 # 9b. Data-driven raw-material areas (region growing)
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 #
-# Instead of using WSP's hand-drawn polygons, let an area grow from a seed
+# Instead of using the hand-drawn Delområde polygons, let an area grow from a seed
 # point into neighbouring soundings (Voronoi neighbours) as long as
-# ``P_raw >= P_MIN``. This is done separately for each XLS posterior, so each
+# ``P_raw >= P_MIN``. Such an area is called a **data-driven area** below:
+# its outline follows from the data (``P_raw``), not from a hand-drawn
+# polygon. This is done separately for each XLS posterior, so each
 # case (EM, BH, EM+BH) gets its own areas, from its own ``P_raw`` map. Soundings
 # on the sparse rim of the survey (huge, badly constrained Voronoi cells)
-# are dropped first. The volume of each grown area is computed as above, from
+# are dropped first. The volume of each data-driven area is computed as above, from
 # the same posterior. If ``P_raw`` at a seed is below ``P_MIN``, the area is
 # just the seed's own cell.
 
@@ -554,9 +576,9 @@ POS_CENTER = [(543039.3, 6175796.0),
 P_MIN = 0.05          # keep growing while the next sounding has P_raw >= this
 #P_MIN = 0.1          # keep growing while the next sounding has P_raw >= this
 MAX_AREA_M2 = None   # optional hard cap on the area [m^2]
-AREA_NAMES = ['Grown area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lies in WSP's 'Area i+1'
+AREA_NAMES = ['Datadrevet område %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lies in Delområde i+1
 
-AREA_LIST = {}            # AREA_LIST[label] = grown areas, one per seed in POS_CENTER
+AREA_LIST = {}            # AREA_LIST[label] = data-driven areas, one per seed in POS_CENTER
 V_area_raw_material = {}  # V_area_raw_material[label] = P5/P50/P95 volume, one per area
 for label in xls_labels:
     AREA_LIST[label] = []
@@ -573,57 +595,58 @@ for label in xls_labels:
             label, name, AREA['area'], PCT, np.round(V_raw).astype(int)))
 
     # Voronoi cells coloured by P_raw (grey hatch = edge-affected, dropped)
-    # with WSP's polygons (blue). Saved twice: BEFORE the grown areas are
+    # with the Delområde polygons (blue). Saved twice: BEFORE the data-driven areas are
     # drawn (P_raw map only; does not depend on P_MIN), and AFTER, with the
-    # grown areas (black/dark grey outline, open circle = seed).
+    # data-driven areas (black/dark grey outline, open circle = seed).
     fig, ax, mappable = ig.plot_voronoi_cells(AREA_LIST[label][0], P=P_raw[label], vmin=0, vmax=1)
     for name, polygon in polygons.items():
-        ax.plot(*polygon.exterior.xy, 'b-', lw=1, label='WSP: %s' % name)
+        ax.plot(*polygon.exterior.xy, 'b-', lw=1, label=name)
     ax.set_xlabel('UTM X (m)')
     ax.set_ylabel('UTM Y (m)')
-    ax.set_title("P_raw (%s) and WSP's polygons" % label)
-    fig.colorbar(mappable, ax=ax, label='P_raw')
+    ax.set_title(f"P(råstof) ({label}) og delområde 1-3 (råstofundersøgelsen)")
+    fig.colorbar(mappable, ax=ax, label='P(råstof)')
     ax.legend(fontsize=8, loc='best')
     if hardcopy:   # BEFORE
-        fig.savefig('daugaard_voronoi_P_raw_vs_wsp_%s%s.png' % (label, SUFFIX), dpi=200, bbox_inches='tight')
+        fig.savefig(f'daugaard_voronoi_P_raw_vs_wsp_{label}{SUFFIX}.png', dpi=200, bbox_inches='tight')
 
     for i, (name, AREA) in enumerate(zip(AREA_NAMES, AREA_LIST[label])):
         shade = str(0.35 * i / max(len(AREA_LIST[label]) - 1, 1))   # 0 = black ... 0.35 = dark grey
         ax.plot(*AREA['polygon'].exterior.xy, color=shade, lw=3, label=name)
         ax.plot(AREA['X_center'], AREA['Y_center'], 'o', ms=12, mfc='none', mec=shade, mew=2.5)   # open circle
-    ax.set_title("P_raw (%s): grown areas (P_MIN = %g) vs. WSP's polygons" % (label, P_MIN))
+    ax.set_title(f"P(råstof) ({label}): datadrevne områder (P_MIN = {P_MIN:g}) og delområde 1-3 (råstofundersøgelsen)")
     ax.legend(fontsize=8, loc='best')
     if hardcopy:   # AFTER
-        fig.savefig('daugaard_voronoi_areas_vs_wsp_%s%s_Pmin%g.png' % (label, SUFFIX, P_MIN), dpi=200, bbox_inches='tight')
+        fig.savefig(f'daugaard_voronoi_areas_vs_wsp_{label}{SUFFIX}_Pmin{P_MIN:g}.png', dpi=200, bbox_inches='tight')
     plt.show()
 
 # %%
-# 10. Comparison with WSP's results
-# ---------------------------------
+# 10. Comparison with the råstofundersøgelse
+# ------------------------------------------
 #
-# WSP's deterministic single-number estimates per target polygon, against
+# The råstofundersøgelse's deterministic single-number estimates per
+# Delområde polygon, against
 # the probabilistic P5/P50/P95 estimates from the three XLS posteriors.
 
 # %%
 DAUGAARD_REFERENCE = {   # keys must match the polygon names in DAUGAARD_AREA_ID_MAP
     # 'coarser' (gravel only) is not compared: this workflow only separates
     # raw material (sand+gravel) from overburden.
-    'Area 1': {'overburden': 865_000, 'raw_material': 4_500_000, 'coarser': 1_700_000},
-    'Area 2': {'overburden': 566_000, 'raw_material': 1_700_000, 'coarser': 1_000_000},
-    'Area 3': {'overburden': 452_000, 'raw_material': 3_300_000, 'coarser': 2_200_000},
+    'Delområde 1': {'overburden': 865_000, 'raw_material': 4_500_000, 'coarser': 1_700_000},
+    'Delområde 2': {'overburden': 566_000, 'raw_material': 1_700_000, 'coarser': 1_000_000},
+    'Delområde 3': {'overburden': 452_000, 'raw_material': 3_300_000, 'coarser': 2_200_000},
 }
 
 for label in xls_labels:
-    print("=== %s ===" % label)
+    print(f"=== {label} ===")
     rmu.compare_to_reference(prob_results[label], DAUGAARD_REFERENCE,
                              quantities=('overburden', 'raw_material'), hardcopy=hardcopy,
-                             reference_label='WSP (deterministic)',
-                             f_name='daugaard_rawmaterial_comparison_%s%s' % (label, SUFFIX))
+                             reference_label=REFERENCE_LABEL,
+                             f_name=f'daugaard_rawmaterial_comparison_{label}{SUFFIX}')
 
 # %%
 # Raw-material volume per target polygon: one bar per XLS posterior
-# (bar = P50, whiskers = P5-P95) next to WSP's estimate, and on the right
-# the grown areas from 9b, one hatched bar per XLS posterior (each posterior's
+# (bar = P50, whiskers = P5-P95) next to the råstofundersøgelse's estimate, and on the right
+# the data-driven areas from 9b, one hatched bar per XLS posterior (each posterior's
 # own area).
 
 # %%
@@ -636,20 +659,21 @@ for k, label in enumerate(xls_labels):
     ax.bar(x + (k - 1.5) * width, V[:, 1], width, yerr=[V[:, 1] - V[:, 0], V[:, 2] - V[:, 1]],
            capsize=4, color='C%d' % k, label=label)
 ax.bar(x + 1.5 * width, [DAUGAARD_REFERENCE[n]['raw_material'] for n in names], width,
-       color='0.5', label='WSP (deterministic)')
+       color='0.5', label=REFERENCE_LABEL)
 xa = len(names) + np.arange(len(AREA_NAMES))
 for k, label in enumerate(xls_labels):
     V = np.vstack(V_area_raw_material[label])
     ax.bar(xa + (k - 1) * width, V[:, 1], width, yerr=[V[:, 1] - V[:, 0], V[:, 2] - V[:, 1]],
-           capsize=4, color='C%d' % k, hatch='//', label='grown areas (%s)' % label)
+           capsize=4, color='C%d' % k, hatch='//', label=f'datadrevne områder ({label})')
 ax.set_xticks(np.concatenate((x, xa)))
-ax.set_xticklabels(['%s (WSP polygon)' % n for n in names] + AREA_NAMES, rotation=30, ha='right')
-ax.set_ylabel('Raw-material volume (m$^3$)')
-ax.set_title('Raw-material volume  (bar = P50, whiskers = P5-P95)')
+ax.set_xticklabels([f'{n} (polygon)' for n in names] + AREA_NAMES, rotation=30, ha='right')
+ax.set_ylabel('Råstofvolumen (mio. m$^3$)')
+ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: '%g' % (v / 1e6)))
+ax.set_title('Råstofvolumen (søjle = P50, streger = P5-P95)')
 ax.grid(True, axis='y', ls='--', alpha=0.4)
 ax.legend(fontsize=8)
 if hardcopy:
-    fig.savefig('daugaard_rawmat_volume%s_Pmin%g.png' % (SUFFIX, P_MIN), dpi=200, bbox_inches='tight')
+    fig.savefig(f'daugaard_rawmat_volume{SUFFIX}_Pmin{P_MIN:g}.png', dpi=200, bbox_inches='tight')
 plt.show()
 
 # %%
@@ -666,14 +690,17 @@ plt.show()
 
 # %%
 import sys
+
 sys.path.append(os.path.expanduser('~/PROGRAMMING/PROJECT_IDEAS/INTEGRATE_POST_3D/code'))
-from jointsim import integrate_jointsim
 import os
+
+from jointsim import integrate_jointsim
+
 os.environ["JOINTSIM_BACKEND"] = "jax"
 
 N_SIM = 500   # number of 3D realizations
 range_h = 200.0   # m; horizontal correlation range for the 3D realizations
-range_h = 1000.0   # m; horizontal correlation range for the 3D realizations
+range_h = 200.0   # m; horizontal correlation range for the 3D realizations
 i_use_key='i_use_3d'
 
 f_post_h5_org = f_post['XLS_EM_BH']
@@ -704,7 +731,7 @@ if compute(f_post_h5_3D):
 #
 # - ``method='sounding'`` (default): the percentiles of each sounding are
 #   summed. This is the same as 9/9b and should give **the same numbers** as
-#   ``V_area_raw_material`` (grown areas) and ``prob_results`` (WSP's
+#   ``V_area_raw_material`` (data-driven areas) and ``prob_results`` (Delområde
 #   polygons). Both are checked below.
 # - ``method='realization'``: one total volume per realization (a column of
 #   ``/<i_use_key>``), and then the percentiles of those totals. With
@@ -718,8 +745,8 @@ if compute(f_post_h5_3D):
 
 # %%
 label_3d = 'XLS_EM_BH'   # the posterior that f_post_h5_3D is made from
-V_qv_snd, V_qv_1d, V_qv_3d = [], [], []   # per grown area: P5/P50/P95, and V per 1D / 3D realization
-print("\nRaw-material volume with ig.query_volume [1000 m^3], P%s, grown areas (%s)" % (PCT, label_3d))
+V_qv_snd, V_qv_1d, V_qv_3d = [], [], []   # per data-driven area: P5/P50/P95, and V per 1D / 3D realization
+print(f"\nRaw-material volume with ig.query_volume [1000 m^3], P{PCT}, data-driven areas ({label_3d})")
 for ia, area in enumerate(AREA_LIST[label_3d]):
     V_snd, meta_snd = ig.query_volume(f_post_h5_3D, query_raw_material, area=area, showInfo=0)
     V_1d, meta_1d = ig.query_volume(f_post_h5_3D, query_raw_material, area=area,
@@ -736,16 +763,15 @@ for ia, area in enumerate(AREA_LIST[label_3d]):
         meta_snd['mean'] / 1000, meta_1d['mean'] / 1000, meta_3d['mean'] / 1000))
 V_qv_3d = np.array(V_qv_3d)   # (n_area, N_SIM) [m^3]
 
-# WSP's polygons: method='sounding' should reproduce prob_results from 9
+# Delområde polygons: method='sounding' should reproduce prob_results from 9
 for name, area in polygon_area.items():
     V_snd, _ = ig.query_volume(f_post_h5_3D, query_raw_material, area=area, showInfo=0)
-    print("%-8s WSP polygon: sounding %s, same as 9: %s" % (
+    print("%-12s polygon: sounding %s, same as 9: %s" % (
         name, np.round(V_snd / 1000).astype(int),
         np.allclose(V_snd, prob_results[label_3d][name]['raw_material'])))
 
-# Total over the three grown areas, per 3D realization
-print("Total, grown areas, 3D realizations: P%s = %s (1000 m^3)" % (
-    PCT, np.round(np.percentile(V_qv_3d.sum(axis=0), PCT) / 1000).astype(int)))
+# Total over the three data-driven areas, per 3D realization
+print(f"Total, data-driven areas, 3D realizations: P{PCT} = {np.round(np.percentile(V_qv_3d.sum(axis=0), PCT) / 1000).astype(int)} (1000 m^3)")
 
 # %%
 # 11d. Posterior statistics from the 1D and the 3D realizations, side by side.
@@ -770,7 +796,7 @@ for label, f_post_h5 in [('1D', f_post_h5_org), ('3D', f_post_h5_3D)]:
 # %%
 for i_real in range(5):
     for txt, key in [('_3D', i_use_key), ('_1D', 'i_use')]:
-        real_kw = dict(i_use_key=key, i_realization=i_real, txt=txt)   # txt is added to the PNG names
+        real_kw = {'i_use_key': key, 'i_realization': i_real, 'txt': txt}   # txt is added to the PNG names
         ig.plot_profile(f_post_h5_3D, im=2, panels=['realization'], **real_kw, **profile_kw, **bhole_kw)
         ig.plot_feature_2d(f_post_h5_3D, im=2, key='realization', elevation=40, s=2, hardcopy=hardcopy, **real_kw)
         plt.show()
@@ -822,11 +848,11 @@ for label, f_post_h5 in [('1D', f_post_h5_org), ('3D', f_post_h5_3D)]:
 # 12. Raw-material volume from the 3D realizations
 # ------------------------------------------------
 #
-# For each of the ``N_SIM`` 3D realizations and each grown area from 9b
+# For each of the ``N_SIM`` 3D realizations and each data-driven area from 9b
 # (XLS_EM_BH): start in the seed sounding at the centre of its thickest
 # raw-material run, and grow the connected 3D body of raw-material voxels
 # (vertical neighbours, and Voronoi neighbours at the same depth), limited to
-# the grown area. Its volume is one sample of the raw-material volume, so the
+# the data-driven area. Its volume is one sample of the raw-material volume, so the
 # N_SIM volumes give the volume distribution directly. Seed without raw
 # material -> volume 0.
 
@@ -834,11 +860,10 @@ for label, f_post_h5 in [('1D', f_post_h5_org), ('3D', f_post_h5_3D)]:
 label_3d = 'XLS_EM_BH'   # the posterior that f_post_h5_3D is made from
 V_3d, bodies_3d = rmu.connected_volume_3d(f_post_h5_3D, AREA_LIST[label_3d], raw_classes=raw_classes,
                                           i_use_key=i_use_key, return_bodies=True)   # V_3d: (n_area, N_SIM) [m^3]
-WSP_NAMES = ['Area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lies in WSP's 'Area i+1'
 
 # %%
 # Compare with ``ig.query_volume`` from 11c-2, realization by realization.
-# Both use the same 3D realizations (``/i_use_3d``), the same grown areas and
+# Both use the same 3D realizations (``/i_use_3d``), the same data-driven areas and
 # the same cell areas. ``connected_volume_3d`` counts only the raw material
 # connected to the seed, while ``ig.query_volume`` counts all raw material in
 # the area. So ``V_3d <= V_qv_3d``, and the two are the same only when all raw
@@ -847,31 +872,31 @@ WSP_NAMES = ['Area %d' % (i + 1) for i in range(len(POS_CENTER))]   # seed i lie
 # layers between the depth nodes.)
 
 # %%
-for ia, name in enumerate(WSP_NAMES):
+for ia, name in enumerate(SUBAREA_NAMES):
     frac = V_3d[ia] / np.where(V_qv_3d[ia] > 0, V_qv_3d[ia], np.nan)
     print("%-8s 3D P%s [1000 m^3]: connected %s | all (query_volume) %s | connected/all median %.2f" % (
         name, PCT, np.round(np.percentile(V_3d[ia], PCT) / 1000).astype(int),
         np.round(np.percentile(V_qv_3d[ia], PCT) / 1000).astype(int), np.nanmedian(frac)))
 
 # %%
-# Compare per area: WSP (single number), 1D probabilistic in WSP's polygon,
-# 1D probabilistic in the grown area, and the 3D realizations in the grown area
+# Compare per area: the råstofundersøgelse (single number), 1D probabilistic in the Delområde polygon,
+# 1D probabilistic in the data-driven area, and the 3D realizations in the data-driven area
 # (P5/P50/P95; the 3D volumes are also shown one dot per realization).
 
 # %%
-print("\nRaw-material volume [1000 m^3], P5 / P50 / P95 (%s, P_MIN = %g)" % (label_3d, P_MIN))
-print("%-8s %10s %22s %22s %22s" % ('area', 'WSP', '1D WSP polygon', '1D probabilistic', '3D probabilistic'))
-for ia, name in enumerate(WSP_NAMES):
+print(f"\nRaw-material volume [1000 m^3], P5 / P50 / P95 ({label_3d}, P_MIN = {P_MIN:g})")
+print("%-12s %10s %22s %22s %22s" % ('area', 'reference', '1D Delområde polygon', '1D data-driven', '3D data-driven'))
+for ia, name in enumerate(SUBAREA_NAMES):
     V_1d_pol = prob_results[label_3d][name]['raw_material'] / 1000
     V_1d_area = V_area_raw_material[label_3d][ia] / 1000
     V_3d_pct = np.percentile(V_3d[ia], PCT) / 1000
-    print("%-8s %10.0f %22s %22s %22s" % (name, DAUGAARD_REFERENCE[name]['raw_material'] / 1000,
-          '%.0f / %.0f / %.0f' % tuple(V_1d_pol), '%.0f / %.0f / %.0f' % tuple(V_1d_area),
-          '%.0f / %.0f / %.0f' % tuple(V_3d_pct)))
+    print("%-12s %10.0f %22s %22s %22s" % (name, DAUGAARD_REFERENCE[name]['raw_material'] / 1000,
+          '{:.0f} / {:.0f} / {:.0f}'.format(*tuple(V_1d_pol)), '{:.0f} / {:.0f} / {:.0f}'.format(*tuple(V_1d_area)),
+          '{:.0f} / {:.0f} / {:.0f}'.format(*tuple(V_3d_pct))))
 
-fig, axs = plt.subplots(1, len(WSP_NAMES), figsize=(13, 4.5))
-methods = ['1D\nWSP polygon', '1D\nprobabilistic', '3D\nprobabilistic']
-for ia, (ax, name) in enumerate(zip(axs, WSP_NAMES)):
+fig, axs = plt.subplots(1, len(SUBAREA_NAMES), figsize=(13, 4.5))
+methods = ['1D\nrealisationer', '1D\ndatadrevet\nområde', '3D\ndatadrevet\nområde\n(sammenhængende)']
+for ia, (ax, name) in enumerate(zip(axs, SUBAREA_NAMES)):
     V_all = [prob_results[label_3d][name]['raw_material'],
              V_area_raw_material[label_3d][ia],
              np.percentile(V_3d[ia], PCT)]
@@ -879,19 +904,20 @@ for ia, (ax, name) in enumerate(zip(axs, WSP_NAMES)):
         ax.errorbar(k, V[1], yerr=[[V[1] - V[0]], [V[2] - V[1]]], fmt='o', ms=8, capsize=6,
                     color='C%d' % k, lw=2)
     ax.plot(2 + 0.15 * np.random.default_rng(ia).uniform(-1, 1, N_SIM), V_3d[ia], '.',
-            color='C2', alpha=0.4, label='3D realizations')
-    ax.axhline(DAUGAARD_REFERENCE[name]['raw_material'], color='k', ls='--', label='WSP (deterministic)')
+            color='C2', alpha=0.4, label='3D-realisationer')
+    ax.axhline(DAUGAARD_REFERENCE[name]['raw_material'], color='k', ls='--', label=REFERENCE_LABEL)
     ax.set_xticks(range(len(methods)))
     ax.set_xticklabels(methods)
     ax.set_xlim(-0.5, len(methods) - 0.5)
     ax.set_title(name)
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: '%g' % (v / 1e6)))
     ax.grid(True, axis='y', ls='--', alpha=0.4)
     ax.legend(fontsize=8)
-axs[0].set_ylabel('Raw-material volume (m$^3$)')
-fig.suptitle('Raw-material volume (%s): dot = P50, whiskers = P5-P95' % label_3d)
+axs[0].set_ylabel('Råstofvolumen (mio. m$^3$)')
+fig.suptitle(f'Råstofvolumen ({label_3d}): prik = P50, streger = P5-P95')
 fig.tight_layout()
 if hardcopy:
-    fig.savefig('daugaard_rawmat_volume_3D%s_Pmin%g.png' % (SUFFIX, P_MIN), dpi=200, bbox_inches='tight')
+    fig.savefig(f'daugaard_rawmat_volume_3D{SUFFIX}_Pmin{P_MIN:g}.png', dpi=200, bbox_inches='tight')
 plt.show()
 
 # %%
@@ -901,27 +927,60 @@ plt.show()
 # (P95) values are simply added, as if all soundings were at P5 (P95) at once,
 # so that range is too wide.
 #
-# Two figures, both with WSP's deterministic estimate:
+# Two figures, both with the råstofundersøgelse's deterministic estimate:
 #
-# - in WSP's polygons: 1D and 3D. The 3D volume is all raw material in the
+# - in the Delområde polygons: 1D and 3D. The 3D volume is all raw material in the
 #   polygon, per 3D realization (``ig.query_volume``, as for 1D).
-# - in the grown areas: 1D and 3D ("probabilistic"). The 3D volume is the
+# - in the data-driven areas: 1D and 3D. The 3D volume is the
 #   raw-material body connected to the seed (``connected_volume_3d`` above).
 
 # %%
-# 3D realizations, WSP's polygons: one total volume per 3D realization
+# 3D realizations, Delområde polygons: one total volume per 3D realization
 V_pol_3d = np.array([ig.query_volume(f_post_h5_3D, query_raw_material, area=polygon_area[n],
                                      method='realization', i_use_key=i_use_key, showInfo=0)[1]['V_real']
-                     for n in WSP_NAMES])   # (n_area, N_SIM) [m^3]
+                     for n in SUBAREA_NAMES])   # (n_area, N_SIM) [m^3]
 
-WSP_LABEL = 'WSP\n(deterministic)'
-V_wsp = [DAUGAARD_REFERENCE[n]['raw_material'] * np.ones(3) for n in WSP_NAMES]
-V_tot_polygon = {WSP_LABEL: V_wsp,
-                 '1D\nWSP polygon': [prob_results[label_3d][n]['raw_material'] for n in WSP_NAMES],
-                 '3D\nWSP polygon': V_pol_3d}
-V_tot_grown = {WSP_LABEL: V_wsp,
-               '1D\nprobabilistic': [V_area_raw_material[label_3d][ia] for ia in range(len(WSP_NAMES))],
-               '3D\nprobabilistic': V_3d}
+# Per area, as the figure above, but in the Delområde polygons: the
+# råstofundersøgelse (single number), 1D probabilistic and the 3D realizations
+# (all raw material in the polygon; P5/P50/P95, and one dot per realization).
+print(f"\nRaw-material volume [1000 m^3], P5 / P50 / P95, Delområde polygons ({label_3d})")
+print("%-12s %10s %22s %22s" % ('area', 'reference', '1D Delområde polygon', '3D Delområde polygon'))
+for ia, name in enumerate(SUBAREA_NAMES):
+    print("%-12s %10.0f %22s %22s" % (name, DAUGAARD_REFERENCE[name]['raw_material'] / 1000,
+          '{:.0f} / {:.0f} / {:.0f}'.format(*(prob_results[label_3d][name]['raw_material'] / 1000)),
+          '{:.0f} / {:.0f} / {:.0f}'.format(*(np.percentile(V_pol_3d[ia], PCT) / 1000))))
+
+fig, axs = plt.subplots(1, len(SUBAREA_NAMES), figsize=(10, 4.5))
+methods = ['1D\nrealisationer', '3D\nrealisationer']
+for ia, (ax, name) in enumerate(zip(axs, SUBAREA_NAMES)):
+    V_all = [prob_results[label_3d][name]['raw_material'], np.percentile(V_pol_3d[ia], PCT)]
+    for k, V in enumerate(V_all):
+        ax.errorbar(k, V[1], yerr=[[V[1] - V[0]], [V[2] - V[1]]], fmt='o', ms=9, capsize=6,
+                    color='C%d' % k, mfc='C%d' % k, lw=2, mec='k', zorder=3)
+    ax.plot(1 + 0.15 * np.random.default_rng(ia).uniform(-1, 1, N_SIM), V_pol_3d[ia], '.',
+            color='C1', alpha=0.3, zorder=2, label='3D-realisationer')
+    ax.axhline(DAUGAARD_REFERENCE[name]['raw_material'], color='k', ls='--', label=REFERENCE_LABEL)
+    ax.set_xticks(range(len(methods)))
+    ax.set_xticklabels(methods)
+    ax.set_xlim(-0.5, len(methods) - 0.5)
+    ax.set_title(name)
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: '%g' % (v / 1e6)))
+    ax.grid(True, axis='y', ls='--', alpha=0.4)
+axs[0].set_ylabel('Råstofvolumen (mio. m$^3$)')
+fig.suptitle(f'Råstofvolumen i delområde 1-3 ({label_3d}): prik = P50, streger = P5-P95')
+fig.legend(*axs[0].get_legend_handles_labels(), loc='lower center', ncol=2, fontsize=9)
+fig.tight_layout(rect=(0, 0.07, 1, 1))
+if hardcopy:
+    fig.savefig(f'daugaard_rawmat_volume_3D_polygon{SUFFIX}.png', dpi=200, bbox_inches='tight')
+plt.show()
+
+V_ref = [DAUGAARD_REFERENCE[n]['raw_material'] * np.ones(3) for n in SUBAREA_NAMES]
+V_tot_polygon = {REFERENCE_TICK: V_ref,
+                 '1D\nrealisationer': [prob_results[label_3d][n]['raw_material'] for n in SUBAREA_NAMES],
+                 '3D\nrealisationer': V_pol_3d}
+V_tot_datadriven = {REFERENCE_TICK: V_ref,
+                    '1D\ndatadrevet\nområde': [V_area_raw_material[label_3d][ia] for ia in range(len(SUBAREA_NAMES))],
+                    '3D\ndatadrevet\nområde\n(sammenhængende)': V_3d}
 
 
 def total_volume(V):
@@ -934,25 +993,27 @@ def total_volume(V):
     return P, P[:, 0].sum(), P[:, 2].sum()
 
 
-def plot_total_volume(V_tot, title, f_png, ymax=None):
+def plot_total_volume(V_tot, title, f_png, ymax=None, figsize=(6.5, 5)):
     """Stacked bars (P50 per area) of the total raw-material volume, whiskers = P5-P95 of the
     total (see total_volume). V_tot = {method: V}."""
-    fig, ax = plt.subplots(figsize=(6.5, 5))
+    fig, ax = plt.subplots(figsize=figsize)
     for k, (method, V) in enumerate(V_tot.items()):
         P, lo, hi = total_volume(V)
         bottom = 0
-        for ia, name in enumerate(WSP_NAMES):
+        for ia, name in enumerate(SUBAREA_NAMES):
             ax.bar(k, P[ia, 1], bottom=bottom, color='C%d' % ia, edgecolor='k', label=name if k == 0 else None)
             bottom += P[ia, 1]
-        if method != WSP_LABEL:
+        if method != REFERENCE_TICK:
             ax.errorbar(k, bottom, yerr=[[bottom - lo], [hi - bottom]], color='k', capsize=8, lw=2)
-        ax.annotate('%.1f M' % (bottom / 1e6), xy=(k, max(hi, bottom)), xytext=(0, 5),
-                    textcoords='offset points', ha='center', va='bottom')
-        print("%-20s total raw material P50 = %.0f m^3, P5-P95 = %.0f - %.0f m^3" % (
+            rmu.annotate_bar(ax, k, bottom, lo, hi)   # P50 at the bar top, P5/P95 at the whisker ends
+        else:
+            rmu.annotate_bar(ax, k, bottom)
+        print("%-32s total raw material P50 = %.0f m^3, P5-P95 = %.0f - %.0f m^3" % (
             method.replace('\n', ' '), bottom, lo, hi))
     ax.set_xticks(range(len(V_tot)))
     ax.set_xticklabels(list(V_tot))
-    ax.set_ylabel('Total raw-material volume (m$^3$)')
+    ax.set_ylabel('Samlet råstofvolumen (mio. m$^3$)')
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: '%g' % (v / 1e6)))
     ax.set_title(title)
     if ymax is not None:
         ax.set_ylim(0, ymax)
@@ -965,79 +1026,67 @@ def plot_total_volume(V_tot, title, f_png, ymax=None):
 
 # Same y-axis in both figures, so they can be compared side by side
 ymax = 1.12 * max(max(total_volume(V)[0][:, 1].sum(), total_volume(V)[2])
-                  for V in list(V_tot_polygon.values()) + list(V_tot_grown.values()))
-print("\nTotal raw material, WSP's polygons (%s)" % label_3d)
-plot_total_volume(V_tot_polygon, "Total raw material, WSP's polygons, Areas 1-3 (%s)" % label_3d,
-                  'daugaard_rawmat_volume_total_wsp_polygon%s.png' % SUFFIX, ymax=ymax)
-print("\nTotal raw material, grown areas (%s, P_MIN = %g)" % (label_3d, P_MIN))
-plot_total_volume(V_tot_grown, 'Total raw material, grown areas 1-3 (%s)' % label_3d,
-                  'daugaard_rawmat_volume_total_grown%s_Pmin%g.png' % (SUFFIX, P_MIN), ymax=ymax)
+                  for V in list(V_tot_polygon.values()) + list(V_tot_datadriven.values()))
+print(f"\nTotal raw material, Delområde polygons ({label_3d})")
+plot_total_volume(V_tot_polygon, f"Samlet råstofvolumen, delområde 1-3 ({label_3d})",
+                  f'daugaard_rawmat_volume_total_wsp_polygon{SUFFIX}.png', ymax=ymax)
+print(f"\nTotal raw material, data-driven areas ({label_3d}, P_MIN = {P_MIN:g})")
+plot_total_volume(V_tot_datadriven, f'Samlet råstofvolumen, datadrevne områder 1-3 ({label_3d})',
+                  f'daugaard_rawmat_volume_total_datadriven{SUFFIX}_Pmin{P_MIN:g}.png', ymax=ymax)
+
+# %%
+# Both in one figure: the råstofundersøgelse's deterministic estimate, then 1D
+# and 3D in the Delområde polygons, then 1D and 3D in the data-driven areas (3D = the raw-material body
+# connected to the seed).
+
+# %%
+V_tot_all = {REFERENCE_TICK: V_ref,
+             '1D\nrealisationer': V_tot_polygon['1D\nrealisationer'],
+             '3D\nrealisationer': V_tot_polygon['3D\nrealisationer'],
+             '1D\ndatadrevet\nområde': V_tot_datadriven['1D\ndatadrevet\nområde'],
+             '3D\ndatadrevet\nområde\n(sammenhængende)': V_tot_datadriven['3D\ndatadrevet\nområde\n(sammenhængende)']}
+print(f"\nTotal raw material, Delområde polygons and data-driven areas ({label_3d}, P_MIN = {P_MIN:g})")
+plot_total_volume(V_tot_all, f'Samlet råstofvolumen, delområde 1-3 og datadrevne områder ({label_3d})',
+                  f'daugaard_rawmat_volume_total{SUFFIX}_Pmin{P_MIN:g}.png', ymax=ymax, figsize=(9, 5))
 
 # %%
 # 13. Movie of the 3D raw-material bodies
 # ---------------------------------------
 #
-# One frame per 3D realization: the connected raw-material bodies of the three
-# areas (from section 12), with the grown-area outlines drawn at the surface
-# elevation. Fixed
-# camera, so the frames differ only by the bodies. The frames are written to
-# ``<f_post_h5_3D without .h5>_bodies_Pmin<P_MIN>/frame_###.png`` (e.g.
-# ``DAUGAARD_POST_XLS_EM_BH...N50_3D_bodies_Pmin0.05/``) and assembled into an
-# MP4 afterwards (e.g. in FilmCraft, 0.5 s per frame).
+# One frame per 3D realization, with a fixed camera, so the frames differ only
+# by the bodies (``rmu.make_body_movie``). The frames are written to a folder
+# ``<f_post_h5_3D without .h5>_bodies_...`` (``frame_###.png``) and, if ffmpeg
+# is installed, assembled into ``<folder>.mp4`` (0.5 s per frame).
+#
+# 13a. Data-driven areas: the connected raw-material bodies of the three areas
+# (from section 12), with the data-driven-area outlines drawn at the surface.
 
 # %%
-import pyvista as pv
-from matplotlib.colors import ListedColormap, to_hex
-from scipy.spatial import cKDTree
+d_movie = f_post_h5_3D.replace('.h5', f'_bodies_Pmin{P_MIN:g}')   # one movie per 3D posterior and P_MIN
+rmu.make_body_movie(f_post_h5_3D, bodies_3d, V_3d, SUBAREA_NAMES,
+                    [area['polygon'] for area in AREA_LIST[label_3d]], X, Y, ELEVATION,
+                    f'Daugård: sammenhængende råstoflegemer (klasse 5) i datadrevne områder, {label_3d}, '
+                    '3D-realisationer (10x vertikal overhøjning)', d_movie)
 
-# Terrain-following Voronoi prisms (1 m layers) for the soundings of the three
-# areas, down to the deepest body voxel; the colour comes from 'area_id' below.
-ii_body = np.unique(np.concatenate([b['idx'] for b in bodies_3d]))
-z_max = 1 + max(np.where(b['body'].any(axis=(0, 1)))[0].max() for b in bodies_3d)
-columns = ig.post_to_voronoi_columns(f_post_h5_3D, ii=ii_body, im=2, key='Mode', z_max=z_max, r_max=25)
-columns['values'] = np.zeros_like(columns['values'])   # keep all cells
-grid = ig.voronoi_columns_to_grid(columns)
+# %%
+# 13b. Delområde 1-3 (the råstofundersøgelse's polygons): all raw material
+# inside each polygon (not only the body connected to a seed), with the
+# polygon outlines drawn at the surface. Each sounding counts with its
+# footprint inside the polygon, as in section 9, so the volume of each frame
+# is the 3D polygon volume of section 12 (``V_pol_3d``, ``ig.query_volume``;
+# here the deepest depth cell is also counted).
 
-tree = cKDTree(np.column_stack((X, Y)))
-colors = [to_hex('C%d' % k) for k in range(len(WSP_NAMES))]   # same colours as the figures above
-
-d_movie = f_post_h5_3D.replace('.h5', '_bodies_Pmin%g' % P_MIN)   # one frame folder per 3D posterior and P_MIN
-os.makedirs(d_movie, exist_ok=True)
-pl = pv.Plotter(off_screen=True, window_size=(1920, 1080))
-pl.set_background('white')
-pl.enable_depth_peeling()
-pl.set_scale(zscale=10)
-for k, area in enumerate(AREA_LIST[label_3d]):   # grown-area outlines, on the surface
-    xy = np.array(area['polygon'].exterior.coords)
-    pl.add_mesh(pv.lines_from_points(np.column_stack((xy, ELEVATION[tree.query(xy)[1]] + 1.0))),
-                color=colors[k], line_width=4)
-pl.add_legend([(n, c) for n, c in zip(WSP_NAMES, colors)], bcolor='white', size=(0.1, 0.12), loc='upper right')
-pl.add_text('Daugaard: connected raw-material bodies (class 5), %s, 3D realizations (vertical exaggeration 10x)'
-            % label_3d, position='upper_left', font_size=14, color='k')
-pl.view_vector((0.15, -1, 0.9), viewup=(0, 0, 1))   # from the south, obliquely down
-pl.reset_camera(bounds=grid.bounds)   # frame the three areas (same in all frames)
-pl.camera.zoom(1.3)
-cam = pl.camera_position
-
-for r in range(N_SIM):
-    # area_id per cell: 1/2/3 inside the body of Area 1/2/3 in realization r, else 0
-    nz_grid = grid.cell_data['iz'].max() + 1
-    lookup = np.zeros((len(X), nz_grid), dtype=np.int8)
-    for k, b in enumerate(bodies_3d):
-        L = lookup[b['idx']]
-        L[b['body'][r][:, :nz_grid]] = k + 1
-        lookup[b['idx']] = L
-    grid.cell_data['area_id'] = lookup[grid.cell_data['sounding'], grid.cell_data['iz']]
-    body = grid.extract_cells(grid.cell_data['area_id'] > 0).extract_surface(algorithm='dataset_surface')
-    pl.add_mesh(body, scalars='area_id', cmap=ListedColormap(colors), clim=[0.5, len(colors) + 0.5],
-                show_scalar_bar=False, name='bodies')
-    pl.add_text('Realization %2d / %d\n' % (r + 1, N_SIM) + '\n'.join(
-        '%s: %.2f million m³' % (n, V_3d[k, r] / 1e6) for k, n in enumerate(WSP_NAMES)),
-        position='lower_left', font_size=16, color='k', name='info')
-    pl.camera_position = cam
-    pl.screenshot(os.path.join(d_movie, 'frame_%03d.png' % r))
-pl.close()
-print("Wrote %d frames to %s/" % (N_SIM, d_movie))
+# %%
+V_pol_body, bodies_pol = rmu.raw_bodies_3d(f_post_h5_3D, [polygon_area[n] for n in SUBAREA_NAMES],
+                                           raw_classes=raw_classes, i_use_key=i_use_key)
+for k, n in enumerate(SUBAREA_NAMES):
+    print("%-12s 3D raw material P50 [1000 m^3]: voxels in the movie %.0f | ig.query_volume %.0f" % (
+        n, np.median(V_pol_body[k]) / 1000, np.median(V_pol_3d[k]) / 1000))
+d_movie_pol = f_post_h5_3D.replace('.h5', '_bodies_polygons')
+rmu.make_body_movie(f_post_h5_3D, bodies_pol, V_pol_body, SUBAREA_NAMES,
+                    [polygons[n] for n in SUBAREA_NAMES], X, Y, ELEVATION,
+                    f'Daugård: råstof (klasse 5) i delområde 1-3 (råstofundersøgelsens polygoner), {label_3d}, '
+                    '3D-realisationer (10x vertikal overhøjning)', d_movie_pol)
 
 # %%
 # Discussion
@@ -1048,7 +1097,7 @@ print("Wrote %d frames to %s/" % (N_SIM, d_movie))
 # estimate is, sub-area by sub-area, and how much the boreholes and the tTEM
 # data each contribute (BH vs. EM vs. EM+BH).
 #
-# WSP's deterministic estimate was capped at the depth documented by the
+# The råstofundersøgelse's deterministic estimate was capped at the depth documented by the
 # raw-material boreholes, even where the tTEM inversion suggested raw
 # material could extend deeper. The probabilistic estimate is not capped
 # this way, so a larger estimate is expected -- a methodological difference,

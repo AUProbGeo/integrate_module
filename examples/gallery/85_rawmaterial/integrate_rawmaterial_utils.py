@@ -5,7 +5,8 @@ Shared helpers for the raw-material volume/uncertainty analysis in
 These two example scripts each run the full INTEGRATE probabilistic workflow
 for one GEUS raw-material exploration site, and compare the resulting
 area-integrated raw-material volumes (with uncertainty) to the single-number
-estimates from the old, deterministic/sequential workflow (see
+estimates from the traditional, deterministic workflow (the
+råstofundersøgelse; see
 ``examples/ReferenceProjects/``). The non-trivial, site-agnostic pieces of
 that comparison — reading the target-area shapefiles, resolving lithology
 class IDs to "raw material" / "coarser material" by name, turning point-wise
@@ -404,15 +405,33 @@ def posterior_volume_montecarlo(f_post_h5, polygon, raw_classes, coarse_classes,
 
 
 # ----------------------------------------------------------------------
-# 5. Comparison to the old (deterministic/sequential) results
+# 5. Comparison with the deterministic reference (the råstofundersøgelse)
 # ----------------------------------------------------------------------
+
+def annotate_bar(ax, x, p50, lo=None, hi=None, scale=1e6, fmt='%.1f'):
+    """Write the values of a volume bar on the plot, in units of ``scale`` (default mio. m^3).
+
+    P50 (bold) at the top of the bar: left of the whisker if the bar has one
+    (``lo``/``hi`` given), else centred above the bar. P5 (``lo``) and P95
+    (``hi``) right of the whisker's lower and upper end.
+    """
+    box = {'boxstyle': 'round,pad=0.15', 'fc': 'w', 'ec': 'none', 'alpha': 0.8}
+    has_whisker = lo is not None or hi is not None
+    ax.annotate(fmt % (p50 / scale), xy=(x, p50), xytext=(-6, 3) if has_whisker else (0, 3),
+                textcoords='offset points', ha='right' if has_whisker else 'center', va='bottom',
+                fontweight='bold', bbox=box)
+    for v in (lo, hi):
+        if v is not None:
+            ax.annotate(fmt % (v / scale), xy=(x, v), xytext=(11, 0), textcoords='offset points',
+                        ha='left', va='center', fontsize=8, bbox=box)
+
 
 def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw_material', 'coarser'),
                           quantity_labels=None, hardcopy=False, f_name='comparison',
-                          reference_label='Old (deterministic)'):
+                          reference_label='råstofkortlægning'):
     """
-    Print a comparison table and plot an error-bar chart of the old
-    deterministic single-number estimates against the new probabilistic
+    Print a comparison table and plot an error-bar chart of the
+    deterministic single-number estimates (the råstofundersøgelse) against the new probabilistic
     P5/P50/P95 estimates, for a set of target sub-areas.
 
     Parameters
@@ -422,7 +441,7 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
         keys matching `quantities`, each an array of percentiles matching
         `reference`'s single 50th-percentile-like point estimate).
     reference : dict {area_name: {quantity: value_m3}}
-        Old deterministic estimates, e.g. from the PPTX-derived numbers.
+        Deterministic estimates, e.g. from the PPTX-derived numbers.
     quantities : tuple of str
         Keys to compare, must exist in both `prob_results[name]` and
         `reference[name]`.
@@ -433,7 +452,7 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
         Base filename for the saved figure (if hardcopy).
     reference_label : str
         Label of the reference estimates in the table and the legend,
-        e.g. 'WSP (deterministic)'.
+        default 'råstofkortlægning'.
 
     Returns
     -------
@@ -442,9 +461,9 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
     """
     if quantity_labels is None:
         quantity_labels = {
-            'overburden': 'Overburden volume (m$^3$)',
-            'raw_material': 'Raw material (sand+gravel) volume (m$^3$)',
-            'coarser': 'Coarser material (gravel) volume (m$^3$)',
+            'overburden': 'Overjord, volumen (m$^3$)',
+            'raw_material': 'Råstof (mellem-groft sand, grus, sten), volumen (m$^3$)',
+            'coarser': 'Grovere materiale (grus), volumen (m$^3$)',
         }
 
     names = [n for n in prob_results if n in reference]
@@ -454,11 +473,11 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
         return
 
     print("\n" + "=" * 100)
-    print("Comparison: deterministic (old, sequential) vs. probabilistic (INTEGRATE)")
+    print("Comparison: %s vs. INTEGRATE (probabilistic)" % reference_label)
     print("=" * 100)
     for q in quantities:
         print("\n-- %s --" % quantity_labels.get(q, q))
-        print("%-20s %18s %28s" % ("Area", reference_label, "New: P5 / P50 / P95 (probabilistic)"))
+        print("%-20s %18s %28s" % ("Area", reference_label, "INTEGRATE: P5 / P50 / P95"))
         for name in names:
             old_val = reference[name].get(q, np.nan)
             p5, p50, p95 = prob_results[name][q]
@@ -467,9 +486,9 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
                 "{:,.0f}".format(p5), "{:,.0f}".format(p50), "{:,.0f}".format(p95)))
 
     # One figure per quantity, saved as <f_name>_<quantity>.png
-    titles = {'overburden': 'Overburden volume: deterministic vs. probabilistic',
-              'raw_material': 'Raw-material volume: deterministic vs. probabilistic',
-              'coarser': 'Coarser-material volume: deterministic vs. probabilistic'}
+    titles = {'overburden': 'Overjord: deterministisk og probabilistisk volumen',
+              'raw_material': 'Råstof: deterministisk og probabilistisk volumen',
+              'coarser': 'Grovere materiale: deterministisk og probabilistisk volumen'}
     x = np.arange(len(names))
     width = 0.35
     for q in quantities:
@@ -480,7 +499,7 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
 
         fig, ax = plt.subplots(figsize=(7, 5))
         ax.bar(x - width / 2, old_vals, width, color='0.7', label=reference_label)
-        ax.bar(x + width / 2, p50, width, color='C0', label='New (probabilistic, P50, P5-P95)',
+        ax.bar(x + width / 2, p50, width, color='C0', label='INTEGRATE (probabilistisk, P50, P5-P95)',
                yerr=[p50 - p5, p95 - p50], capsize=4, ecolor='k')
         ax.set_xticks(x)
         ax.set_xticklabels(names, rotation=20, ha='right')
@@ -498,8 +517,203 @@ def compare_to_reference(prob_results, reference, quantities=('overburden', 'raw
 # 6. Volume of connected raw-material bodies in 3D realizations
 # ----------------------------------------------------------------------
 
+def _read_used_prior_rows(f_post_h5, im=2, i_use_key='i_use_3d', chunk=200_000):
+    """Read only the rows of the prior ``/M<im>`` that ``/<i_use_key>`` uses.
+
+    The prior is ``attrs['f5_prior']`` of ``f_post_h5``; it is read block by
+    block (fast, low memory).
+
+    Returns
+    -------
+    inv : ndarray (Nsoundings, N_SIM)
+        Row of ``Mu`` for each entry of ``/<i_use_key>``.
+    Mu : ndarray (n_used, nz)
+        The used prior rows.
+    z : ndarray (nz,)
+        Depth of the top of each depth cell [m].
+    dz : ndarray (nz,)
+        Thickness of each depth cell [m] (the last cell as the one above it).
+    """
+    with h5py.File(f_post_h5, 'r') as f:
+        i_use = f[i_use_key][:]
+        f_prior_h5 = f.attrs['f5_prior']
+    u, inv = np.unique(i_use, return_inverse=True)
+    inv = inv.reshape(i_use.shape)
+    with h5py.File(f_prior_h5, 'r') as f:
+        M = f['/M%d' % im]
+        z = M.attrs['z'][:].flatten() if 'z' in M.attrs else M.attrs['x'][:].flatten()
+        Mu = np.empty((len(u), M.shape[1]), dtype=M.dtype)
+        for i0 in range(0, M.shape[0], chunk):
+            sel = (u >= i0) & (u < i0 + chunk)
+            if sel.any():
+                Mu[sel] = M[i0:min(i0 + chunk, M.shape[0])][u[sel] - i0]
+    dz = np.diff(z)
+    dz = np.append(dz, dz[-1])
+    return inv, Mu, z, dz
+
+
+def raw_bodies_3d(f_post_h5, areas, raw_classes=(5,), im=2, i_use_key='i_use_3d',
+                  depth_max=None, chunk=200_000, showInfo=1):
+    """
+    All raw-material voxels inside each area, per 3D realization.
+
+    Unlike :func:`connected_volume_3d`, which keeps only the body connected to
+    a seed, this keeps every voxel of ``raw_classes`` in the area's soundings,
+    so the volume is the total raw-material volume in the area (as
+    ``ig.query_volume(..., method='realization')`` of a cumulative-thickness
+    query; the deepest depth cell is also counted here).
+
+    Parameters
+    ----------
+    f_post_h5 : str
+        Posterior file holding ``/<i_use_key>``; the prior is ``attrs['f5_prior']``.
+    areas : list of dict
+        Each with ``mask`` (N,) bool and ``cell_area`` (N,) [m^2], e.g.
+        ``{'mask': footprint_area > 0, 'cell_area': footprint_area}`` for a
+        polygon (see :func:`compute_point_footprint_area`).
+    raw_classes : sequence of int
+        Lithology class ids counted as raw material.
+    depth_max : float, optional
+        Count only the depth cells whose top is above this depth [m].
+
+    Returns
+    -------
+    V : ndarray (len(areas), N_SIM)
+        Volume [m^3] per area and realization.
+    bodies : list of dict
+        One per area, as in :func:`connected_volume_3d`: ``idx`` (n,) sounding
+        indices of the area, and ``body`` bool (N_SIM, n, nz).
+    """
+    inv, Mu, z, dz = _read_used_prior_rows(f_post_h5, im=im, i_use_key=i_use_key, chunk=chunk)
+    n_sim, nz = inv.shape[1], len(z)
+    in_depth = np.ones(nz, dtype=bool) if depth_max is None else (z < depth_max)
+
+    V = np.zeros((len(areas), n_sim))
+    bodies = []
+    for ia, area in enumerate(areas):
+        idx = np.where(area['mask'])[0]
+        vox_vol = area['cell_area'][idx][:, None] * dz[None, :]   # (n, nz) [m^3]
+        B = np.zeros((n_sim, len(idx), nz), dtype=bool)
+        for r in range(n_sim):
+            B[r] = np.isin(Mu[inv[idx, r]], raw_classes) & in_depth[None, :]
+            V[ia, r] = vox_vol[B[r]].sum()
+        bodies.append({'idx': idx, 'body': B})
+        if showInfo > 0:
+            print("Area %d: 3D raw-material volume P5/P50/P95 = %s m^3 (%d soundings)" % (
+                ia, np.round(np.percentile(V[ia], [5, 50, 95])).astype(int), len(idx)))
+    return V, bodies
+
+
+def make_body_movie(f_post_h5, bodies, V, names, outlines, X, Y, ELEVATION, title, d_movie,
+                    im=2, n_frames=None, zscale=10, fps=2, r_max=25, showInfo=1):
+    """
+    Movie of 3D raw-material bodies: one PNG frame per 3D realization.
+
+    Area ``k`` is drawn in colour ``C<k>``, as terrain-following Voronoi
+    prisms (one per sounding and depth cell), with its outline drawn at the
+    surface. The camera is fixed (from the south, obliquely down), so the
+    frames differ only by the bodies. Each frame lists the volume of each area.
+
+    Parameters
+    ----------
+    f_post_h5 : str
+        3D posterior file (for the sounding geometry and depth cells).
+    bodies : list of dict
+        From :func:`connected_volume_3d` (``return_bodies=True``) or
+        :func:`raw_bodies_3d`: ``idx`` and ``body`` (N_SIM, n, nz) per area.
+    V : ndarray (n_area, N_SIM)
+        Volume [m^3] per area and realization, printed on each frame.
+    names : list of str
+        Area names (legend and volume list).
+    outlines : list of shapely Polygon
+        Outline of each area, drawn at the surface.
+    X, Y, ELEVATION : ndarray (Nsoundings,)
+        Sounding coordinates and surface elevation.
+    title : str
+        Text at the top of every frame.
+    d_movie : str
+        Folder for the frames ``frame_###.png``. If ffmpeg is installed, the
+        frames are also assembled into ``<d_movie>.mp4`` at ``fps`` frames/s.
+    n_frames : int, optional
+        Number of frames (realizations); default all.
+
+    Returns
+    -------
+    str or None
+        Path of the MP4, or None if ffmpeg is not installed.
+    """
+    import os
+    import shutil
+    import subprocess
+
+    import pyvista as pv
+    from matplotlib.colors import ListedColormap, to_hex
+
+    n_sim = bodies[0]['body'].shape[0]
+    n_frames = n_sim if n_frames is None else min(n_frames, n_sim)
+
+    # Voronoi prisms (1 m layers) for the soundings of all areas, down to the deepest body voxel
+    ii = np.unique(np.concatenate([b['idx'] for b in bodies]))
+    z_max = 1 + max(np.where(b['body'].any(axis=(0, 1)))[0].max() for b in bodies)
+    columns = ig.post_to_voronoi_columns(f_post_h5, ii=ii, im=im, key='Mode', z_max=z_max, r_max=r_max)
+    columns['values'] = np.zeros_like(columns['values'])   # keep all cells
+    grid = ig.voronoi_columns_to_grid(columns)
+    nz_grid = grid.cell_data['iz'].max() + 1
+
+    tree = cKDTree(np.column_stack((X, Y)))
+    colors = [to_hex('C%d' % k) for k in range(len(names))]
+
+    os.makedirs(d_movie, exist_ok=True)
+    pl = pv.Plotter(off_screen=True, window_size=(1920, 1080))
+    pl.set_background('white')
+    pl.enable_depth_peeling()
+    pl.set_scale(zscale=zscale)
+    for k, polygon in enumerate(outlines):   # area outlines, on the surface
+        xy = np.array(polygon.exterior.coords)
+        pl.add_mesh(pv.lines_from_points(np.column_stack((xy, ELEVATION[tree.query(xy)[1]] + 1.0))),
+                    color=colors[k], line_width=4)
+    pl.add_legend([(n, c) for n, c in zip(names, colors)], bcolor='white', size=(0.1, 0.12), loc='upper right')
+    pl.add_text(title, position='upper_left', font_size=14, color='k')
+    pl.view_vector((0.15, -1, 0.9), viewup=(0, 0, 1))   # from the south, obliquely down
+    pl.reset_camera(bounds=grid.bounds)   # frame all areas (same in all frames)
+    pl.camera.zoom(1.3)
+    cam = pl.camera_position
+
+    for r in range(n_frames):
+        # area_id per cell: k+1 inside the body of area k in realization r, else 0
+        lookup = np.zeros((len(X), nz_grid), dtype=np.int8)
+        for k, b in enumerate(bodies):
+            L = lookup[b['idx']]
+            L[b['body'][r][:, :nz_grid]] = k + 1
+            lookup[b['idx']] = L
+        grid.cell_data['area_id'] = lookup[grid.cell_data['sounding'], grid.cell_data['iz']]
+        body = grid.extract_cells(grid.cell_data['area_id'] > 0).extract_surface(algorithm='dataset_surface')
+        pl.add_mesh(body, scalars='area_id', cmap=ListedColormap(colors), clim=[0.5, len(colors) + 0.5],
+                    show_scalar_bar=False, name='bodies')
+        pl.add_text('Realisation %2d / %d\n' % (r + 1, n_sim) + '\n'.join(
+            f'{n}: {V[k, r] / 1e6:.2f} mio. m³' for k, n in enumerate(names)),
+            position='lower_left', font_size=16, color='k', name='info')
+        pl.camera_position = cam
+        pl.screenshot(os.path.join(d_movie, 'frame_%03d.png' % r))
+    pl.close()
+    if showInfo > 0:
+        print("Wrote %d frames to %s/" % (n_frames, d_movie))
+
+    # Assemble the frames into an MP4 next to the frame folder, if ffmpeg is installed
+    ffmpeg_cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(fps),
+                  '-i', os.path.join(d_movie, 'frame_%03d.png'),
+                  '-c:v', 'libx264', '-pix_fmt', 'yuv420p', d_movie + '.mp4']
+    if shutil.which('ffmpeg') is None:
+        print("ffmpeg not found; make the MP4 with:\n  " + ' '.join(ffmpeg_cmd))
+        return None
+    subprocess.run(ffmpeg_cmd, check=True)
+    if showInfo > 0:
+        print("Wrote %s.mp4" % d_movie)
+    return d_movie + '.mp4'
+
+
 def connected_volume_3d(f_post_h5, areas, raw_classes=(5,), im=2, i_use_key='i_use_3d',
-                        chunk=200_000, return_bodies=False, showInfo=1):
+                        depth_max=None, chunk=200_000, return_bodies=False, showInfo=1):
     """
     Volume of the connected raw-material body around each area's seed, per 3D realization.
 
@@ -524,7 +738,10 @@ def connected_volume_3d(f_post_h5, areas, raw_classes=(5,), im=2, i_use_key='i_u
         ``neighbors``, ``cell_area``).
     raw_classes : sequence of int
         Lithology class ids counted as raw material.
-
+    depth_max : float, optional
+        Count only the depth cells whose top is above this depth [m] (None =
+        the full model depth). Raw material below it is treated as not raw,
+        so it can neither join the body nor connect two parts of it.
     return_bodies : bool
         Also return the bodies (for plotting).
 
@@ -539,25 +756,10 @@ def connected_volume_3d(f_post_h5, areas, raw_classes=(5,), im=2, i_use_key='i_u
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 
-    with h5py.File(f_post_h5, 'r') as f:
-        i_use = f[i_use_key][:]
-        f_prior_h5 = f.attrs['f5_prior']
-    n_sim = i_use.shape[1]
-
-    # Read only the prior rows that are used, block by block (fast, low memory)
-    u, inv = np.unique(i_use, return_inverse=True)
-    inv = inv.reshape(i_use.shape)
-    with h5py.File(f_prior_h5, 'r') as f:
-        M = f['/M%d' % im]
-        z = M.attrs['z'][:].flatten() if 'z' in M.attrs else M.attrs['x'][:].flatten()
-        Mu = np.empty((len(u), M.shape[1]), dtype=M.dtype)
-        for i0 in range(0, M.shape[0], chunk):
-            sel = (u >= i0) & (u < i0 + chunk)
-            if sel.any():
-                Mu[sel] = M[i0:min(i0 + chunk, M.shape[0])][u[sel] - i0]
-    dz = np.diff(z)
-    dz = np.append(dz, dz[-1])   # thickness of each depth cell
+    inv, Mu, z, dz = _read_used_prior_rows(f_post_h5, im=im, i_use_key=i_use_key, chunk=chunk)
+    n_sim = inv.shape[1]
     nz = len(z)
+    in_depth = np.ones(nz, dtype=bool) if depth_max is None else (z < depth_max)
 
     V = np.zeros((len(areas), n_sim))
     bodies = []
@@ -575,7 +777,7 @@ def connected_volume_3d(f_post_h5, areas, raw_classes=(5,), im=2, i_use_key='i_u
         bodies.append({'idx': idx, 'body': B})
 
         for r in range(n_sim):
-            raw = np.isin(Mu[inv[idx, r]], raw_classes)   # (n, nz)
+            raw = np.isin(Mu[inv[idx, r]], raw_classes) & in_depth[None, :]   # (n, nz)
 
             # start voxel: centre of the thickest raw run in the seed column
             col = np.concatenate(([0], raw[s].astype(int), [0]))

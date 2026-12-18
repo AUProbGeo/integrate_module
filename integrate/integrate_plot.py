@@ -648,6 +648,9 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
 
         - **seed** (int): Seed for the random draw when ``key='realization'``
           and ``i_realization`` is None (default is None, non-reproducible).
+        - **plot_prior** (bool): With ``key='realization'``, plot a prior
+          realization instead (a random prior model per data point, drawn
+          with ``seed``), as in :func:`plot_profile` (default is False).
         - **txt** (str): Additional text appended to the automatic filename
           used with ``hardcopy=True``, e.g. ``txt='_3D'`` (default is '').
         - **plotPoints** (bool): If True, overlay small black dots at each
@@ -791,6 +794,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     # Extract parameters that should not be passed to scatter()
     showInfo = kwargs.pop('showInfo', 0)
     seed = kwargs.pop('seed', None)
+    plot_prior = kwargs.pop('plot_prior', False)
     txt = kwargs.pop('txt', '')
 
     # Track if user provided clim and cmap explicitly
@@ -888,9 +892,13 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     D_real = None
     if is_realization:
         D_real = _profile_realization(f_post_h5, f_prior_h5, dstr, np.arange(nd), seed=seed,
-                                      i_use_key=i_use_key, i_realization=i_realization).T   # (nd, nz)
-        key_txt = 'realization' if i_realization is None else 'realization%d' % i_realization
-        key_txt += '_%s' % i_use_key
+                                      plot_prior=plot_prior, i_use_key=i_use_key,
+                                      i_realization=i_realization).T   # (nd, nz)
+        if plot_prior:
+            key_txt = 'prior_realization'
+        else:
+            key_txt = 'realization' if i_realization is None else 'realization%d' % i_realization
+            key_txt += '_%s' % i_use_key
 
     # Determine if this statistic represents discrete data
     # Discrete statistics include: Mode, P (probability), Entropy
@@ -1663,6 +1671,75 @@ def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index',
         plot_profile_continuous(f_post_h5, i1, i2, ii, im, xaxis, gap_threshold, panels, **kwargs)
 
 
+def _profile_corner_grid(x_centers, ZZ_top, gap_threshold=None):
+    """Corner grids for drawing a profile with ``pcolormesh``, one rectangular
+    column per sounding.
+
+    Each sounding gets its own pair of corner columns (left and right edge) and
+    its own layer boundaries, so a cell never connects the layers of two
+    neighbouring soundings (which drew slanted, saw-toothed cells where the
+    elevation changes from sounding to sounding). Between two soundings there is
+    a filler cell that is always masked: it has zero width where the soundings
+    are adjacent, and leaves the gap blank where they are more than
+    ``gap_threshold`` apart. Use :func:`_profile_expand` to put data (nz, n)
+    onto this grid.
+
+    Parameters
+    ----------
+    x_centers : array-like, shape (n,)
+        X-axis position of each sounding, increasing.
+    ZZ_top : ndarray, shape (nz, n)
+        Elevation of the top of each model cell (elevation - depth to top).
+    gap_threshold : float, optional
+        Neighbours further apart than this are separated by a blank gap.
+
+    Returns
+    -------
+    DDc, ZZc : ndarray, shape (nz+1, 2n)
+        X and elevation of the cell corners.
+    """
+    x = np.asarray(x_centers, dtype=float).ravel()
+    ZZ_top = np.asarray(ZZ_top, dtype=float)
+    n = len(x)
+    if n > 1:
+        dx = np.diff(x)
+        typical = np.median(dx[dx > 0]) if np.any(dx > 0) else 1.0
+        half = dx / 2.0
+        if gap_threshold is not None:
+            half = np.where(dx > gap_threshold, typical / 2.0, half)
+        left = x - np.concatenate(([typical / 2.0], half))
+        right = x + np.concatenate((half, [typical / 2.0]))
+    else:
+        left, right = x - 0.5, x + 0.5
+    xs = np.empty(2 * n)
+    xs[0::2] = left
+    xs[1::2] = right
+    # bottom boundary: the last cell is as thick as the one above it
+    if ZZ_top.shape[0] > 1:
+        bottom = 2 * ZZ_top[-1] - ZZ_top[-2]
+    else:
+        bottom = ZZ_top[-1] - 1.0
+    Zb = np.vstack((ZZ_top, bottom))
+    DDc = np.tile(xs, (Zb.shape[0], 1))
+    ZZc = np.repeat(Zb, 2, axis=1)
+    return DDc, ZZc
+
+
+def _profile_expand(data, fill=None):
+    """Put data of shape (nz, n) onto the grid of :func:`_profile_corner_grid`,
+    shape (nz, 2n-1): soundings in the even columns, filler cells in between.
+    The fillers are masked, or set to ``fill`` (e.g. 0 for an alpha array)."""
+    d = np.ma.asarray(data)
+    nz, n = d.shape
+    if fill is None:
+        out = np.ma.masked_all((nz, 2 * n - 1), dtype=float)
+        out[:, 0::2] = d
+        return out
+    out = np.full((nz, 2 * n - 1), fill, dtype=float)
+    out[:, 0::2] = np.ma.filled(d.astype(float), fill)
+    return out
+
+
 def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis='index', gap_threshold=None, panels=None, **kwargs):
     """
     Create vertical profile plots for discrete categorical model parameters.
@@ -2110,62 +2187,11 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         IIZ = ZZ_XAXIS[:,ii]
         # Create x-axis values for temperature plotting
         x_axis_values = XAXIS_DATA[0,ii]
-    # IID, IIZ is the center of the cell. Create new grids, DDc, ZZc, that hold the the cordńers if the grids. 
-    # DDc should have cells of size 1, while ZZc should be the same as ZZ but with a row added at the bottom that is the same as the last row of ZZ plus 100
-    DDc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-    ZZc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-    DDc[:-1,:-1] = IID - 0.5
-    DDc[:-1,-1] = IID[:,-1] + 0.5
-    DDc[-1,:] = DDc[-2,:] + 1
+    # One rectangular column per sounding (see _profile_corner_grid)
+    DDc, ZZc = _profile_corner_grid(IID[0, :], IIZ, gap_threshold)
 
-    ZZc[:-1,:-1] = IIZ
-    ZZc[-1,:] = ZZc[-2,:] + 1
-
-    # Gap detection and transparency
+    # Gaps larger than gap_threshold are left blank by _profile_corner_grid
     gap_alpha = None
-    if gap_threshold is not None and len(x_axis_values) > 1:
-        showInfo = kwargs.get('showInfo', 0)
-        if showInfo > 0:
-            print(f"Gap transparency: threshold={gap_threshold}, x_values={x_axis_values}")
-
-        # Calculate distances between consecutive x-axis points
-        x_diffs = np.diff(x_axis_values)
-
-        # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-        gap_alpha = np.ones(IID.shape)  # Shape: (nz, n_selected)
-
-        # Find positions where gaps exceed threshold
-        large_gaps = x_diffs > gap_threshold
-
-        if np.any(large_gaps):
-            gap_count = np.sum(large_gaps)
-            if showInfo > 0:
-                print(f"Found {gap_count} large gaps (>{gap_threshold})")
-
-            # For each large gap, make cells that fall within the gap region transparent
-            for i, is_large_gap in enumerate(large_gaps):
-                if is_large_gap:
-                    # Gap exists between x_axis_values[i] and x_axis_values[i+1]
-                    gap_start = x_axis_values[i]
-                    gap_end = x_axis_values[i+1]
-
-                    if showInfo > 0:
-                        print(f"Gap {i}: from {gap_start:.1f} to {gap_end:.1f} (width: {x_diffs[i]:.1f})")
-
-                    # Find which cells in the DDc grid fall within this gap
-                    # DDc contains the corner coordinates of each cell
-                    for col in range(IID.shape[1]):
-                        # Get the x-coordinate range for this column
-                        cell_x_start = DDc[0, col]
-                        cell_x_end = DDc[0, col + 1]
-
-                        # Check if this cell overlaps with the gap region
-                        # Cell overlaps if: cell_start < gap_end AND cell_end > gap_start
-                        if cell_x_start < gap_end and cell_x_end > gap_start:
-                            # This cell is within or overlaps the gap region
-                            gap_alpha[:, col] = 0.0
-                            if showInfo > 1:  # More verbose debugging
-                                print(f"  Made column {col} transparent (cell range: {cell_x_start:.1f}-{cell_x_end:.1f})")
 
     # ii is a numpy array from i1 to i2
     # ii = np.arange(i1,i2)
@@ -2194,14 +2220,14 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         if gap_alpha is not None:
             real_data = np.ma.masked_where(gap_alpha == 0.0, real_data)
 
-        im1 = ax[0].pcolormesh(DDc, ZZc, real_data,
+        im1 = ax[0].pcolormesh(DDc, ZZc, _profile_expand(real_data),
                 cmap=cmap,
                 vmin=clim[0]-.5,
                 vmax=clim[1]+.5,
                 shading='auto')
 
         if alpha > 0:
-            im1.set_alpha(A[:,ii])
+            im1.set_alpha(_profile_expand(A[:,ii], fill=0.0))
             ax[0].set_title('%s (with uncertainty transparency)' % real_label)
         else:
             ax[0].set_title(real_label)
@@ -2220,7 +2246,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
             mode_data = np.ma.masked_where(gap_alpha == 0.0, mode_data)
 
         # Apply pcolormesh
-        im1 = ax[0].pcolormesh(DDc, ZZc, mode_data,
+        im1 = ax[0].pcolormesh(DDc, ZZc, _profile_expand(mode_data),
                 cmap=cmap,
                 vmin=clim[0]-.5,
                 vmax=clim[1]+.5,
@@ -2231,7 +2257,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
             # Apply normalized alpha matrix for transparency
             # Lower entropy (certain): more opaque
             # Higher entropy (uncertain): more transparent
-            im1.set_alpha(A[:,ii])
+            im1.set_alpha(_profile_expand(A[:,ii], fill=0.0))
             ax[0].set_title('Mode (with uncertainty transparency)')
         else:
             ax[0].set_title('Mode')
@@ -2250,7 +2276,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         prob_data = P[ii][:, ic, :].sum(axis=1).T          # (nz, n_selected)
         if gap_alpha is not None:
             prob_data = np.ma.masked_where(gap_alpha == 0.0, prob_data)
-        im1 = ax[0].pcolormesh(DDc, ZZc, prob_data, cmap='hot_r', vmin=0, vmax=1, shading='auto')
+        im1 = ax[0].pcolormesh(DDc, ZZc, _profile_expand(prob_data), cmap='hot_r', vmin=0, vmax=1, shading='auto')
         names = [class_name[i] if i < len(class_name) else str(c) for i, c in zip(ic, ids)]
         prob_label = 'P(%s)' % ' or '.join(names)
         ax[0].set_title(prob_label)
@@ -2273,7 +2299,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
             if gap_alpha is not None:
                 panel_data = np.ma.masked_where(gap_alpha == 0.0, panel_data)
             kl_cmap, _ = get_colormap_and_limits('entropy')
-            im2 = ax[1].pcolormesh(DDc, ZZc, panel_data,
+            im2 = ax[1].pcolormesh(DDc, ZZc, _profile_expand(panel_data),
                     cmap=kl_cmap,
                     vmin=0, vmax=1,
                     shading='auto')
@@ -2285,7 +2311,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
             if gap_alpha is not None:
                 entropy_data = np.ma.masked_where(gap_alpha == 0.0, entropy_data)
             entropy_cmap, _ = get_colormap_and_limits('entropy')
-            im2 = ax[1].pcolormesh(DDc, ZZc, entropy_data,
+            im2 = ax[1].pcolormesh(DDc, ZZc, _profile_expand(entropy_data),
                     cmap=entropy_cmap,
                     shading='auto')
             im2.set_clim(0,1)
@@ -2865,62 +2891,11 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             IIZ = ZZ_XAXIS[:,ii]
             # Create x-axis values for temperature plotting
             x_axis_values = XAXIS_DATA[0,ii]
-        # IID, IIZ is the center of the cell. Create new grids, DDc, ZZc, that hold the the cordńers if the grids. 
-        # DDc should have cells of size 1, while ZZc should be the same as ZZ but with a row added at the bottom that is the same as the last row of ZZ plus 100
-        DDc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-        ZZc = np.zeros((IID.shape[0]+1,IID.shape[1]+1))
-        DDc[:-1,:-1] = IID - 0.5
-        DDc[:-1,-1] = IID[:,-1] + 0.5
-        DDc[-1,:] = DDc[-2,:] + 1
+        # One rectangular column per sounding (see _profile_corner_grid)
+        DDc, ZZc = _profile_corner_grid(IID[0, :], IIZ, gap_threshold)
 
-        ZZc[:-1,:-1] = IIZ
-        ZZc[-1,:] = ZZc[-2,:] + 1
-
-        # Gap detection and transparency
+        # Gaps larger than gap_threshold are left blank by _profile_corner_grid
         gap_alpha = None
-        if gap_threshold is not None and len(x_axis_values) > 1:
-            showInfo = kwargs.get('showInfo', 0)
-            if showInfo > 0:
-                print(f"Gap transparency: threshold={gap_threshold}, x_values={x_axis_values}")
-
-            # Calculate distances between consecutive x-axis points
-            x_diffs = np.diff(x_axis_values)
-
-            # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-            gap_alpha = np.ones(IID.shape)  # Shape: (nz, n_selected)
-
-            # Find positions where gaps exceed threshold
-            large_gaps = x_diffs > gap_threshold
-
-            if np.any(large_gaps):
-                gap_count = np.sum(large_gaps)
-                if showInfo > 0:
-                    print(f"Found {gap_count} large gaps (>{gap_threshold})")
-
-                # For each large gap, make cells that fall within the gap region transparent
-                for i, is_large_gap in enumerate(large_gaps):
-                    if is_large_gap:
-                        # Gap exists between x_axis_values[i] and x_axis_values[i+1]
-                        gap_start = x_axis_values[i]
-                        gap_end = x_axis_values[i+1]
-
-                        if showInfo > 0:
-                            print(f"Gap {i}: from {gap_start:.1f} to {gap_end:.1f} (width: {x_diffs[i]:.1f})")
-
-                        # Find which cells in the DDc grid fall within this gap
-                        # DDc contains the corner coordinates of each cell
-                        for col in range(IID.shape[1]):
-                            # Get the x-coordinate range for this column
-                            cell_x_start = DDc[0, col]
-                            cell_x_end = DDc[0, col + 1]
-
-                            # Check if this cell overlaps with the gap region
-                            # Cell overlaps if: cell_start < gap_end AND cell_end > gap_start
-                            if cell_x_start < gap_end and cell_x_end > gap_start:
-                                # This cell is within or overlaps the gap region
-                                gap_alpha[:, col] = 0.0
-                                if showInfo > 1:  # More verbose debugging
-                                    print(f"  Made column {col} transparent (cell range: {cell_x_start:.1f}-{cell_x_end:.1f})")
 
     # Create a figure with 3 subplots (always create all to maintain consistent sizing)
     fig, ax = plt.subplots(3,1,figsize=(20,10), gridspec_kw={'height_ratios': [3, 3, 1]})
@@ -2946,13 +2921,13 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         if gap_alpha is not None:
             real_data = np.ma.masked_where(gap_alpha == 0.0, real_data)
 
-        im_r = ax[isp].pcolormesh(DDc, ZZc, real_data,
+        im_r = ax[isp].pcolormesh(DDc, ZZc, _profile_expand(real_data),
                 cmap=cmap,
                 shading='auto',
                 norm=LogNorm())
         im_r.set_clim(clim[0],clim[1])
         if alpha>0:
-            im_r.set_alpha(A[:,ii])
+            im_r.set_alpha(_profile_expand(A[:,ii], fill=0.0))
         ax[isp].set_title('%s %s' % (real_label, name))
         ax[isp].set_ylabel('Elevation (m)')
         fig.colorbar(im_r, ax=ax[isp], label=name_label)
@@ -2965,14 +2940,14 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             # Use masked array to hide gap regions completely
             mean_data = np.ma.masked_where(gap_alpha == 0.0, mean_data)
 
-        im1 = ax[isp].pcolormesh(DDc, ZZc, mean_data,
+        im1 = ax[isp].pcolormesh(DDc, ZZc, _profile_expand(mean_data),
                 cmap=cmap,
                 shading='auto',
                 norm=LogNorm())
         im1.set_clim(clim[0],clim[1])
         # Apply uncertainty-based transparency if enabled
         if alpha>0:
-            im1.set_alpha(A[:,ii])
+            im1.set_alpha(_profile_expand(A[:,ii], fill=0.0))
         ax[isp].set_title('Mean %s' % name)
         ax[isp].set_ylabel('Elevation (m)')
         fig.colorbar(im1, ax=ax[isp], label=name_label)
@@ -2985,14 +2960,14 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             # Use masked array to hide gap regions completely
             median_data = np.ma.masked_where(gap_alpha == 0.0, median_data)
 
-        im2 = ax[isp].pcolormesh(DDc, ZZc, median_data,
+        im2 = ax[isp].pcolormesh(DDc, ZZc, _profile_expand(median_data),
                 cmap=cmap,
                 shading='auto',
                 norm=LogNorm())  # Set color scale to logarithmic
         im2.set_clim(clim[0],clim[1])
         # Apply uncertainty-based transparency if enabled
         if alpha>0:
-            im2.set_alpha(A[:,ii])
+            im2.set_alpha(_profile_expand(A[:,ii], fill=0.0))
         ax[isp].set_title('Median %s' % name)
         ax[isp].set_ylabel('Elevation (m)')
         fig.colorbar(im2, ax=ax[isp], label=name_label)
@@ -3005,13 +2980,13 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             hm_data = HarmonicMean[:,ii]
             if gap_alpha is not None:
                 hm_data = np.ma.masked_where(gap_alpha == 0.0, hm_data)
-            im_hm = ax[isp].pcolormesh(DDc, ZZc, hm_data,
+            im_hm = ax[isp].pcolormesh(DDc, ZZc, _profile_expand(hm_data),
                     cmap=cmap,
                     shading='auto',
                     norm=LogNorm())
             im_hm.set_clim(clim[0],clim[1])
             if alpha>0:
-                im_hm.set_alpha(A[:,ii])
+                im_hm.set_alpha(_profile_expand(A[:,ii], fill=0.0))
             ax[isp].set_title('HarmonicMean %s' % name)
             ax[isp].set_ylabel('Elevation (m)')
             fig.colorbar(im_hm, ax=ax[isp], label=name_label)
@@ -3038,7 +3013,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
                 kl_data = np.ma.masked_where(gap_alpha == 0.0, kl_data)
             vmax_kl = np.nanpercentile(kl_data, 99)
             kl_cmap, _ = get_colormap_and_limits('entropy')
-            im3 = ax[isp].pcolormesh(DDc, ZZc, kl_data,
+            im3 = ax[isp].pcolormesh(DDc, ZZc, _profile_expand(kl_data),
                         cmap=kl_cmap,
                         vmin=0, vmax=vmax_kl,
                         shading='auto')
@@ -3052,7 +3027,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             if gap_alpha is not None:
                 std_data = np.ma.masked_where(gap_alpha == 0.0, std_data)
             std_cmap, _ = get_colormap_and_limits('entropy')
-            im3 = ax[isp].pcolormesh(DDc, ZZc, std_data,
+            im3 = ax[isp].pcolormesh(DDc, ZZc, _profile_expand(std_data),
                         cmap=std_cmap,
                         shading='auto')
             im3.set_clim(0,1)

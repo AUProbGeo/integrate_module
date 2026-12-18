@@ -115,6 +115,7 @@ builtins = ["get_ipython"]   # IPython injects this at runtime
 ignore = [
     "E722",  # allow bare `except:` (used in the autoreload blocks)
     "S110",  # allow try-except-pass (same blocks)
+    "UP031", # allow %-formatting (the project's house style)
 ]
 
 [tool.pytest.ini_options]
