@@ -44,12 +44,20 @@ HALD RAW 20``) or with the environment variable ``NDATA_MIN``. The selected
 soundings are written to their own data file, and ``NDATA<NDATA_min>`` is added
 to the names of the data and posterior files.
 
+``NOISE_INFLATE`` (default None or 1: the noise of the data as it is) multiplies the
+standard deviation of the noise of the data by this factor, ``std = std_org * NOISE_INFLATE``
+(a full covariance matrix ``Cd`` by its square). Set it in section 0, as the fourth
+command-line argument (``python integrate_cases.py HALD RAW 20 2``) or with the
+environment variable ``NOISE_INFLATE``. The data are written to their own data file,
+and ``NOISE<NOISE_INFLATE>`` is added to the names of the data and posterior files.
+
 To run all cases, or some of them, use ``run_all_cases.py`` in this folder::
 
     python run_all_cases.py                     # all cases
     python run_all_cases.py HALD OERUM --N 50000
     python run_all_cases.py HALD OERUM --data RAW
     python run_all_cases.py HALD OERUM --data RAW --ndata_min 20
+    python run_all_cases.py HALD OERUM --noise_inflate 2
 
 Each case is run in its own folder ``CASE_<case>``.
 """
@@ -68,6 +76,7 @@ if IN_COLAB:
 
 # %%
 import os
+import shutil
 import sys
 import time
 #os.environ["EM_FORWARD_METHOD"] = "gaaem"
@@ -118,8 +127,24 @@ if len(sys.argv) > 3 and not sys.argv[3].startswith('-'):
 if NDATA_min is not None:
     NDATA_min = int(NDATA_min)
 
-# The data type, and NDATA_min if set, are part of the names of the data and posterior files
-data_label = data_type if NDATA_min is None else '%s_NDATA%d' % (data_type, NDATA_min)
+NOISE_INFLATE = None  # None or 1: the noise as it is; e.g. 2: the noise std is 2 times the std of the data
+NOISE_INFLATE = os.environ.get('NOISE_INFLATE', NOISE_INFLATE)  # set by e.g. run_all_cases.py --noise_inflate 2
+if len(sys.argv) > 4 and not sys.argv[4].startswith('-'):
+    NOISE_INFLATE = sys.argv[4]
+if NOISE_INFLATE is not None:
+    NOISE_INFLATE = float(NOISE_INFLATE)
+    if NOISE_INFLATE <= 0:
+        raise ValueError('NOISE_INFLATE must be positive, not %g' % NOISE_INFLATE)
+    if NOISE_INFLATE == 1:
+        NOISE_INFLATE = None
+
+# The data type, and NDATA_min and NOISE_INFLATE if set, are part of the names of the
+# data and posterior files
+data_label = data_type
+if NDATA_min is not None:
+    data_label += '_NDATA%d' % NDATA_min
+if NOISE_INFLATE is not None:
+    data_label += '_NOISE%g' % NOISE_INFLATE
 
 # Compute times of all runs are added to this file, in the folder the run starts in
 f_timing = os.path.abspath('TIMING_integrate_cases.csv')
@@ -127,7 +152,7 @@ f_timing = os.path.abspath('TIMING_integrate_cases.csv')
 # Work in a folder of its own, as several cases use GEX files with the same name
 os.makedirs('CASE_%s' % case, exist_ok=True)
 os.chdir('CASE_%s' % case)
-print('Case: %s, %s data, NDATA_min=%s' % (case, data_type, NDATA_min))
+print('Case: %s, %s data, NDATA_min=%s, NOISE_INFLATE=%s' % (case, data_type, NDATA_min, NOISE_INFLATE))
 
 # %% [markdown]
 # 1\. Case settings
@@ -280,6 +305,26 @@ if NDATA_min is not None:
         f_in.visititems(copy_selected)
         f_out.attrs.update(f_in.attrs)
 
+# %% [markdown]
+# If ``NOISE_INFLATE`` is set, the standard deviation of the noise is scaled,
+# ``std = std_org * NOISE_INFLATE``, in a data file of its own (a covariance
+# matrix ``Cd`` is scaled by ``NOISE_INFLATE**2``). The original data are not changed.
+
+# %%
+if NOISE_INFLATE is not None:
+    f_data_inflated_h5 = 'DATA_%s_%s.h5' % (case, data_label)
+    if f_data_h5 != f_data_inflated_h5:  # not already a file of its own, from NDATA_min
+        shutil.copyfile(f_data_h5, f_data_inflated_h5)
+        f_data_h5 = f_data_inflated_h5
+    with h5py.File(f_data_h5, 'r+') as f:
+        for name in f:
+            if name.startswith('D') and name[1:].isdigit():
+                if 'd_std' in f[name]:
+                    f[name]['d_std'][...] = f[name]['d_std'][...] * NOISE_INFLATE
+                if 'Cd' in f[name]:
+                    f[name]['Cd'][...] = f[name]['Cd'][...] * NOISE_INFLATE**2
+    print('The noise std of %s is %g times the std of the data' % (f_data_h5, NOISE_INFLATE))
+
 # The soundings of each data type
 DATA = ig.load_data(f_data_h5)
 ii_groups = [np.where(i_use[:, 0] == 1)[0] for i_use in DATA['i_use']]
@@ -413,21 +458,30 @@ plt.show()
 
 # %%
 t_total = time.time() - t_start
-print('Compute time for %s (%s data, NDATA_min=%s), N=%d:' % (case, data_type, NDATA_min, N))
+print('Compute time for %s (%s data, NDATA_min=%s, NOISE_INFLATE=%s), N=%d:' % (
+    case, data_type, NDATA_min, NOISE_INFLATE, N))
 print('  a) prior models : %8.1f s%s' % (t_prior, ' (reused)' if prior_reused else ''))
 print('  b) prior data   : %8.1f s%s' % (t_prior_data, ' (reused)' if prior_data_reused else ''))
 print('  c) inversion    : %8.1f s' % t_inversion)
 print('  total           : %8.1f s' % t_total)
 
+if os.path.exists(f_timing):
+    # Add the column noise_inflate to a file from before NOISE_INFLATE existed
+    with open(f_timing) as f:
+        lines = f.read().splitlines()
+    if lines and 'noise_inflate' not in lines[0].split(','):
+        lines = [lines[0] + ',noise_inflate'] + [line + ',' for line in lines[1:]]
+        with open(f_timing, 'w') as f:
+            f.write('\n'.join(lines) + '\n')
 write_header = not os.path.exists(f_timing)
 with open(f_timing, 'a') as f:
     if write_header:
         f.write('date,case,N,n_soundings,n_gex,EM_FORWARD_METHOD,EM_FORWARD_DEVICE,REJECTION_BACKEND,'
-                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused,data_type,ndata_min\n')
-    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%s\n' % (
+                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused,data_type,ndata_min,noise_inflate\n')
+    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%s,%s\n' % (
         time.strftime('%Y-%m-%d %H:%M:%S'), case, N, len(X), len(data_groups),
         os.environ.get('EM_FORWARD_METHOD', 'default'), os.environ.get('EM_FORWARD_DEVICE', 'default'),
         os.environ.get('REJECTION_BACKEND', 'numpy'),
         t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused, data_type,
-        '' if NDATA_min is None else NDATA_min))
+        '' if NDATA_min is None else NDATA_min, '' if NOISE_INFLATE is None else '%g' % NOISE_INFLATE))
 print('Compute time added to %s' % f_timing)
