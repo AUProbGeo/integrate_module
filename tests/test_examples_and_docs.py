@@ -20,7 +20,8 @@ _git = subprocess.run(["git", "ls-files", "-z", "examples", "doc", "README.md"],
 FILES = [f for f in _git.stdout.split("\0") if f and (ROOT / f).exists()]
 if not FILES:
     pytest.skip("needs the git repository", allow_module_level=True)
-PY = [f for f in FILES if f.endswith(".py") and f.startswith("examples/")]
+PY = [f for f in FILES if f.endswith(".py") and f.startswith("examples/")
+      and not f.startswith("examples/obsolete/")]
 DOC = [f for f in FILES if f.endswith((".rst", ".md")) and "/notes/" not in f]
 
 

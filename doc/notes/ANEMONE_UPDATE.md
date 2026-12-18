@@ -59,12 +59,24 @@ Until it is released: **do not use `gate_integration='boxcar'`** with
    AarhusInv (DAUGAARD tTEM): `'centre'` 0.8 % (LM) / 0.9 % (HM), `'boxcar'`
    (with the fix) 0.24 % / 0.20 %. This changes default results, so mention it
    in the release notes.
-6. Re-run the AarhusInv comparison and check that `anemone vs AarhusInv` is
-   about 0.2-0.3 % (median) with boxcar:
+6. Re-run the AarhusInv comparison and check that `anemone (boxcar)` has a
+   median |err| of about 0.2 % in the overall table:
    ```bash
-   cd examples && python integrate_compare_anemone_gaaem_aarhusinv.py
+   cd examples/gallery/45_forward && python ttem_forward_test.py
    ```
 7. Run the full suite: `pytest`.
+8. Update the user docs, which tell users to install anemone from GitHub
+   until the fix is released (anemone-core 0.1.2 or later on PyPI):
+   - `doc/install.rst`, section "anemone: use the GitHub version": remove
+     it, or shorten it to "requires anemone-core >= 0.1.2".
+   - `doc/prior_data.rst`, section "Gate integration" (`.. _gate_integration:`):
+     remove the warning about anemone-core 0.1.1, or reword it to
+     "anemone-core < 0.1.2". If step 5 makes `'boxcar'` the default, also
+     update the default and the example comments there.
+   - `doc/prior_data.rst`, anemone entry under "Backends": remove "Install the
+     current version from GitHub, not the PyPI release".
+
+   Then rebuild (`cd doc && make html`) and check for warnings.
 
 ## If a release breaks something else
 

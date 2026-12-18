@@ -106,16 +106,18 @@ def _first_occurrence_thickness(condition, t):
     -------
     metric : ndarray (N_samples,) float
     """
-    metric = np.zeros(condition.shape[0])
+    condition = np.asarray(condition, dtype=bool)
+    n_layers = condition.shape[1]
     has_true = condition.any(axis=1)
     first_idx = np.argmax(condition, axis=1)
-    t_2d = t.ndim == 2
-    for i in np.where(has_true)[0]:
-        j = first_idx[i]
-        while j < condition.shape[1] and condition[i, j]:
-            metric[i] += t[i, j] if t_2d else t[j]
-            j += 1
-    return metric
+    idx = np.arange(n_layers)[None, :]
+    after_first = idx >= first_idx[:, None]
+    # end of the first run: first False at or after first_idx (n_layers if none)
+    stop = after_first & ~condition
+    end_idx = np.where(stop.any(axis=1), np.argmax(stop, axis=1), n_layers)
+    in_run = after_first & (idx < end_idx[:, None]) & has_true[:, None]
+    t_2d = t if t.ndim == 2 else t[None, :]
+    return (in_run * t_2d).sum(axis=1).astype(float)
 
 
 def _depth_bound(metric_def, field, tightest, scalar_model_values):

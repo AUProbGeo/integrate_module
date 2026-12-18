@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "integrate_module"
-version = "1.0.4"
+version = "1.0.5"
 description = "Localized probabilistic data integration"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
@@ -105,6 +105,7 @@ builtins = ["get_ipython"]   # IPython injects this at runtime
 ignore = [
     "E722",  # allow bare `except:` (used in the autoreload blocks)
     "S110",  # allow try-except-pass (same blocks)
+    "UP031", # allow %-formatting (the project's house style)
 ]
 
 [tool.pytest.ini_options]

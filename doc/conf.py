@@ -76,11 +76,13 @@ _GALLERY_FILE = os.environ.get('GALLERY_FILE', '')
 # routinely.
 _TIER_CHEAP = (r'integrate_(getting_started.*|synthetic_case|linear_logspace'
                r'|dual_data|priors|merge_prior|query'
-               r'|forward_accuracy_workbench|forward_backends_runtime)\.py')
+               r'|forward_backends_runtime)\.py'
+               r'|ttem_forward_test\.py')
 # Also self-contained, but slow: N up to 2e6, or a full timing sweep.
 _TIER_ALL = (r'integrate_(getting_started.*|synthetic_case|linear_logspace'
              r'|dual_data|priors|merge_prior|query|gaussian_noise|esbjerg'
-             r'|merge_data|timing_example|forward_.*)\.py')
+             r'|merge_data|timing_example|forward_.*)\.py'
+             r'|ttem_forward_test\.py')
 
 if _GALLERY_FILE:
     _filename_pattern = re.escape(_GALLERY_FILE) + r'$'
@@ -95,8 +97,9 @@ sphinx_gallery_conf = {
     'examples_dirs': '../examples/gallery',
     'gallery_dirs': 'auto_examples',
     'filename_pattern': _filename_pattern,
-    # A helper imported by the rawmaterial examples, not an example itself.
-    'ignore_pattern': r'integrate_rawmaterial_utils\.py|run_all_cases\.py',
+    # Not examples: a helper imported by the rawmaterial examples, and the scripts
+    # that run the examples.
+    'ignore_pattern': r'integrate_rawmaterial_utils\.py|run_all_cases\.py|gallery_run_all\.py',
     'subsection_order': ExplicitOrder([
         '../examples/gallery/10_getting_started',
         '../examples/gallery/20_workflow',

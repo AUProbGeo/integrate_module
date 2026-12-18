@@ -661,6 +661,9 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
 
         - **seed** (int): Seed for the random draw when ``key='realization'``
           and ``i_realization`` is None (default is None, non-reproducible).
+        - **plot_prior** (bool): With ``key='realization'``, plot a prior
+          realization instead (a random prior model per data point, drawn
+          with ``seed``), as in :func:`plot_profile` (default is False).
         - **txt** (str): Additional text appended to the automatic filename
           used with ``hardcopy=True``, e.g. ``txt='_3D'`` (default is '').
         - **plotPoints** (bool): If True, overlay small black dots at each
@@ -804,6 +807,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     # Extract parameters that should not be passed to scatter()
     showInfo = kwargs.pop('showInfo', 0)
     seed = kwargs.pop('seed', None)
+    plot_prior = kwargs.pop('plot_prior', False)
     txt = kwargs.pop('txt', '')
 
     # Track if user provided clim and cmap explicitly
@@ -878,9 +882,13 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     D_real = None
     if is_realization:
         D_real = _profile_realization(f_post_h5, f_prior_h5, dstr, np.arange(nd), seed=seed,
-                                      i_use_key=i_use_key, i_realization=i_realization).T   # (nd, nz)
-        key_txt = 'realization' if i_realization is None else 'realization%d' % i_realization
-        key_txt += '_%s' % i_use_key
+                                      plot_prior=plot_prior, i_use_key=i_use_key,
+                                      i_realization=i_realization).T   # (nd, nz)
+        if plot_prior:
+            key_txt = 'prior_realization'
+        else:
+            key_txt = 'realization' if i_realization is None else 'realization%d' % i_realization
+            key_txt += '_%s' % i_use_key
 
     if key == 'p':
         key = 'P'

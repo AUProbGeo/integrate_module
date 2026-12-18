@@ -492,6 +492,8 @@ def integrate_rejection_range_jax(
         disable=disableTqdm,
         desc='Rejection Sampling (JAX)',
         leave=False,
+        mininterval=1,       # at most one redraw per second (as the other progress bars)
+        dynamic_ncols=True,  # follow the terminal width, so the bar does not wrap onto a new line
     ):
         batch_end = min(batch_start + Nbatch, nump)
         batch_js = range(batch_start, batch_end)
