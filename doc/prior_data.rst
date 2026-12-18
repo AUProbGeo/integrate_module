@@ -51,7 +51,9 @@ Backends
 * ``'anemone'`` -- **default.** PyTorch-based forward model with optional GPU
   support, see :mod:`integrate.anemone_forward`. Installed with INTEGRATE
   (PyPI: `anemone-core <https://pypi.org/project/anemone-core/>`_, source:
-  `GitHub <https://github.com/hydrogeophysicsgroup/anemone>`_).
+  `GitHub <https://github.com/hydrogeophysicsgroup/anemone>`_). Install the
+  current version from GitHub, not the PyPI release; see
+  :doc:`install`.
 * ``'ga-aem'`` -- GA-AEM [GA-AEM]_ (``gatdaem1d``), see :mod:`integrate.gaaem_forward`.
 * ``'simpeg'`` -- SimPEG [SimPEG]_ ``Simulation1DLayered``, see
   :mod:`integrate.simpeg_forward`. It is compared to the HGG Workbench
@@ -182,6 +184,43 @@ dropped and the build is retried once.
     af._CUDA_MIN_FREE_GB = 2.0      # default 1.0
     af._CUDA_MIN_FREE_FRAC = 0.15   # default 0.15
     af._clear_forward_cache()       # drop all cached setups
+
+.. _gate_integration:
+
+Gate integration: ``'centre'`` or ``'boxcar'`` (anemone only)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A measured gate value is the mean of dB/dt over the gate, from gate open to
+gate close. For ``method='anemone'``, ``gate_integration`` sets how the
+forward model computes it:
+
+* ``'centre'`` (default) -- dB/dt at the gate centre time. Fast, and accurate
+  for narrow gates, but less so for the wide, late gates.
+* ``'boxcar'`` -- the mean of dB/dt over the gate, from open to close, with
+  anemone's built-in gating. Needs gate open and close times in the GEX
+  (otherwise a ``ValueError`` is raised).
+
+``'boxcar'`` matches AarhusInv (HGG Workbench) best. On a tTEM line from
+Daugaard, the median absolute difference to AarhusInv was 0.24 % (LM) /
+0.20 % (HM) with ``'boxcar'`` and 0.77 % / 0.89 % with ``'centre'``.
+
+.. warning::
+
+   With the anemone-core 0.1.1 release on PyPI, ``'boxcar'`` gives **wrong
+   data for dual-moment systems** (LM + HM; errors of -4 to -20 % for tTEM).
+   Use ``'boxcar'`` only with the current anemone from GitHub; see
+   :doc:`install`. ``'centre'`` is not affected.
+
+.. code-block:: python
+
+    ig.prior_data_em(f_prior_h5, file_gex='system.gex', method='anemone')                              # 'centre'
+    ig.prior_data_em(f_prior_h5, file_gex='system.gex', method='anemone', gate_integration='boxcar')
+
+The same keyword works for :func:`integrate.integrate.forward_em`.
+GA-AEM always integrates over the gate and does not use ``gate_integration``.
+SimPEG has its own ``gate_integration`` values (``'bfield'`` (default),
+``'gl'``, ``'centre'``; ``'boxcar'`` is not one of them), see
+:func:`integrate.simpeg_forward.forward_simpeg`.
 
 Errors and fallback
 ^^^^^^^^^^^^^^^^^^^

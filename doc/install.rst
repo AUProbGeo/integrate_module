@@ -25,6 +25,35 @@ Optional extras
 
 JAX, SimPEG and anemone are core dependencies and are installed by default. anemone (PyPI package `anemone-core <https://pypi.org/project/anemone-core/>`_, source on `GitHub <https://github.com/hydrogeophysicsgroup/anemone>`_) is the default EM forward backend; ``pip install anemone-core`` installs it on its own.
 
+anemone: use the GitHub version
+===============================
+
+.. important::
+
+   Use the current anemone from GitHub
+   (https://github.com/hydrogeophysicsgroup/anemone), not the release on PyPI
+   (https://pypi.org/project/anemone-core/).
+
+   The PyPI release (``anemone-core`` 0.1.1) has a bug that gives wrong
+   data for dual-moment systems (e.g. LM + HM) with
+   ``gate_integration='boxcar'`` (see :ref:`gate_integration`). The fix is
+   on GitHub but has not been released on PyPI yet. The default
+   ``gate_integration='centre'`` is not affected.
+
+- **uv from source** (``uv sync``): nothing to do. ``pyproject.toml`` makes
+  uv install anemone from GitHub at a commit that includes the fix.
+- **uv pip, pip, or conda + pip**, from PyPI or from source: these install
+  the PyPI release. Replace it with the GitHub version after installing
+  INTEGRATE:
+
+  ::
+
+      uv pip install --upgrade "anemone-core @ git+https://github.com/hydrogeophysicsgroup/anemone"
+      # or, with pip:
+      pip install --upgrade "anemone-core @ git+https://github.com/hydrogeophysicsgroup/anemone"
+
+Once a release with the fix is on PyPI, the plain install is enough.
+
 Using uv (recommended, from PyPI)
 ==================================
 

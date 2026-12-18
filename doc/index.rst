@@ -54,6 +54,7 @@ The gallery is organised in sections:
 * :doc:`Synthetic case <auto_examples/70_synthetic/index>`
 * :doc:`Plotting <auto_examples/80_plotting/index>`
 * :doc:`Raw material assessment <auto_examples/85_rawmaterial/index>`
+* :doc:`Case studies <auto_examples/86_cases/index>`
 * :doc:`Other examples <auto_examples/90_other/index>`
 
 

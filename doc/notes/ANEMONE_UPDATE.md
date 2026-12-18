@@ -65,6 +65,18 @@ Until it is released: **do not use `gate_integration='boxcar'`** with
    cd examples/gallery/45_forward && python ttem_forward_test.py
    ```
 7. Run the full suite: `pytest`.
+8. Update the user docs, which tell users to install anemone from GitHub
+   until the fix is released (anemone-core 0.1.2 or later on PyPI):
+   - `doc/install.rst`, section "anemone: use the GitHub version": remove
+     it, or shorten it to "requires anemone-core >= 0.1.2".
+   - `doc/prior_data.rst`, section "Gate integration" (`.. _gate_integration:`):
+     remove the warning about anemone-core 0.1.1, or reword it to
+     "anemone-core < 0.1.2". If step 5 makes `'boxcar'` the default, also
+     update the default and the example comments there.
+   - `doc/prior_data.rst`, anemone entry under "Backends": remove "Install the
+     current version from GitHub, not the PyPI release".
+
+   Then rebuild (`cd doc && make html`) and check for warnings.
 
 ## If a release breaks something else
 
