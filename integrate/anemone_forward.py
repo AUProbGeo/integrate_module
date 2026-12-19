@@ -864,7 +864,8 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
                     showInfo=0, progress_callback=None, batch_size=1000,
                     file_sr2=None, sr_filters=False, n_previous_pulses=0,
                     rx_coil_filter="two_pole", gate_integration="centre",
-                    tolerance=1e-6, rescale_height=False, **kwargs):
+                    tolerance=1e-6, rescale_height=False, rescale_check=False,
+                    **kwargs):
     """Forward TDEM data for one or more resistivity models with anemone.
 
     rescale_height : bool, optional
@@ -874,11 +875,29 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
         bin) is slow for a wide height range.  With ``rescale_height=True`` one
         setup is made at the lowest height and the kernel is rescaled to each
         model's exact height (``exp(-2*dh*lmb)``), so ``altitude_bin_width`` is
-        ignored.  This is an approximation whose error grows with the height
-        spread: small for a spread of a few metres, a few percent of the peak
-        signal at 45 m; a ``UserWarning`` is given above 30 m.  The reference
-        setup uses ``tolerance / 10`` (about 20% more kernel terms) to keep the
-        rescaling accurate.  Has no effect for a fixed height.
+        ignored.  The shift is exact for a 1D layered earth, as Tx and Rx move
+        together; the only approximation is that the kernel terms are chosen
+        at the lowest height, so that setup uses ``tolerance / 10`` (about 20%
+        more kernel terms).  The accuracy depends on the lowest height, not on
+        the spread.  Compared with one setup per exact height:
+
+        * airborne, lowest height about 20 m or more: below 1e-6 of the peak
+          over a 100 m spread (SkyTEM, Diamond, tTEM system file);
+        * lowest height near the ground (0 m): up to about 1 % of the peak
+          5-10 m above it, falling to about 1e-4 at 40 m (tTEM system file).
+
+        See ``test_varying_height_rescale`` in ``tests/test_anemone_core.py``
+        and ``examples/gallery/45_forward/skytem_variable_flight_height.py``.
+        Has no effect for a fixed height.
+    rescale_check : bool, optional
+        Only used with ``rescale_height=True`` and a varying height (default
+        False).  Checks the rescaling for the system and heights at hand:
+        exact setups are made at three heights, about 10 %, 50 % and 100 %
+        of the way from the lowest to the highest (1-8 s each), the model
+        nearest each is forwarded exactly, and a ``UserWarning`` is given if
+        the rescaled response differs by more than ``_RESCALE_CHECK_TOL``
+        (1e-3) of the peak of a moment.  The result is kept in
+        ``forward_anemone.last_rescale_check``.
     altitude_bin_width : float, optional
         Bin width in m (default 1.0) for a varying ``tx_height``: heights are
         rounded to bins and one anemone setup is made per bin.  ``0``/``None``
@@ -1001,10 +1020,12 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
     from tqdm import tqdm
     pbar = tqdm(total=nd, mininterval=1, disable=(showInfo < 0), desc='anemone', leave=False)
     t0 = time.time()
+    forward_anemone.last_rescale_check = None
     if varying and rescale_height:
         D = _forward_rescaled_height(system, M_c, T_c, tx_height, scale, device,
                                      tolerance, progress_callback, showInfo,
-                                     batch_size, progress=pbar.update)
+                                     batch_size, progress=pbar.update,
+                                     check=rescale_check)
     elif varying:
         D = _forward_varying_height(system, M_c, T_c, tx_height,
                                     altitude_bin_width, scale, device,
@@ -1084,7 +1105,8 @@ def _forward_varying_height(system, M_c, T_c, tx_height, bin_width, scale,
     return D
 
 
-_RESCALE_MAX_SPREAD = 30.0  # m; above this rescale_height warns about accuracy
+_RESCALE_CHECK_TOL = 1e-3  # rescale_check: max |rescaled - exact| / peak per moment
+_RESCALE_CHECK_FRAC = (0.1, 0.5, 1.0)  # rescale_check: heights, as fraction of the spread
 
 
 def _rescaled_batch(fwr, M_b, T_b, dh_b, torch):
@@ -1117,13 +1139,15 @@ def _rescaled_batch(fwr, M_b, T_b, dh_b, torch):
 
 def _forward_rescaled_height(system, M_c, T_c, tx_height, scale, device,
                              tolerance, progress_callback, showInfo,
-                             batch_size=1000, progress=None):
+                             batch_size=1000, progress=None, check=False):
     """Varying height from ONE anemone setup, rescaled to each model's height.
 
     The setup (about 1 s) is made at the lowest height, so every height offset
     ``dh`` is >= 0 and only attenuates the kernel.  The kept kernel terms are
     chosen at the reference height, hence the reference uses ``tolerance / 10``.
     M_c (nd, K) resistivity, T_c (nd, K-1) thicknesses (already compressed).
+    ``check=True`` compares a few models with exact setups at their heights,
+    see ``rescale_check`` in :func:`forward_anemone`.
     """
     import warnings
     anemone, torch = _require_anemone()
@@ -1132,13 +1156,6 @@ def _forward_rescaled_height(system, M_c, T_c, tx_height, scale, device,
     tx_height = np.asarray(tx_height, dtype=float).ravel()
     nd = M_c.shape[0]
     z_ref = float(tx_height.min())
-    spread = float(tx_height.max()) - z_ref
-    if spread > _RESCALE_MAX_SPREAD:
-        warnings.warn(
-            "rescale_height: flight height spread is %.1f m (> %.0f m); the "
-            "rescaling error grows with the spread (a few percent of the peak "
-            "signal at 45 m). Consider rescale_height=False."
-            % (spread, _RESCALE_MAX_SPREAD), UserWarning, stacklevel=3)
 
     ref_system = system
     if tolerance is not None:
@@ -1179,6 +1196,40 @@ def _forward_rescaled_height(system, M_c, T_c, tx_height, scale, device,
                 _report_progress(progress_callback, done, nd, "computing",
                                  "Forward modeling (%d/%d soundings)" % (done, nd))
     raw = np.concatenate(blocks, axis=0) if len(blocks) > 1 else blocks[0]
+
+    if check:
+        # exact setups at a few heights: the error is largest just above a
+        # low reference (e.g. 5-10 m above a 0 m reference), so the top alone
+        # is not enough
+        dh_all = tx_height - z_ref
+        spread = float(dh_all.max())
+        js = sorted({int(np.argmin(np.abs(dh_all - f * spread))) for f in _RESCALE_CHECK_FRAC})
+        res = []
+        for j in js:
+            fwr_j, slices_j = _build_forward(system, float(tx_height[j]), device)
+            with torch.no_grad():
+                exact = np.atleast_2d(fwr_j(M_t[j:j + 1].T, T_t[j:j + 1].T)
+                                      .detach().cpu().numpy())[0]
+            e = max(np.max(np.abs(raw[j, s] - exact[sj])) / np.max(np.abs(exact[sj]))
+                    for s, sj in zip(slices, slices_j))
+            res.append((float(tx_height[j]), float(dh_all[j]), float(e)))
+        worst = max(res, key=lambda r: r[2])
+        forward_anemone.last_rescale_check = {
+            "height": [r[0] for r in res], "dh": [r[1] for r in res],
+            "error": [r[2] for r in res], "max_error": worst[2],
+            "tol": _RESCALE_CHECK_TOL}
+        if showInfo > 0:
+            for hh, d, e in res:
+                print("rescale_height check at %.1f m (dh=%.1f m): max |rescaled - "
+                      "exact| = %.1e of the peak" % (hh, d, e))
+        if not worst[2] <= _RESCALE_CHECK_TOL:
+            warnings.warn(
+                "rescale_height: at %.1f m (%.1f m above the lowest height, "
+                "%.1f m) the rescaled response differs from an exact setup by "
+                "%.1e of the peak (> %.0e). Consider rescale_height=False."
+                % (worst[0], worst[1], z_ref, worst[2], _RESCALE_CHECK_TOL),
+                UserWarning, stacklevel=3)
+
     cols = []
     for s, sc in zip(slices, scale):
         cols.append(sc * raw[:, s])
@@ -1194,7 +1245,8 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
                        batch_size=1000, randomize=True, file_sr2=None,
                        sr_filters=False, n_previous_pulses=0,
                        rx_coil_filter="two_pole", gate_integration="centre",
-                       tolerance=1e-6, rescale_height=False, **kwargs):
+                       tolerance=1e-6, rescale_height=False,
+                       rescale_check=False, **kwargs):
     """Generate prior data ``/D{id}`` for the anemone TDEM forward backend.
 
     Mirrors :func:`integrate.gaaem_forward.prior_data_gaaem` but loads ``M{im}`` **as
@@ -1207,7 +1259,8 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
     ``rescale_height=True`` (varying ``M{im_height}`` only) does one anemone
     setup and rescales it to each model's height instead of one setup per
     ``altitude_bin_width`` bin; much faster for varying flight height, see
-    :func:`forward_anemone`.  Setups are cached between calls; on CUDA the
+    :func:`forward_anemone`.  ``rescale_check=True`` checks the rescaling
+    against exact setups at three heights.  Setups are cached between calls; on CUDA the
     cache is bounded by free GPU memory (least recently used setups are
     dropped), see the Notes of :func:`forward_anemone`.
     Returns the path to the prior-data h5 (always the return value).
@@ -1270,7 +1323,8 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
                         n_previous_pulses=n_previous_pulses,
                         rx_coil_filter=rx_coil_filter,
                         gate_integration=gate_integration,
-                        tolerance=tolerance, rescale_height=rescale_height)
+                        tolerance=tolerance, rescale_height=rescale_height,
+                        rescale_check=rescale_check)
     if showInfo > -1:
         dt = time.time() - t1
         n_sound = M.shape[0]

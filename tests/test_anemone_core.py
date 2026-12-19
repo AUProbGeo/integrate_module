@@ -22,6 +22,7 @@ Run only these tests with::
 import importlib.metadata as md
 import os
 
+import warnings
 import numpy as np
 import pytest
 
@@ -355,24 +356,36 @@ def test_forward_matches_gaaem(models, file_gex, tmp_path, monkeypatch):
     assert np.percentile(r, 95) < 0.05, np.percentile(r, 95)
 
 
-def test_varying_height_rescale(models, file_gex):
-    """Varying Tx height: one exact setup per height vs one rescaled setup.
-
-    Also runs the dh=0 guard in _forward_rescaled_height, which fails if the
-    rescaled evaluation no longer reproduces anemone's Forward.
-    """
+def _rescale_vs_exact(models, file_gex, h, **kwargs):
     M, th = models
-    h = np.repeat([0.4, 1.0, 1.7, 2.5], M.shape[0] // 4)
     D_exact = ig.forward_anemone(M=M, thickness=th, file_gex=file_gex,
                                  tx_height=h, altitude_bin_width=0, showInfo=-1)
     af._clear_forward_cache()
     D_res = ig.forward_anemone(M=M, thickness=th, file_gex=file_gex,
-                               tx_height=h, rescale_height=True, showInfo=-1)
+                               tx_height=h, rescale_height=True, showInfo=-1,
+                               **kwargs)
     assert np.all(np.isfinite(D_res))
     err = np.abs(D_res - D_exact) / np.abs(D_exact).max(axis=1, keepdims=True)
     print("rescale_height: max error %.2e of peak per height:" % err.max(),
           [float("%.1e" % err[h == hh].max()) for hh in np.unique(h)])
-    assert err.max() < 1e-3, err.max()
+    return err
+
+
+def test_varying_height_rescale(models, file_gex):
+    """Airborne, 20-120 m: one rescaled setup matches one exact setup per height.
+
+    Also runs the dh=0 guard in _forward_rescaled_height, which fails if the
+    rescaled evaluation no longer reproduces anemone's Forward, and
+    rescale_check, which must not warn here.
+    """
+    h = np.repeat(np.linspace(20.0, 120.0, 5), models[0].shape[0] // 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        err = _rescale_vs_exact(models, file_gex, h, rescale_check=True)
+    assert err.max() < 1e-5, err.max()
+    check = af.forward_anemone.last_rescale_check
+    assert max(check["dh"]) == pytest.approx(100.0)
+    assert check["max_error"] < af._RESCALE_CHECK_TOL, check
 
 
 # ---------------------------------------------------------------------------

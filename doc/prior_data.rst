@@ -167,8 +167,12 @@ dropped and the build is retried once.
 * Only the setups are bounded: if forwarding a batch runs out of GPU memory,
   lower ``batch_size``. The cache on CPU is not bounded.
 * ``rescale_height=True`` uses one setup rescaled to each height: much faster
-  and no cache churn, but an approximation whose error grows with the height
-  spread (warning above 30 m), see :func:`integrate.anemone_forward.forward_anemone`.
+  and no cache churn. For airborne heights (lowest height about 20 m or more)
+  it matches one setup per exact height to below 1e-6 of the peak, over a
+  100 m spread. With the lowest height near the ground the error is up to
+  about 1 % of the peak. ``rescale_check=True`` compares it with exact setups
+  at three heights and warns above 1e-3 of the peak, see
+  :func:`integrate.anemone_forward.forward_anemone`.
 
 .. code-block:: python
 
