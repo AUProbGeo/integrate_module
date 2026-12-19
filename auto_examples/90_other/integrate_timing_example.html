@@ -1,0 +1,992 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Contributions" href="../../contributions.html"><link rel="prev" title="INTEGRATE -Generic Prior Model Generation Examples" href="integrate_priors.html">
+        <link rel="canonical" href="https://auprobgeo.github.io/integrate_module/auto_examples/90_other/integrate_timing_example.html">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>INTEGRATE Timing Analysis Example - INTEGRATE 1.0.6 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">INTEGRATE 1.0.6 documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  
+  <span class="sidebar-brand-text">INTEGRATE 1.0.6 documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../install.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../environment.html">Environment variables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../gettingstarted.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../format.html">Data format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../format_wells.html">Borehole Data Format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../format_query.html">Query Tool</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../prior.html">Prior Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../prior_data.html">Prior Data Generation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../rejection.html">Rejection Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../workflow.html">Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../plotting.html">Plotting Profiles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../cli.html">Command-line tools</a></li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">Example Gallery</a><input aria-label="Toggle navigation of Example Gallery" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 has-children"><a class="reference internal" href="../10_getting_started/index.html">Getting Started</a><input aria-label="Toggle navigation of Getting Started" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../10_getting_started/integrate_getting_started.html">Getting started with INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../10_getting_started/integrate_getting_started_lithology.html">Getting started with INTEGRATE - lithological prior</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../10_getting_started/integrate_getting_started_no_forward.html">Getting started with INTEGRATE - with no forward code</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../10_getting_started/integrate_getting_started_posterior_only.html">Getting started with INTEGRATE - posterior analysis only</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../20_workflow/index.html">The Complete Workflow</a><input aria-label="Toggle navigation of The Complete Workflow" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../20_workflow/integrate_workflow.html">The complete INTEGRATE workflow: from data to posterior</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../30_data/index.html">Data</a><input aria-label="Toggle navigation of Data" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../30_data/integrate_boreholes.html">Borehole data in INTEGRATE – representation and integration</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../30_data/integrate_dual_data.html">Dual data types (low and high moment separately)</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../40_noise/index.html">Noise</a><input aria-label="Toggle navigation of Noise" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../40_noise/ex_gaussian_modeling_error.html">Accounting for forward modeling errors with a Gaussian model</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../40_noise/integrate_gaussian_noise.html">Synthetic Case Study example with different noise models (uncorrelated/correlated)</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../45_forward/index.html">Forward Models</a><input aria-label="Toggle navigation of Forward Models" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/diamond_forward_test.html">Forward model accuracy: Diamond</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/diamond_variable_flight_height.html">Variable flight height: anemone, GA-AEM and SimPEG</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/integrate_forward_backends_runtime.html">Run time of the EM forward models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/integrate_forward_effect_on_posterior.html">Effect of the EM forward model on the posterior</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/skytem_forward_test.html">Forward model accuracy: SkyTEM</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/skytem_variable_flight_height.html">Variable flight height: anemone, GA-AEM and SimPEG</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/ttem_forward_test.html">Forward model accuracy: tTEM</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/ttem_gex_test.html">Using the right GEX file: DAUGAARD tTEM</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../50_hypothesis/index.html">Hypothesis Testing</a><input aria-label="Toggle navigation of Hypothesis Testing" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../50_hypothesis/integrate_daugaard_multi_prior.html">Daugaard Case Study with three lithology-resistivity prior models.</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../50_hypothesis/integrate_daugaard_multi_prior_multi_data.html">Daugaard Case Study with geology-resistivity-category prior models.</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../60_query/index.html">Querying the Posterior</a><input aria-label="Toggle navigation of Querying the Posterior" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../60_query/integrate_query.html">query: Posterior Query Tool</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../70_synthetic/index.html">Synthetic Case</a><input aria-label="Toggle navigation of Synthetic Case" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../70_synthetic/integrate_synthetic_case.html">INTEGRATE Synthetic Case Study example</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../80_plotting/index.html">Plotting</a><input aria-label="Toggle navigation of Plotting" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../80_plotting/integrate_profiles.html">Profile Visualization in INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../80_plotting/integrate_voronoi_3d.html">3D posterior volumes on Voronoi prisms</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../85_rawmaterial/index.html">Raw Material Assessment</a><input aria-label="Toggle navigation of Raw Material Assessment" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_daugaard.html">Daugaard: probabilistic raw-material assessment with INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_daugaard_dual_prior.html">Daugaard: probabilistic raw-material assessment with INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_sdrfelding.html">Sdr. Felding: probabilistic raw-material assessment with INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_sdrfelding_mularea.html">Sdr. Felding (all GEX files): probabilistic raw-material assessment</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_sdrfelding_xxx.html">Sdr. Felding: probabilistic raw-material assessment with INTEGRATE</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../86_cases/index.html">Case Studies</a><input aria-label="Toggle navigation of Case Studies" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../86_cases/integrate_cases.html">All case studies with one generic prior</a></li>
+</ul>
+</li>
+<li class="toctree-l2 current has-children"><a class="reference internal" href="index.html">Other Examples</a><input aria-label="Toggle navigation of Other Examples" checked="" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="integrate_esbjerg.html">INTEGRATE on ESBJERG data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="integrate_linear_logspace.html">Data, and noise, in linear or log space</a></li>
+<li class="toctree-l3"><a class="reference internal" href="integrate_merge_data.html">Merging multiple data files from the same survey (ESBJERG)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="integrate_merge_prior.html">INTEGRATE - Demonstration of merge_prior() function</a></li>
+<li class="toctree-l3"><a class="reference internal" href="integrate_priors.html">INTEGRATE -Generic Prior Model Generation Examples</a></li>
+<li class="toctree-l3 current current-page"><a class="current reference internal" href="#">INTEGRATE Timing Analysis Example</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributions.html">Contributions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../references.html">References</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../modules.html">Modules (documentation)</a><input aria-label="Toggle navigation of Modules (documentation)" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate.html">integrate</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_rejection.html">integrate_rejection</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_io.html">integrate_io</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_plot.html">integrate_plot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_borehole.html">integrate_borehole</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_prior_lithology.html">integrate_prior_lithology</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_query.html">integrate_query</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/gaaem_forward.html">gaaem_forward</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/anemone_forward.html">anemone_forward</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/simpeg_forward.html">simpeg_forward</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_rejection_jax.html">integrate_rejection_jax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/gex.html">gex</a></li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          
+
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <div class="sphx-glr-download-link-note admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#sphx-glr-download-auto-examples-90-other-integrate-timing-example-py"><span class="std std-ref">Go to the end</span></a>
+to download the full example code.</p>
+</div>
+<section class="sphx-glr-example-title" id="integrate-timing-analysis-example">
+<span id="sphx-glr-auto-examples-90-other-integrate-timing-example-py"></span><h1>INTEGRATE Timing Analysis Example<a class="headerlink" href="#integrate-timing-analysis-example" title="Link to this heading">¶</a></h1>
+<p>This example demonstrates how to perform comprehensive timing analysis of the INTEGRATE workflow
+using the built-in timing_compute() and timing_plot() functions.</p>
+<p>The timing analysis benchmarks four main components:</p>
+<ol class="arabic simple">
+<li><p>Prior model generation (layered geological models)</p></li>
+<li><p>Forward modeling using GA-AEM electromagnetic simulation</p></li>
+<li><p>Rejection sampling for Bayesian inversion</p></li>
+<li><p>Posterior statistics computation</p></li>
+</ol>
+<p>Results are automatically saved and comprehensive plots are generated showing:</p>
+<ul class="simple">
+<li><p>Performance scaling with dataset size and processor count</p></li>
+<li><p>Speedup analysis and parallel efficiency</p></li>
+<li><p>Comparisons with traditional least squares and MCMC methods</p></li>
+<li><p>Component-wise timing breakdowns</p></li>
+</ul>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="k">try</span><span class="p">:</span><span class="w">
+</span>    <span class="c1"># Check if the code is running in an IPython kernel (which includes Jupyter notebooks)</span><span class="w">
+</span>    <span class="n">get_ipython</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="c1"># If the above line doesn't raise an error, it means we are in a Jupyter environment</span><span class="w">
+</span>    <span class="c1"># Execute the magic commands using IPython's run_line_magic function</span><span class="w">
+</span>    <span class="n">get_ipython</span><span class="p">(</span><span class="p">)</span><span class="o">.</span><span class="n">run_line_magic</span><span class="p">(</span><span class="s1">'</span><span class="s1">load_ext</span><span class="s1">'</span><span class="p">,</span> <span class="s1">'</span><span class="s1">autoreload</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span>    <span class="n">get_ipython</span><span class="p">(</span><span class="p">)</span><span class="o">.</span><span class="n">run_line_magic</span><span class="p">(</span><span class="s1">'</span><span class="s1">autoreload</span><span class="s1">'</span><span class="p">,</span> <span class="s1">'</span><span class="s1">2</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span><span class="k">except</span><span class="p">:</span><span class="w">
+</span>    <span class="c1"># If get_ipython() raises an error, we are not in a Jupyter environment</span><span class="w">
+</span>    <span class="k">pass</span><span class="w">
+</span></pre></div></div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">integrate</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ig</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span><span class="nn">.</span><span class="nn">pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span><span class="w">
+</span></pre></div></div>
+<section id="quick-timing-test">
+<h2>Quick Timing Test<a class="headerlink" href="#quick-timing-test" title="Link to this heading">¶</a></h2>
+<p>This example runs a quick timing test with a small subset of dataset sizes
+and processor counts to demonstrate the timing functions.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2"># Running Quick Timing Test</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">=</span><span class="s2">&quot;</span><span class="o">*</span><span class="mi">50</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># Define test parameters - small arrays for quick demonstration</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">N_arr_quick</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">100</span><span class="p">,</span> <span class="mi">1000</span><span class="p">,</span> <span class="mi">10000</span><span class="p">]</span>  <span class="c1"># Small dataset sizes for quick test</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">Nproc_arr_quick</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">]</span>     <span class="c1"># Limited processor counts</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># Run timing computation</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">timing_file</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">timing_compute</span><span class="p">(</span><span class="n">N_arr</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">N_arr_quick</span></a><span class="p">,</span> <span class="n">Nproc_arr</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">Nproc_arr_quick</span></a><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Timing results saved to: </span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">timing_file</span></a><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span># Running Quick Timing Test
+==================================================
+Linux/POSIX detected. Parallel processing is OK (using fork).
+# TIMING TEST
+Hostname (system): 5090 (Linux)
+Number of processors: 16
+
+Downloading DAUGAARD:   0%|          | 0/4 [00:00&lt;?, ?it/s]
+Downloading DAUGAARD:  25%|██▌       | 1/4 [00:00&lt;00:00,  7.38it/s]
+Downloading DAUGAARD: 100%|██████████| 4/4 [00:00&lt;00:00, 17.62it/s]
+Using data file: DAUGAARD_AVG.h5
+Using GEX file: TX07_20231016_2x4_RC20-33.gex
+Testing on 3 data sets of size(s): [100, 1000, 10000]
+Testing on 4 sets of core(s): [1, 2, 4, 8]
+Rejection sampling backend: numpy
+Forward backend: gaaem
+Writing results to timing_5090-Linux-16core_Nproc4_N3_gaaem_numpy.npz
+=====================================================
+TIMING: N=100, Ncpu=1, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 1 parallel threads.
+prior_data_gaaem: Time=  1.9s/100 soundings. 18.7ms/sounding, 53.4it/s
+
+Rejection Sampling:   0%|          | 0/11693 [00:00&lt;?, ?it/s]
+Rejection Sampling:   8%|▊         | 986/11693 [00:00&lt;00:01, 9853.71it/s]
+Rejection Sampling:  17%|█▋        | 1986/11693 [00:00&lt;00:00, 9934.08it/s]
+Rejection Sampling:  26%|██▌       | 2982/11693 [00:00&lt;00:00, 9944.27it/s]
+Rejection Sampling:  34%|███▍      | 3979/11693 [00:00&lt;00:00, 9953.40it/s]
+Rejection Sampling:  43%|████▎     | 4981/11693 [00:00&lt;00:00, 9974.90it/s]
+Rejection Sampling:  51%|█████     | 5987/11693 [00:00&lt;00:00, 10003.53it/s]
+Rejection Sampling:  60%|█████▉    | 7005/11693 [00:00&lt;00:00, 10060.91it/s]
+Rejection Sampling:  69%|██████▊   | 8012/11693 [00:00&lt;00:00, 10054.59it/s]
+Rejection Sampling:  77%|███████▋  | 9018/11693 [00:00&lt;00:00, 10041.09it/s]
+Rejection Sampling:  86%|████████▌ | 10029/11693 [00:01&lt;00:00, 10060.72it/s]
+Rejection Sampling:  94%|█████████▍| 11036/11693 [00:01&lt;00:00, 10058.50it/s]
+
+integrate_rejection: Time=  1.2s/11693 soundings,  0.1ms/sounding, 9989.7it/s. T_av=3782.0, EV_av=-278.3
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  69%|██████▉   | 127/183 [00:01&lt;00:00, 126.00it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=1000, Ncpu=1, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 1 parallel threads.
+prior_data_gaaem: Time= 16.7s/1000 soundings. 16.7ms/sounding, 59.9it/s
+
+Rejection Sampling:   0%|          | 0/11693 [00:00&lt;?, ?it/s]
+Rejection Sampling:   5%|▌         | 619/11693 [00:00&lt;00:01, 6181.80it/s]
+Rejection Sampling:  11%|█         | 1244/11693 [00:00&lt;00:01, 6217.74it/s]
+Rejection Sampling:  16%|█▌        | 1866/11693 [00:00&lt;00:01, 6153.02it/s]
+Rejection Sampling:  21%|██        | 2482/11693 [00:00&lt;00:01, 6127.03it/s]
+Rejection Sampling:  27%|██▋       | 3099/11693 [00:00&lt;00:01, 6139.56it/s]
+Rejection Sampling:  32%|███▏      | 3713/11693 [00:00&lt;00:01, 6129.58it/s]
+Rejection Sampling:  37%|███▋      | 4326/11693 [00:00&lt;00:01, 6124.29it/s]
+Rejection Sampling:  42%|████▏     | 4939/11693 [00:00&lt;00:01, 6111.41it/s]
+Rejection Sampling:  47%|████▋     | 5551/11693 [00:00&lt;00:01, 6103.43it/s]
+Rejection Sampling:  53%|█████▎    | 6169/11693 [00:01&lt;00:00, 6124.26it/s]
+Rejection Sampling:  58%|█████▊    | 6791/11693 [00:01&lt;00:00, 6152.36it/s]
+Rejection Sampling:  63%|██████▎   | 7408/11693 [00:01&lt;00:00, 6157.54it/s]
+Rejection Sampling:  69%|██████▊   | 8024/11693 [00:01&lt;00:00, 6107.28it/s]
+Rejection Sampling:  74%|███████▍  | 8640/11693 [00:01&lt;00:00, 6122.02it/s]
+Rejection Sampling:  79%|███████▉  | 9256/11693 [00:01&lt;00:00, 6132.97it/s]
+Rejection Sampling:  84%|████████▍ | 9880/11693 [00:01&lt;00:00, 6164.86it/s]
+Rejection Sampling:  90%|████████▉ | 10497/11693 [00:01&lt;00:00, 6152.35it/s]
+Rejection Sampling:  95%|█████████▌| 11125/11693 [00:01&lt;00:00, 6188.39it/s]
+
+integrate_rejection: Time=  1.9s/11693 soundings,  0.2ms/sounding, 6137.4it/s. T_av=465.2, EV_av=234.1
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  70%|██████▉   | 128/183 [00:01&lt;00:00, 120.42it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  73%|███████▎  | 133/183 [00:01&lt;00:00, 131.00it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=10000, Ncpu=1, Ncpu_min=1
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 1 parallel threads.
+prior_data_gaaem: Time=161.4s/10000 soundings. 16.1ms/sounding, 62.0it/s
+
+Rejection Sampling:   0%|          | 0/11693 [00:00&lt;?, ?it/s]
+Rejection Sampling:   2%|▏         | 184/11693 [00:00&lt;00:06, 1836.23it/s]
+Rejection Sampling:   3%|▎         | 385/11693 [00:00&lt;00:05, 1935.84it/s]
+Rejection Sampling:   5%|▍         | 579/11693 [00:00&lt;00:06, 1839.24it/s]
+Rejection Sampling:   7%|▋         | 764/11693 [00:00&lt;00:05, 1826.70it/s]
+Rejection Sampling:   8%|▊         | 955/11693 [00:00&lt;00:05, 1854.90it/s]
+Rejection Sampling:  10%|▉         | 1141/11693 [00:00&lt;00:05, 1848.49it/s]
+Rejection Sampling:  11%|█▏        | 1327/11693 [00:00&lt;00:05, 1833.43it/s]
+Rejection Sampling:  13%|█▎        | 1511/11693 [00:00&lt;00:05, 1815.34it/s]
+Rejection Sampling:  14%|█▍        | 1693/11693 [00:00&lt;00:05, 1783.07it/s]
+Rejection Sampling:  16%|█▌        | 1872/11693 [00:01&lt;00:05, 1761.98it/s]
+Rejection Sampling:  18%|█▊        | 2049/11693 [00:01&lt;00:05, 1754.58it/s]
+Rejection Sampling:  19%|█▉        | 2225/11693 [00:01&lt;00:05, 1752.30it/s]
+Rejection Sampling:  21%|██        | 2401/11693 [00:01&lt;00:05, 1743.10it/s]
+Rejection Sampling:  22%|██▏       | 2583/11693 [00:01&lt;00:05, 1764.95it/s]
+Rejection Sampling:  24%|██▎       | 2760/11693 [00:01&lt;00:05, 1749.26it/s]
+Rejection Sampling:  25%|██▌       | 2935/11693 [00:01&lt;00:05, 1740.64it/s]
+Rejection Sampling:  27%|██▋       | 3116/11693 [00:01&lt;00:04, 1761.15it/s]
+Rejection Sampling:  28%|██▊       | 3293/11693 [00:01&lt;00:04, 1750.94it/s]
+Rejection Sampling:  30%|██▉       | 3469/11693 [00:01&lt;00:04, 1749.70it/s]
+Rejection Sampling:  31%|███       | 3644/11693 [00:02&lt;00:04, 1739.28it/s]
+Rejection Sampling:  33%|███▎      | 3818/11693 [00:02&lt;00:04, 1731.92it/s]
+Rejection Sampling:  34%|███▍      | 3993/11693 [00:02&lt;00:04, 1736.60it/s]
+Rejection Sampling:  36%|███▌      | 4167/11693 [00:02&lt;00:04, 1732.67it/s]
+Rejection Sampling:  37%|███▋      | 4341/11693 [00:02&lt;00:04, 1729.02it/s]
+Rejection Sampling:  39%|███▊      | 4514/11693 [00:02&lt;00:04, 1727.03it/s]
+Rejection Sampling:  40%|████      | 4690/11693 [00:02&lt;00:04, 1734.93it/s]
+Rejection Sampling:  42%|████▏     | 4864/11693 [00:02&lt;00:03, 1732.42it/s]
+Rejection Sampling:  43%|████▎     | 5038/11693 [00:02&lt;00:03, 1726.61it/s]
+Rejection Sampling:  45%|████▍     | 5211/11693 [00:02&lt;00:03, 1722.22it/s]
+Rejection Sampling:  46%|████▌     | 5384/11693 [00:03&lt;00:03, 1717.59it/s]
+Rejection Sampling:  48%|████▊     | 5560/11693 [00:03&lt;00:03, 1729.10it/s]
+Rejection Sampling:  49%|████▉     | 5740/11693 [00:03&lt;00:03, 1747.27it/s]
+Rejection Sampling:  51%|█████     | 5915/11693 [00:03&lt;00:03, 1738.67it/s]
+Rejection Sampling:  52%|█████▏    | 6098/11693 [00:03&lt;00:03, 1763.59it/s]
+Rejection Sampling:  54%|█████▍    | 6285/11693 [00:03&lt;00:03, 1794.02it/s]
+Rejection Sampling:  55%|█████▌    | 6465/11693 [00:03&lt;00:02, 1785.77it/s]
+Rejection Sampling:  57%|█████▋    | 6652/11693 [00:03&lt;00:02, 1809.78it/s]
+Rejection Sampling:  59%|█████▊    | 6843/11693 [00:03&lt;00:02, 1839.64it/s]
+Rejection Sampling:  60%|██████    | 7028/11693 [00:03&lt;00:02, 1807.60it/s]
+Rejection Sampling:  62%|██████▏   | 7209/11693 [00:04&lt;00:02, 1781.92it/s]
+Rejection Sampling:  63%|██████▎   | 7393/11693 [00:04&lt;00:02, 1798.34it/s]
+Rejection Sampling:  65%|██████▍   | 7573/11693 [00:04&lt;00:02, 1782.90it/s]
+Rejection Sampling:  66%|██████▋   | 7752/11693 [00:04&lt;00:02, 1769.45it/s]
+Rejection Sampling:  68%|██████▊   | 7933/11693 [00:04&lt;00:02, 1778.61it/s]
+Rejection Sampling:  69%|██████▉   | 8111/11693 [00:04&lt;00:02, 1771.98it/s]
+Rejection Sampling:  71%|███████   | 8290/11693 [00:04&lt;00:01, 1776.95it/s]
+Rejection Sampling:  72%|███████▏  | 8471/11693 [00:04&lt;00:01, 1785.40it/s]
+Rejection Sampling:  74%|███████▍  | 8650/11693 [00:04&lt;00:01, 1775.22it/s]
+Rejection Sampling:  75%|███████▌  | 8828/11693 [00:04&lt;00:01, 1774.64it/s]
+Rejection Sampling:  77%|███████▋  | 9007/11693 [00:05&lt;00:01, 1777.87it/s]
+Rejection Sampling:  79%|███████▊  | 9186/11693 [00:05&lt;00:01, 1779.35it/s]
+Rejection Sampling:  80%|████████  | 9364/11693 [00:05&lt;00:01, 1778.70it/s]
+Rejection Sampling:  82%|████████▏ | 9543/11693 [00:05&lt;00:01, 1780.76it/s]
+Rejection Sampling:  83%|████████▎ | 9743/11693 [00:05&lt;00:01, 1844.77it/s]
+Rejection Sampling:  85%|████████▌ | 9948/11693 [00:05&lt;00:00, 1905.25it/s]
+Rejection Sampling:  87%|████████▋ | 10139/11693 [00:05&lt;00:00, 1877.76it/s]
+Rejection Sampling:  88%|████████▊ | 10327/11693 [00:05&lt;00:00, 1832.41it/s]
+Rejection Sampling:  90%|████████▉ | 10511/11693 [00:05&lt;00:00, 1829.78it/s]
+Rejection Sampling:  91%|█████████▏| 10695/11693 [00:06&lt;00:00, 1802.76it/s]
+Rejection Sampling:  93%|█████████▎| 10883/11693 [00:06&lt;00:00, 1824.24it/s]
+Rejection Sampling:  95%|█████████▍| 11090/11693 [00:06&lt;00:00, 1896.31it/s]
+Rejection Sampling:  96%|█████████▋| 11280/11693 [00:06&lt;00:00, 1874.09it/s]
+Rejection Sampling:  98%|█████████▊| 11468/11693 [00:06&lt;00:00, 1873.37it/s]
+Rejection Sampling: 100%|█████████▉| 11656/11693 [00:06&lt;00:00, 1844.52it/s]
+
+integrate_rejection: Time=  6.5s/11693 soundings,  0.6ms/sounding, 1785.7it/s. T_av=106.2, EV_av=379.8
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  70%|███████   | 129/183 [00:01&lt;00:00, 121.60it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  69%|██████▉   | 126/183 [00:01&lt;00:00, 125.54it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=100, Ncpu=2, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 2 parallel threads.
+prior_data_gaaem: Time=  1.1s/100 soundings. 11.0ms/sounding, 90.5it/s
+integrate_rejection: Time=  0.8s/11693 soundings,  0.1ms/sounding, 14603.7it/s. T_av=3011.2, EV_av=-209.3
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  67%|██████▋   | 123/183 [00:01&lt;00:00, 121.75it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=1000, Ncpu=2, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 2 parallel threads.
+prior_data_gaaem: Time=  8.7s/1000 soundings.  8.7ms/sounding, 114.5it/s
+integrate_rejection: Time=  1.2s/11693 soundings,  0.1ms/sounding, 10086.2it/s. T_av=448.1, EV_av=232.8
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  68%|██████▊   | 125/183 [00:01&lt;00:00, 123.04it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  71%|███████   | 130/183 [00:01&lt;00:00, 126.74it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=10000, Ncpu=2, Ncpu_min=1
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 2 parallel threads.
+prior_data_gaaem: Time= 84.7s/10000 soundings.  8.5ms/sounding, 118.1it/s
+integrate_rejection: Time=  3.7s/11693 soundings,  0.3ms/sounding, 3184.3it/s. T_av=104.0, EV_av=376.4
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  68%|██████▊   | 125/183 [00:01&lt;00:00, 124.77it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  70%|██████▉   | 128/183 [00:01&lt;00:00, 123.50it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=100, Ncpu=4, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 4 parallel threads.
+prior_data_gaaem: Time=  0.7s/100 soundings.  6.7ms/sounding, 148.2it/s
+integrate_rejection: Time=  0.5s/11693 soundings,  0.0ms/sounding, 21974.1it/s. T_av=3134.9, EV_av=-478.7
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  68%|██████▊   | 124/183 [00:01&lt;00:00, 122.21it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=1000, Ncpu=4, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 4 parallel threads.
+prior_data_gaaem: Time=  4.6s/1000 soundings.  4.6ms/sounding, 215.8it/s
+integrate_rejection: Time=  0.7s/11693 soundings,  0.1ms/sounding, 15894.7it/s. T_av=393.5, EV_av=239.4
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  69%|██████▉   | 126/183 [00:01&lt;00:00, 124.71it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  79%|███████▊  | 144/183 [00:01&lt;00:00, 142.97it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=10000, Ncpu=4, Ncpu_min=1
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 4 parallel threads.
+prior_data_gaaem: Time= 44.4s/10000 soundings.  4.4ms/sounding, 225.0it/s
+integrate_rejection: Time=  2.1s/11693 soundings,  0.2ms/sounding, 5652.0it/s. T_av=107.9, EV_av=380.8
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  68%|██████▊   | 125/183 [00:01&lt;00:00, 123.97it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  54%|█████▎    | 98/183 [00:01&lt;00:00, 95.61it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=100, Ncpu=8, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 8 parallel threads.
+prior_data_gaaem: Time=  0.5s/100 soundings.  4.8ms/sounding, 209.6it/s
+integrate_rejection: Time=  0.5s/11693 soundings,  0.0ms/sounding, 21493.6it/s. T_av=3238.2, EV_av=-63.2
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  70%|██████▉   | 128/183 [00:01&lt;00:00, 123.18it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=1000, Ncpu=8, Ncpu_min=0
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 8 parallel threads.
+prior_data_gaaem: Time=  2.7s/1000 soundings.  2.7ms/sounding, 370.8it/s
+integrate_rejection: Time=  0.6s/11693 soundings,  0.1ms/sounding, 18289.3it/s. T_av=391.8, EV_av=224.3
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  70%|██████▉   | 128/183 [00:01&lt;00:00, 119.85it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  78%|███████▊  | 142/183 [00:01&lt;00:00, 140.01it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+=====================================================
+TIMING: N=10000, Ncpu=8, Ncpu_min=1
+=====================================================
+Using file_basename=TX07_20231016_2x4_RC20-33
+prior_data_gaaem: Using 8 parallel threads.
+prior_data_gaaem: Time= 24.6s/10000 soundings.  2.5ms/sounding, 406.6it/s
+integrate_rejection: Time=  1.4s/11693 soundings,  0.1ms/sounding, 8146.7it/s. T_av=105.7, EV_av=377.2
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  69%|██████▉   | 127/183 [00:01&lt;00:00, 123.63it/s]
+
+
+M2-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M2-continuous:  86%|████████▌ | 157/183 [00:01&lt;00:00, 156.21it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+Timing results saved to: timing_5090-Linux-16core_Nproc4_N3_gaaem_numpy.npz
+</pre></div>
+</div>
+</section>
+<section id="generate-comprehensive-timing-plots">
+<h2>Generate Comprehensive Timing Plots<a class="headerlink" href="#generate-comprehensive-timing-plots" title="Link to this heading">¶</a></h2>
+<p>The timing_plot() function generates multiple analysis plots automatically</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2"># Generating Timing Plots</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">=</span><span class="s2">&quot;</span><span class="o">*</span><span class="mi">50</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># Generate comprehensive timing plots</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">timing_plot</span><span class="p">(</span><span class="n">f_timing</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">timing_file</span></a><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">Timing plots generated with prefix: </span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">timing_file</span></a><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s1">'</span><span class="s1">.</span><span class="s1">'</span><span class="p">)</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">Generated plots include:</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">- Total execution time analysis</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">- Forward modeling performance and speedup</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">- Rejection sampling scaling analysis</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">- Posterior statistics performance</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">- Cumulative time breakdowns</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span># Generating Timing Plots
+==================================================
+Plotting timing results from timing_5090-Linux-16core_Nproc4_N3_gaaem_numpy.npz
+Timing plots generated with prefix: timing_5090-Linux-16core_Nproc4_N3_gaaem_numpy
+Generated plots include:
+- Total execution time analysis
+- Forward modeling performance and speedup
+- Rejection sampling scaling analysis
+- Posterior statistics performance
+- Cumulative time breakdowns
+</pre></div>
+</div>
+</section>
+<section id="medium-scale-timing-test">
+<h2>Medium Scale Timing Test<a class="headerlink" href="#medium-scale-timing-test" title="Link to this heading">¶</a></h2>
+<p>This example shows how to run a more comprehensive timing test with larger datasets.
+Uncomment the code below to run a medium-scale test (takes longer to complete).</p>
+<p>Uncomment the block below for medium-scale timing test</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="sd">&quot;&quot;&quot;
+print(&quot;\n# Running Medium Scale Timing Test&quot;)
+print(&quot;=&quot;*50)
+
+# Define medium-scale test parameters
+N_arr_medium = [100, 500, 1000, 5000, 10000]  # Medium dataset sizes
+Nproc_arr_medium = [1, 2, 4, 8]               # More processor counts
+
+# Run timing computation
+timing_file_medium = ig.timing_compute(N_arr=N_arr_medium, Nproc_arr=Nproc_arr_medium)
+
+print(f&quot;Medium-scale timing results saved to: {timing_file_medium}&quot;)
+
+# Generate plots
+ig.timing_plot(f_timing=timing_file_medium)
+print(f&quot;Medium-scale timing plots generated with prefix: {timing_file_medium.split('.')[0]}&quot;)
+&quot;&quot;&quot;</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>'\nprint("\n# Running Medium Scale Timing Test")\nprint("="*50)\n\n# Define medium-scale test parameters  \nN_arr_medium = [100, 500, 1000, 5000, 10000]  # Medium dataset sizes\nNproc_arr_medium = [1, 2, 4, 8]               # More processor counts\n\n# Run timing computation\ntiming_file_medium = ig.timing_compute(N_arr=N_arr_medium, Nproc_arr=Nproc_arr_medium)\n\nprint(f"Medium-scale timing results saved to: {timing_file_medium}")\n\n# Generate plots\nig.timing_plot(f_timing=timing_file_medium)\nprint(f"Medium-scale timing plots generated with prefix: {timing_file_medium.split(\'.\')[0]}")\n'
+</pre></div>
+</div>
+</section>
+<section id="full-scale-timing-test">
+<h2>Full Scale Timing Test<a class="headerlink" href="#full-scale-timing-test" title="Link to this heading">¶</a></h2>
+<p>For production timing analysis, you can run the full test with the default parameters.
+This will test a wide range of dataset sizes and all available processor counts.</p>
+<p>Uncomment the block below for full-scale timing test (takes significant time)</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="sd">&quot;&quot;&quot;
+print(&quot;\n# Running Full Scale Timing Test&quot;)
+print(&quot;=&quot;*50)
+
+# Run with default parameters (comprehensive test)
+timing_file_full = ig.timing_compute()  # Uses default N_arr and Nproc_arr
+
+print(f&quot;Full-scale timing results saved to: {timing_file_full}&quot;)
+
+# Generate comprehensive plots
+ig.timing_plot(f_timing=timing_file_full)
+print(f&quot;Full-scale timing plots generated with prefix: {timing_file_full.split('.')[0]}&quot;)
+&quot;&quot;&quot;</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>'\nprint("\n# Running Full Scale Timing Test")\nprint("="*50)\n\n# Run with default parameters (comprehensive test)\ntiming_file_full = ig.timing_compute()  # Uses default N_arr and Nproc_arr\n\nprint(f"Full-scale timing results saved to: {timing_file_full}")\n\n# Generate comprehensive plots\nig.timing_plot(f_timing=timing_file_full)\nprint(f"Full-scale timing plots generated with prefix: {timing_file_full.split(\'.\')[0]}")\n'
+</pre></div>
+</div>
+</section>
+<section id="custom-timing-configuration">
+<h2>Custom Timing Configuration<a class="headerlink" href="#custom-timing-configuration" title="Link to this heading">¶</a></h2>
+<p>You can also customize the timing test for specific scenarios</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2"># Example: Custom Timing Configuration</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">=</span><span class="s2">&quot;</span><span class="o">*</span><span class="mi">50</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># Example: Focus on specific dataset sizes of interest</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">N_arr_custom</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">5000</span><span class="p">,</span> <span class="mi">10000</span><span class="p">]</span>  <span class="c1"># Focus on medium-large datasets</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">Nproc_arr_custom</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">]</span>        <span class="c1"># Test specific processor counts</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">Custom test configuration:</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">Dataset sizes: </span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">N_arr_custom</span></a><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">Processor counts: </span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">Nproc_arr_custom</span></a><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">This configuration tests </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">N_arr_custom</span></a><span class="p">)</span><span class="si">}</span><span class="s2"> × </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">Nproc_arr_custom</span></a><span class="p">)</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">N_arr_custom</span></a><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">Nproc_arr_custom</span></a><span class="p">)</span><span class="si">}</span><span class="s2"> combinations</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># Uncomment to run custom timing test</span><span class="w">
+</span><span class="sd">&quot;&quot;&quot;
+timing_file_custom = ig.timing_compute(N_arr=N_arr_custom, Nproc_arr=Nproc_arr_custom)
+ig.timing_plot(f_timing=timing_file_custom)
+print(f&quot;Custom timing analysis complete: {timing_file_custom}&quot;)
+&quot;&quot;&quot;</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span># Example: Custom Timing Configuration
+==================================================
+Custom test configuration:
+Dataset sizes: [1000, 5000, 10000]
+Processor counts: [1, 4, 8]
+This configuration tests 3 × 3 = 9 combinations
+
+'\ntiming_file_custom = ig.timing_compute(N_arr=N_arr_custom, Nproc_arr=Nproc_arr_custom)\nig.timing_plot(f_timing=timing_file_custom)\nprint(f"Custom timing analysis complete: {timing_file_custom}")\n'
+</pre></div>
+</div>
+</section>
+<section id="understanding-timing-results">
+<h2>Understanding Timing Results<a class="headerlink" href="#understanding-timing-results" title="Link to this heading">¶</a></h2>
+<p>The timing analysis provides insights into:</p>
+<section id="performance-scaling">
+<h3>Performance Scaling<a class="headerlink" href="#performance-scaling" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>How execution time varies with dataset size</p></li>
+<li><p>Parallel efficiency across different processor counts</p></li>
+<li><p>Identification of computational bottlenecks</p></li>
+</ul>
+</section>
+<section id="component-analysis">
+<h3>Component Analysis<a class="headerlink" href="#component-analysis" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>Relative time spent in each workflow component</p></li>
+<li><p>Which components benefit most from parallelization</p></li>
+<li><p>Memory vs compute-bound identification</p></li>
+</ul>
+</section>
+<section id="comparison-baselines">
+<h3>Comparison Baselines<a class="headerlink" href="#comparison-baselines" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>Performance relative to traditional least squares methods</p></li>
+<li><p>Comparison with MCMC sampling approaches</p></li>
+<li><p>Cost-benefit analysis of different configurations</p></li>
+</ul>
+</section>
+<section id="optimization-guidance">
+<h3>Optimization Guidance<a class="headerlink" href="#optimization-guidance" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>Optimal processor counts for different dataset sizes</p></li>
+<li><p>Sweet spots for price-performance ratios</p></li>
+<li><p>Scaling behavior for production deployments</p></li>
+</ul>
+</section>
+</section>
+<section id="tips-for-timing-analysis">
+<h2>Tips for Timing Analysis<a class="headerlink" href="#tips-for-timing-analysis" title="Link to this heading">¶</a></h2>
+<ol class="arabic simple">
+<li><p><strong>Start Small</strong>: Begin with quick tests using small N_arr and Nproc_arr</p></li>
+<li><p><strong>System Warm-up</strong>: First runs may be slower due to system initialization</p></li>
+<li><p><strong>Resource Monitoring</strong>: Monitor CPU, memory usage during large tests</p></li>
+<li><p><strong>Reproducibility</strong>: Results may vary between runs due to system load</p></li>
+<li><p><strong>Hardware Specific</strong>: Results are specific to your hardware configuration</p></li>
+<li><p><strong>Baseline Comparison</strong>: Compare with known reference systems when possible</p></li>
+</ol>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2"># Timing Analysis Complete</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">=</span><span class="s2">&quot;</span><span class="o">*</span><span class="mi">50</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">Check the generated plots for detailed performance analysis.</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">Timing data is saved in NPZ format for further analysis if needed.</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (6 minutes 54.748 seconds)</p>
+<div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-90-other-integrate-timing-example-py">
+<div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
+<p><a class="reference download internal" download="" href="../../_downloads/e76458e014822e1e06a5721ab84073fc/integrate_timing_example.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">integrate_timing_example.ipynb</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-python docutils container">
+<p><a class="reference download internal" download="" href="../../_downloads/a17cea8f212457822ae8d0847369cf04/integrate_timing_example.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Python</span> <span class="pre">source</span> <span class="pre">code:</span> <span class="pre">integrate_timing_example.py</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-zip docutils container">
+<p><a class="reference download internal" download="" href="../../_downloads/80e58dd36ce9eab3ffa09edb92b5de9e/integrate_timing_example.zip"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">zipped:</span> <span class="pre">integrate_timing_example.zip</span></code></a></p>
+</div>
+</div>
+<p class="sphx-glr-signature"><a class="reference external" href="https://sphinx-gallery.github.io">Gallery generated by Sphinx-Gallery</a></p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../../contributions.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Contributions</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="integrate_priors.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">INTEGRATE -Generic Prior Model Generation Examples</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2023-2026, Thomas Mejer Hansen and INTEGRATE Working Group
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">INTEGRATE Timing Analysis Example</a><ul>
+<li><a class="reference internal" href="#quick-timing-test">Quick Timing Test</a></li>
+<li><a class="reference internal" href="#generate-comprehensive-timing-plots">Generate Comprehensive Timing Plots</a></li>
+<li><a class="reference internal" href="#medium-scale-timing-test">Medium Scale Timing Test</a></li>
+<li><a class="reference internal" href="#full-scale-timing-test">Full Scale Timing Test</a></li>
+<li><a class="reference internal" href="#custom-timing-configuration">Custom Timing Configuration</a></li>
+<li><a class="reference internal" href="#understanding-timing-results">Understanding Timing Results</a><ul>
+<li><a class="reference internal" href="#performance-scaling">Performance Scaling</a></li>
+<li><a class="reference internal" href="#component-analysis">Component Analysis</a></li>
+<li><a class="reference internal" href="#comparison-baselines">Comparison Baselines</a></li>
+<li><a class="reference internal" href="#optimization-guidance">Optimization Guidance</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#tips-for-timing-analysis">Tips for Timing Analysis</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=20ffd2ee"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    </body>
+</html>
