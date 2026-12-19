@@ -5,10 +5,17 @@ Forward model accuracy: tTEM
 How close are the EM forward models in INTEGRATE to AarhusInv, the forward
 code of HGG Workbench?
 
-The DAUGAARD case includes a Workbench inversion of tTEM data: the inversion
-models (``*_inv.xyz``) and the AarhusInv forward response of those models
+The test uses a Workbench inversion of tTEM data: the inversion models
+(``*_inv.xyz``) and the AarhusInv forward response of those models
 (``*_syn.xyz``). This example forwards the same models with each available
 forward model and compares the result, gate by gate, to AarhusInv.
+
+Two sources of the same data can be used (``data`` below):
+
+* ``'TTEM_REF'`` (default): 20 soundings of one day, anonymized, in a small
+  reference data set (like SKYTEM_REF and DIAMOND_REF).
+* ``'DAUGAARD'``: the full Workbench XYZ files of the DAUGAARD case (about
+  70 MB), from which ``n_soundings`` soundings of the same day are used.
 """
 # %%
 import integrate as ig
@@ -20,7 +27,9 @@ import pandas as pd
 import time
 hardcopy = True
 
-# Number of soundings to test
+# Data to test: 'TTEM_REF' (20 soundings) or 'DAUGAARD' (full XYZ files)
+data = 'TTEM_REF'
+# Number of soundings to test, for data = 'DAUGAARD'
 n_soundings = 50
 
 # %%
@@ -59,22 +68,32 @@ print('Forward models tested: %s' % ', '.join(forward_models))
 #
 # The DAUGAARD data were measured on several days, and not all with the same
 # GEX file (gate times differ slightly). README_DAUGAARD lists which GEX file
-# belongs to which day. Here only the soundings measured on 2023-08-14 are
-# used, together with the GEX file of that day, so the forward models and
-# AarhusInv use the same system, and the same gates.
-case = 'DAUGAARD'
+# belongs to which day. Only the soundings measured on 2023-08-14 are used,
+# together with the GEX file of that day, so the forward models and AarhusInv
+# use the same system, and the same gates. TTEM_REF holds 20 random
+# soundings of that day, with that GEX file.
 date = '2023-08-14'
-file_gex = 'TX07_20230731_2x4_RC20-33.gex'  # GEX of 2023-08-14, README_DAUGAARD
-file_inv = 'SCI7_40_ml_sharp2_I02_MOD_inv.xyz'
-file_syn = 'SCI7_40_ml_sharp2_I02_MOD_syn.xyz'
-ig.get_case_data(case=case, filelist=[file_gex, file_inv, file_syn])
+if data == 'TTEM_REF':
+    file_gex = 'TTEM_REF.gex'
+    file_inv = 'TTEM_REF_inv.xyz'
+    file_syn = 'TTEM_REF_syn.xyz'
+    ig.get_case_data(case='TTEM_REF')
+else:
+    file_gex = 'TX07_20230731_2x4_RC20-33.gex'  # GEX of 2023-08-14, README_DAUGAARD
+    file_inv = 'SCI7_40_ml_sharp2_I02_MOD_inv.xyz'
+    file_syn = 'SCI7_40_ml_sharp2_I02_MOD_syn.xyz'
+    ig.get_case_data(case='DAUGAARD', filelist=[file_gex, file_inv, file_syn])
 
 inv = libaarhusxyz.XYZ(file_inv)  # inversion models, one row per sounding
 syn = libaarhusxyz.XYZ(file_syn)  # AarhusInv response, one row per sounding and moment
 
-# Select n_soundings soundings, evenly spread over the day
-i_day = np.where(inv.flightlines['date'] == date)[0]
-i_use = i_day[np.linspace(0, len(i_day) - 1, n_soundings).astype(int)]
+if data == 'TTEM_REF':
+    i_use = np.arange(len(inv.flightlines))  # all soundings
+else:
+    # n_soundings soundings, evenly spread over the day
+    i_day = np.where(inv.flightlines['date'] == date)[0]
+    i_use = i_day[np.linspace(0, len(i_day) - 1, n_soundings).astype(int)]
+n_soundings = len(i_use)
 
 # Resistivity models; all soundings share one depth grid
 rho = inv.layer_data['rho'].values[i_use]
@@ -212,7 +231,7 @@ for c, (name, e) in enumerate(err.items()):
 axs[2].axvline(0, color='k', lw=0.6)
 axs[2].set_xlabel('Error relative to AarhusInv [%]')
 axs[2].set_ylabel('Number of data')
-axs[2].set_title('%d soundings, %s' % (n_soundings, date))
+axs[2].set_title('%d soundings, %s' % (n_soundings, data))
 axs[2].legend(fontsize=8)
 
 for ax in axs:

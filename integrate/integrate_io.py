@@ -3162,7 +3162,7 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
     """
     Get case data for a specific case.
 
-    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND', 'HADERUP', 'SOENDER_FELDING', 'SKYTEM_REF' and 'DIAMOND_REF' (forward model reference data).
+    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND', 'HADERUP', 'SOENDER_FELDING', 'SKYTEM_REF', 'DIAMOND_REF' and 'TTEM_REF' (forward model reference data).
     :type case: str
     :param loadAll: Whether to load all files for the case. Default is False.
     :type loadAll: bool
@@ -3429,6 +3429,15 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('DIAMOND_REF.sr2')
             filelist.append('DIAMOND_REF_inv.xyz')
             filelist.append('DIAMOND_REF_syn.xyz')
+
+    elif case=='TTEM_REF':
+        # Reference data for forward model tests: anonymized tTEM models
+        # (one day of the DAUGAARD inversion) and their AarhusInv response
+        if len(filelist)==0:
+            filelist.append('README_TTEM_REF')
+            filelist.append('TTEM_REF.gex')
+            filelist.append('TTEM_REF_inv.xyz')
+            filelist.append('TTEM_REF_syn.xyz')
 
     else:
         
