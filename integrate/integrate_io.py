@@ -3162,7 +3162,7 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
     """
     Get case data for a specific case.
 
-    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND', 'HADERUP' and 'SOENDER_FELDING'.
+    :param case: The case name. Default is 'DAUGAARD'. Options are 'DAUGAARD', 'ESBJERG', 'GRUSGRAV', 'FANGEL', 'HALD', 'OERUM', 'HJOELLUND', 'HADERUP', 'SOENDER_FELDING' and 'SKYTEM_REF' (forward model reference data).
     :type case: str
     :param loadAll: Whether to load all files for the case. Default is False.
     :type loadAll: bool
@@ -3409,6 +3409,15 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             # Target-area polygon (raw-material sub-area); all parts of the shapefile
             for ext in ('shp', 'shx', 'dbf', 'prj', 'cpg'):
                 filelist.append('Sdr_Felding_delområde.%s' % ext)
+
+    elif case=='SKYTEM_REF':
+        # Reference data for forward model tests: anonymized SkyTEM models
+        # from a Workbench inversion and their AarhusInv forward response
+        if len(filelist)==0:
+            filelist.append('README_SKYTEM_REF')
+            filelist.append('SKYTEM_REF.gex')
+            filelist.append('SKYTEM_REF_inv.xyz')
+            filelist.append('SKYTEM_REF_syn.xyz')
 
     else:
         
