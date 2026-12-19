@@ -16,6 +16,10 @@ References
 .. [GEOPRIOR1D] Nørgaard, Jesper, Rasmus Bødker Madsen, Ingelise Møller, Thomas Mejer Hansen, and Anne-Sophie Høyer. "GeoPrior1D: An application for generating 1D geological and geophysical realizations of the subsurface." Software X, 34,(2026). [https://doi.org/10.1016/j.softx.2026.102654]
 
 
+.. [BARFOD2016] Barfod, Adrian A. S., Ingelise Møller, and Anders V. Christiansen. "Compiling a national resistivity atlas of Denmark based on airborne and ground-based transient electromagnetic data." Journal of Applied Geophysics 134 (2016): 199-209. [https://doi.org/10.1016/j.jappgeo.2016.09.017]
+
+.. [GEUS2006] Poulsen, Lene H., Christian Wittrup, Kurt Klitten, and Flemming Larsen. "Saltvandsgrænsen i kalkmagasinerne i Nordøstsjælland, delrapport 3. Undersøgelse af saltvandsgrænsen med transiente elektromagnetiske (TEM) sonderinger." GEUS Rapport 2006/18 (2006).
+
 .. [GA-AEM] https://github.com/GeoscienceAustralia/ga-aem
 
 .. [libaarhusxyz] https://github.com/emerald-geomodelling/libaarhusxyz

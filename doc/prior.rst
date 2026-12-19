@@ -40,6 +40,10 @@ sample ensembles that resemble the Smooth, Blocky and Sharp model types of the
 Aarhus Workbench. ``prior_model_blocky`` and ``prior_model_sharp`` are
 ``prior_model_smooth`` with ``regularization='L1'`` and ``regularization='MGS'``.
 
+A fifth generator, :func:`~integrate.integrate_prior_lithology.prior_model_layered_lithology`,
+builds the prior from lithologies instead (see
+`prior_model_layered_lithology -- lithological layers`_ below).
+
 Each generator returns the path of the prior file it wrote. Set the path with
 ``f_prior_h5=...``. Otherwise a name is made from the parameters.
 
@@ -143,6 +147,91 @@ random depths in ``[z1, z_max]``. Each layer gets a resistivity from
                                       RHO_dist='log-uniform',
                                       RHO_min=1, RHO_max=500)
 
+``prior_model_layered_lithology`` -- lithological layers
+--------------------------------------------------------
+
+Each layer is a lithology, and its resistivity is drawn from a log-normal
+lithology-resistivity relation. The prior is written to an Excel file in the
+GeoPrior1D format [GEOPRIOR1D]_, and the realizations are generated with
+``geoprior1d``. The Excel file is kept next to the prior file
+(``<f_prior_h5>.xlsx``), so the prior can be opened and edited in the
+GeoPrior1D app.
+
+``lith_prior`` selects the stratigraphy, top to bottom:
+
+* ``'sand_clay'``: meltwater sand and clay till layers down to ``z_max``
+* ``'sand_clay_paleogene'`` (default): sand/clay over Paleogene clay
+* ``'sand_clay_chalk'``: sand/clay over chalk
+* ``'sand_clay_paleogene_chalk'``: sand/clay over Paleogene clay (present with
+  probability ``P_paleogene``) over chalk
+
+The sand/clay unit has ``NLAY_min`` to ``NLAY_max`` layers, is ``THK_top_min``
+to ``THK_top_max`` m thick, and each layer is sand with probability
+``P_sand``. A list of unit dicts gives full control (see the docstring).
+
+``res_model`` selects the lithology-resistivity relation. The value is the
+median resistivity and the GeoPrior1D uncertainty factor F, where log10(F) is
+three standard deviations of log10(resistivity):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 18 18 18 18
+
+   * - ``res_model``
+     - Meltwater sand
+     - Clay till
+     - Paleogene clay
+     - Chalk
+   * - ``'barfod2016'`` (default)
+     - 90 (F 4.9)
+     - 30 (F 3.2)
+     - 5 (F 2)
+     - 100 (F 3)
+   * - ``'barfod2016_west_jutland'``
+     - 224
+     - 94
+     - 5
+     - 100
+   * - ``'barfod2016_east_jutland'``
+     - 90
+     - 32
+     - 5
+     - 100
+   * - ``'barfod2016_islands'``
+     - 66
+     - 71
+     - 5
+     - 100
+
+The sand and clay till values are from the Danish resistivity atlas
+[BARFOD2016]_. ``'barfod2016'`` uses the medians and interquartile ranges of
+one 10 x 10 km cell (Fig. 8b), with F = 10^(3 IQR / 1.349). The regional
+variants use the geometric centre of the regional ranges of the cell medians
+(W/N Jutland, E Jutland, and Funen/Zealand) and keep the factors of Fig. 8b.
+Chalk is from [GEUS2006]_: Danian limestone 100-200 Ohm-m, and writing chalk
+with fresh pore water around 60 Ohm-m. The Paleogene clay value is the one in
+the GeoPrior1D example ``daugaard_standard.xlsx``. List the relations with
+``ig.lithology_resistivity_models()``, or give your own as a dict, e.g.
+``res_model={'clay_till': (40, 3)}``. The optional key ``'base'`` names the
+relation the dict modifies (default ``'barfod2016'``), e.g.
+``res_model={'base': 'barfod2016_east_jutland', 'meltwater_sand': (150, 10)}``.
+
+.. code-block:: python
+
+    f_prior_h5 = ig.prior_model_layered_lithology(N=100000,
+                                                  lith_prior='sand_clay_paleogene',
+                                                  res_model='barfod2016_east_jutland',
+                                                  NLAY_min=2, NLAY_max=6,
+                                                  f_prior_h5='PRIOR_LITH.h5')
+
+The output differs from the other generators:
+
+* ``/M1`` -- ``Resistivity`` in ``dz`` thick cells down to ``z_max``
+* ``/M2`` -- ``Lithology`` (discrete), with the class names and colours
+* ``/M3`` -- ``Waterlevel``, the depth to the water table (0 unless
+  ``water_table=(min, max)`` is given)
+* ``/M4`` -- ``Number of layers``
+
 Checking a prior
 ----------------
 
@@ -165,4 +254,5 @@ Examples
 * :doc:`Prior model generation <auto_examples/90_other/integrate_priors>` --
   all four generators
 * :doc:`Getting started <auto_examples/10_getting_started/integrate_getting_started>`
+* :doc:`Getting started with a lithological prior <auto_examples/10_getting_started/integrate_getting_started_lithology>`
 * :doc:`Merging prior files <auto_examples/90_other/integrate_merge_prior>`
