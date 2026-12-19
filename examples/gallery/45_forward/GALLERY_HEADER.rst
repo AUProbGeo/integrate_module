@@ -7,5 +7,7 @@ against AarhusInv (HGG Workbench), their run time, and their effect on the
 posterior.
 
 The accuracy tests use Workbench inversions with the AarhusInv response of
-the inversion models: DAUGAARD for tTEM, and SKYTEM_REF (anonymized) for
-airborne SkyTEM with a flight height that varies between soundings.
+the inversion models: DAUGAARD for tTEM, SKYTEM_REF (anonymized) for
+airborne SkyTEM, and DIAMOND_REF (anonymized) for the low-flying Diamond
+system, whose waveform comes from an SR2 system-response file. In SKYTEM_REF
+and DIAMOND_REF the flight height varies between soundings.

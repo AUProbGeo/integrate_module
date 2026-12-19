@@ -144,7 +144,9 @@ Summary:
   | 0–40 m (lowest 0 m) | 1e-2 at 5–10 m, 1e-3 at 20 m, 2e-4 at 40 m |
 
   SkyTEM (lowest 26 m, spread 67 m) and Diamond (lowest 20 m, spread 45 m)
-  behave like the airborne tTEM case.
+  behave like the airborne tTEM case. On the DIAMOND_REF soundings (lowest
+  9.5 m, spread 32 m) the rescaled run matches exact heights to at most 0.004 %
+  at any gate (median 6e-6 %), see `diamond_variable_flight_height.py`.
 - The old `UserWarning` for a height spread over 30 m ("a few percent of the
   peak at 45 m") was removed (2026-12-19): it could not be reproduced and
   pointed at the wrong cause.
