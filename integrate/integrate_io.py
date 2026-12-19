@@ -1121,7 +1121,10 @@ def write_stm_files(GEX, **kwargs):
     stm_dir = kwargs.get('stm_dir', os.getcwd())
     file_gex = kwargs.get('file_gex', '')
 
-    windows = GEX['General']['GateArray']
+    # A dual-moment Workbench GEX has separate LM and HM gate tables
+    # (read_gex_workbench: GateArrayLM, GateArrayHM); use each moment's own.
+    windows_lm_all = GEX['General'].get('GateArrayLM', GEX['General']['GateArray'])
+    windows_hm_all = GEX['General'].get('GateArrayHM', GEX['General']['GateArray'])
 
     # Handle both scalar and array values for NumPy 2.x compatibility
     LastWin_LM = int(np.atleast_1d(GEX['Channel1']['NoGates'])[0])
@@ -1134,8 +1137,8 @@ def write_stm_files(GEX, **kwargs):
     MeaTimeDelay_LM = np.atleast_1d(GEX['Channel1'].get('MeaTimeDelay', np.array([0.0])))[0]
     MeaTimeDelay_HM = np.atleast_1d(GEX['Channel2'].get('MeaTimeDelay', np.array([0.0])))[0]
 
-    windows_LM = windows[SkipWin_LM:LastWin_LM, :] + np.atleast_1d(GEX['Channel1']['GateTimeShift'])[0] + MeaTimeDelay_LM
-    windows_HM = windows[SkipWin_HM:LastWin_HM, :] + np.atleast_1d(GEX['Channel2']['GateTimeShift'])[0] + MeaTimeDelay_HM
+    windows_LM = windows_lm_all[SkipWin_LM:LastWin_LM, :] + np.atleast_1d(GEX['Channel1']['GateTimeShift'])[0] + MeaTimeDelay_LM
+    windows_HM = windows_hm_all[SkipWin_HM:LastWin_HM, :] + np.atleast_1d(GEX['Channel2']['GateTimeShift'])[0] + MeaTimeDelay_HM
 
     #windows_LM = GEX['Channel1']['GateFactor'][0] * windows_LM
     #windows_HM = GEX['Channel2']['GateFactor'][0] * windows_HM
@@ -1150,26 +1153,18 @@ def write_stm_files(GEX, **kwargs):
     HMWF = GEX['General']['WaveformHM']
 
 
-    LMWFTime1 = LMWF[0, 0]
-    LMWFTime2 = LMWF[-1, 0]
-
-    HMWFTime1 = LMWF[0, 0]
-    HMWFTime2 = LMWF[-1, 0]
-
-    LMWF_Period = 1. / np.atleast_1d(GEX['Channel1']['RepFreq'])[0]
-    HMWF_Period = 1. / np.atleast_1d(GEX['Channel2']['RepFreq'])[0]
-
-    # Check if full waveform is defined
-    LMWF_isfull = (LMWFTime2 - LMWFTime1) == LMWF_Period
-    HMWF_isfull = (HMWFTime2 - HMWFTime1) == HMWF_Period
-
-    
-
-    if not LMWF_isfull:
-        LMWF = np.vstack((LMWF, [LMWFTime1 + LMWF_Period, 0]))
-
-    if not HMWF_isfull:
-        HMWF = np.vstack((HMWF, [HMWFTime1 + HMWF_Period, 0]))
+    # GA-AEM needs the waveform to span at least one half cycle,
+    # 1/(2*BaseFrequency), and stops with "One complete halfcycle of the
+    # waveform has not been specified" otherwise. A GEX waveform often covers
+    # only the pulse (e.g. the SkyTEM LM pulse: 2.5 ms at 25 Hz, half cycle
+    # 20 ms), so add a zero-current point at the end of the half cycle.
+    def _pad_half_cycle(wf, rep_freq):
+        t_half = 0.5 / rep_freq
+        if wf[-1, 0] - wf[0, 0] < t_half:
+            wf = np.vstack((wf, [wf[0, 0] + t_half, 0.0]))
+        return wf
+    LMWF = _pad_half_cycle(LMWF, np.atleast_1d(GEX['Channel1']['RepFreq'])[0])
+    HMWF = _pad_half_cycle(HMWF, np.atleast_1d(GEX['Channel2']['RepFreq'])[0])
 
     # Make sure the output folder exists
     if not os.path.isdir(stm_dir):
@@ -1207,7 +1202,7 @@ def write_stm_files(GEX, **kwargs):
         fID_LM.write("\t\tBaseFrequency = %f\n" % np.atleast_1d(GEX['Channel1']['RepFreq'])[0])
         fID_LM.write("\t\tWaveformDigitisingFrequency = %s\n" % ('%21.8f' % DigitFreq))
         fID_LM.write("\t\tWaveFormCurrent Begin\n")
-        np.savetxt(fID_LM, GEX['General']['WaveformLM'], fmt='%23.6e', delimiter=' ')
+        np.savetxt(fID_LM, LMWF, fmt='%23.6e', delimiter=' ')
         fID_LM.write("\t\tWaveFormCurrent End\n")
         fID_LM.write("\tTransmitter End\n\n")
         
@@ -1253,7 +1248,7 @@ def write_stm_files(GEX, **kwargs):
         fID_HM.write("\t\tBaseFrequency = %f\n" % np.atleast_1d(GEX['Channel2']['RepFreq'])[0])
         fID_HM.write("\t\tWaveformDigitisingFrequency = %s\n" % ('%21.8f' % DigitFreq))
         fID_HM.write("\t\tWaveFormCurrent Begin\n")
-        np.savetxt(fID_HM, GEX['General']['WaveformHM'], fmt='%23.6e', delimiter=' ')
+        np.savetxt(fID_HM, HMWF, fmt='%23.6e', delimiter=' ')
         fID_HM.write("\t\tWaveFormCurrent End\n")
         fID_HM.write("\tTransmitter End\n\n")
 

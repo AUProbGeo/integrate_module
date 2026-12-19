@@ -259,9 +259,17 @@ def gex_to_em_system(gex, showInfo=0):
               f"from TxLoopArea {tx_area_gex:.3g} m^2; using the polygon.")
     loop_closed = np.vstack([loop, loop[:1]])
 
-    gates = np.asarray(G["GateArray"], dtype=float)
-    if gates.ndim != 2 or gates.shape[1] < 3:
-        raise ValueError("GateArray must be (n, 3) = (centre, open, close)")
+    def _gate_array(ch):
+        # A dual-moment Workbench GEX has separate gate tables for LM and HM
+        # (read_gex_workbench: GateArrayLM, GateArrayHM; its GateArray is a
+        # copy of the HM table), so each channel takes its own table.
+        for key in (f"GateArray{'LM' if ch == 1 else 'HM'}", "GateArray"):
+            if key in G:
+                gates = np.asarray(G[key], dtype=float)
+                if gates.ndim != 2 or gates.shape[1] < 3:
+                    raise ValueError(f"{key} must be (n, 3) = (centre, open, close)")
+                return gates
+        raise KeyError("no gate array in GEX")
 
     n_moments = sum(1 for k in gd if k.startswith("Channel"))
     moments = []
@@ -274,6 +282,7 @@ def gex_to_em_system(gex, showInfo=0):
         mom = "LM" if ch == 1 else "HM"
         name = str(chan.get("TransmitterMoment", mom)).strip() or mom
 
+        gates = _gate_array(ch)
         i0 = int(_first(chan.get("RemoveInitialGates"), 0))
         i1 = int(_first(chan.get("NoGates"), gates.shape[0]))
         shift = _first(chan.get("GateTimeShift"), 0.0) + _first(chan.get("MeaTimeDelay"), 0.0)
