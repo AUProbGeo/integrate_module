@@ -338,6 +338,23 @@ def test_forward_halfspace_scaling(file_gex):
     assert late[0] > late[1] > late[2] > 0
 
 
+def test_primary_field_damping(models, file_gex, tmp_path):
+    """PrimaryFieldDampingFactor scales the primary field of its channel only,
+    as in AarhusInv: the change is the same for every model (the primary field
+    does not depend on the earth), and the other moment is unchanged."""
+    D1 = _fwd(models, file_gex)  # factor 1 in both channels
+    text = open(file_gex).read()
+    f0 = tmp_path / "damped.gex"
+    f0.write_text(text.replace("PrimaryFieldDampingFactor=1", "PrimaryFieldDampingFactor=0", 1))
+    D0 = _fwd(models, str(f0))
+    n_lm = len(ig.gex_to_em_system(file_gex)["moments"][0]["gate_centre"])
+    np.testing.assert_array_equal(D0[:, n_lm:], D1[:, n_lm:])
+    diff = D1[:, :n_lm] - D0[:, :n_lm]
+    assert np.abs(diff[:, 0]).max() > 0
+    np.testing.assert_allclose(diff, np.broadcast_to(diff[:1], diff.shape),
+                               rtol=1e-8, atol=1e-12 * np.abs(D1).max())
+
+
 @needs_gaaem
 def test_forward_matches_gaaem(models, file_gex, tmp_path, monkeypatch):
     """anemone and GA-AEM agree to a few percent on gates 2..40.

@@ -451,6 +451,14 @@ def _build_forward_uncached(system, tx_z, device, key):
     else:
         slices = [slice(None)]
 
+    # PrimaryFieldDampingFactor of each channel, as in AarhusInv: anemone adds
+    # the full (filtered) primary field, which swamps the early gates
+    if torch.is_tensor(fwr.primary):
+        for s, m in zip(slices, system["moments"]):
+            damping = m.get("primary_damping", 1.0)
+            if damping != 1.0:
+                fwr.primary[s] = fwr.primary[s] * damping
+
     # Expose the per-moment Forward objects for introspection/tests (the
     # combined Forward keeps only the first moment's waveform).
     fwr.moment_parts = parts
@@ -643,6 +651,10 @@ def gex_to_anemone_system(gex, showInfo=0, file_sr2=None, sr_filters=False,
             "front_gate_delay": float(np.atleast_1d(
                 G.get("FrontGateDelay", 0.0))[0]),
             "system_response": bool(use_sr),
+            # AarhusInv multiplies the primary field by this factor (1e-6 in
+            # most Workbench GEX files, i.e. the primary field is removed)
+            "primary_damping": float(np.atleast_1d(
+                chan.get("PrimaryFieldDampingFactor", 1.0))[0]),
         })
 
     signature = _gex_signature(g)
@@ -920,6 +932,11 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
 
     Notes
     -----
+    **Primary field.**  anemone adds the (filtered) primary field to the
+    response.  As in AarhusInv, it is multiplied by the
+    ``PrimaryFieldDampingFactor`` of each GEX channel (default 1); most
+    Workbench GEX files set 1e-6, which in effect removes it.
+
     **Setup cache and GPU memory.**  Each anemone setup (one per GEX, Tx
     height, device and tolerance) is kept in a module cache and reused by
     later calls.  On CUDA a setup takes some tens of MB of GPU memory (about

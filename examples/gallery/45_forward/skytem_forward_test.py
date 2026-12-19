@@ -196,8 +196,9 @@ if hardcopy:
 # Left: the response of one sounding, with AarhusInv as black dots.
 # Middle: the error of every gate against gate time; the line is the median
 # per gate. The axis is clipped at +-5 %: at the first LM gate (10 us, a few
-# us after the LM turn-off), anemone is off by up to a few hundred percent;
-# see the table above. Right: the distribution of the error.
+# us after the LM turn-off), all forward models are off by about 4-5 %, and
+# by up to about 8 % for single soundings; see the table above. Right: the
+# distribution of the error.
 fig, axs = plt.subplots(1, 3, figsize=(17, 5))
 
 j = np.argmax(np.sum(~np.isnan(D_aarhusinv), axis=1))  # sounding with most AarhusInv data

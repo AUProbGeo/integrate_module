@@ -123,7 +123,7 @@ for j in range(n_soundings):
             D_aarhusinv[j, k] = value
 
 # The first LM gate (10 us, just after the LM turn-off) is left out: there
-# anemone is off by tens of percent, which would hide the effect of the
+# every forward model is off by about 4-5 %, which would hide the effect of the
 # flight height (see skytem_forward_test.py).
 D_aarhusinv[:, i_lm[0]] = np.nan
 

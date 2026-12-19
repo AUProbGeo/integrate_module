@@ -1164,6 +1164,31 @@ def _em_device(device=None):
     return device
 
 
+def _fold_sr2_for_backend(method, file_gex, kwargs, showInfo=0):
+    """Fold a system-response (SR2) file into the GEX for GA-AEM and SimPEG.
+
+    anemone reads the SR2 itself. GA-AEM and SimPEG cannot, so for them the SR2
+    is found as anemone does (an explicit ``file_sr2``, else ``<gex stem>.sr2``
+    when the GEX sets ``SystemResponseConvolution=1``; missing is an error) and
+    folded into a combined GEX with :func:`integrate.sr2_gex.gex_apply_sr2`.
+    ``file_sr2`` is removed from ``kwargs`` for those backends. Returns the GEX
+    to use.
+    """
+    if method not in ('ga-aem', 'simpeg'):
+        return file_gex
+    file_sr2 = kwargs.pop('file_sr2', None)
+    if not isinstance(file_gex, str):
+        if file_sr2:
+            raise ValueError("file_sr2 needs file_gex as a path for method=%r" % method)
+        return file_gex
+    from integrate.anemone_forward import _load_gex, _resolve_sr2
+    file_sr2 = _resolve_sr2(file_gex, _load_gex(file_gex), file_sr2)
+    if file_sr2:
+        from integrate.sr2_gex import gex_apply_sr2
+        file_gex = gex_apply_sr2(file_gex, file_sr2, showInfo=showInfo)
+    return file_gex
+
+
 def forward_em(M, thickness, file_gex=None, method=None, **kwargs):
     """
     Forward EM response, dispatching to anemone, GA-AEM or SimPEG.
@@ -1194,6 +1219,12 @@ def forward_em(M, thickness, file_gex=None, method=None, **kwargs):
         :func:`integrate.anemone_forward.forward_anemone`). Ignored by the
         other backends.
 
+        A system-response file is used by every backend: ``file_sr2=...``, or
+        ``<gex stem>.sr2`` when the GEX sets ``SystemResponseConvolution=1``.
+        anemone reads it directly; for GA-AEM and SimPEG it is folded into a
+        combined GEX (``<gex stem>_sr.gex``, see
+        :func:`integrate.sr2_gex.gex_apply_sr2`).
+
     Returns
     -------
     numpy.ndarray
@@ -1209,6 +1240,8 @@ def forward_em(M, thickness, file_gex=None, method=None, **kwargs):
     """
     import numpy as np
     method = _em_method(method)
+    file_gex = _fold_sr2_for_backend(method, file_gex, kwargs,
+                                     showInfo=kwargs.get('showInfo', 0))
     if method == 'ga-aem':
         from integrate.gaaem_forward import forward_gaaem
         C = 1.0 / np.asarray(M, dtype=float)
@@ -1259,6 +1292,12 @@ def prior_data_em(f_prior_h5, file_gex=None, method=None, device=None, **kwargs)
         :func:`integrate.anemone_forward.forward_anemone`). Ignored by the
         other backends.
 
+        A system-response file is used by every backend: ``file_sr2=...``, or
+        ``<gex stem>.sr2`` when the GEX sets ``SystemResponseConvolution=1``.
+        anemone reads it directly; for GA-AEM and SimPEG it is folded into a
+        combined GEX (``<gex stem>_sr.gex``, see
+        :func:`integrate.sr2_gex.gex_apply_sr2`).
+
     Returns
     -------
     str
@@ -1281,12 +1320,8 @@ def prior_data_em(f_prior_h5, file_gex=None, method=None, device=None, **kwargs)
     """
     showInfo = kwargs.get('showInfo', 0)
     method, source = _em_method_resolve(method)
-    if method in ('ga-aem', 'simpeg') and kwargs.get('file_sr2'):
-        # these backends cannot read an SR2: fold it into a combined GEX
-        from integrate.sr2_gex import gex_apply_sr2
-        file_gex = gex_apply_sr2(file_gex, kwargs.pop('file_sr2'), showInfo=showInfo)
-    elif method in ('ga-aem', 'simpeg'):
-        kwargs.pop('file_sr2', None)
+    # GA-AEM and SimPEG cannot read an SR2: fold it into a combined GEX
+    file_gex = _fold_sr2_for_backend(method, file_gex, kwargs, showInfo=showInfo)
     auto = {'auto': ' (auto-selected)',
             'fallback': ' (fallback, requested method not available)'}.get(source, '')
     if method == 'ga-aem':
