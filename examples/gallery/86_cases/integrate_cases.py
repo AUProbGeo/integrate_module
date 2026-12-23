@@ -51,6 +51,14 @@ command-line argument (``python integrate_cases.py HALD RAW 20 2``) or with the
 environment variable ``NOISE_INFLATE``. The data are written to their own data file,
 and ``NOISE<NOISE_INFLATE>`` is added to the names of the data and posterior files.
 
+``OUTLIER_STD`` (default None: no outlier filter) removes single data values that stick
+out from the same gate in both the previous and the next sounding on the line, by more
+than ``OUTLIER_STD`` standard deviations of the noise (before ``NOISE_INFLATE``; 3 is a
+reasonable first choice). ``NDATA_min`` counts the data that are left. Set it in
+section 0, as the fifth command-line argument (``python integrate_cases.py HALD RAW 20 2 3``)
+or with the environment variable ``OUTLIER_STD``. The data are written to their own data
+file, and ``OUTLIER<OUTLIER_STD>`` is added to the names of the data and posterior files.
+
 To run all cases, or some of them, use ``run_all_cases.py`` in this folder::
 
     python run_all_cases.py                     # all cases
@@ -58,6 +66,7 @@ To run all cases, or some of them, use ``run_all_cases.py`` in this folder::
     python run_all_cases.py HALD OERUM --data RAW
     python run_all_cases.py HALD OERUM --data RAW --ndata_min 20
     python run_all_cases.py HALD OERUM --noise_inflate 2
+    python run_all_cases.py HALD OERUM --outlier_std 3
 
 Each case is run in its own folder ``CASE_<case>``.
 """
@@ -76,7 +85,6 @@ if IN_COLAB:
 
 # %%
 import os
-import shutil
 import sys
 import time
 #os.environ["EM_FORWARD_METHOD"] = "gaaem"
@@ -138,9 +146,20 @@ if NOISE_INFLATE is not None:
     if NOISE_INFLATE == 1:
         NOISE_INFLATE = None
 
-# The data type, and NDATA_min and NOISE_INFLATE if set, are part of the names of the
-# data and posterior files
+OUTLIER_STD = None  # None: no outlier filter; e.g. 3: remove spikes of more than 3 times the noise std
+OUTLIER_STD = os.environ.get('OUTLIER_STD', OUTLIER_STD)  # set by e.g. run_all_cases.py --outlier_std 3
+if len(sys.argv) > 5 and not sys.argv[5].startswith('-'):
+    OUTLIER_STD = sys.argv[5]
+if OUTLIER_STD is not None:
+    OUTLIER_STD = float(OUTLIER_STD)
+    if OUTLIER_STD <= 0:
+        raise ValueError('OUTLIER_STD must be positive, not %g' % OUTLIER_STD)
+
+# The data type, and OUTLIER_STD, NDATA_min and NOISE_INFLATE if set, are part of the
+# names of the data and posterior files
 data_label = data_type
+if OUTLIER_STD is not None:
+    data_label += '_OUTLIER%g' % OUTLIER_STD
 if NDATA_min is not None:
     data_label += '_NDATA%d' % NDATA_min
 if NOISE_INFLATE is not None:
@@ -152,7 +171,8 @@ f_timing = os.path.abspath('TIMING_integrate_cases.csv')
 # Work in a folder of its own, as several cases use GEX files with the same name
 os.makedirs('CASE_%s' % case, exist_ok=True)
 os.chdir('CASE_%s' % case)
-print('Case: %s, %s data, NDATA_min=%s, NOISE_INFLATE=%s' % (case, data_type, NDATA_min, NOISE_INFLATE))
+print('Case: %s, %s data, NDATA_min=%s, NOISE_INFLATE=%s, OUTLIER_STD=%s' % (
+    case, data_type, NDATA_min, NOISE_INFLATE, OUTLIER_STD))
 
 # %% [markdown]
 # 1\. Case settings
@@ -277,53 +297,18 @@ f_data_h5 = ig.merge_data(f_data_groups, data_type_per_file=True,
                           f_data_merged_h5='DATA_%s_%s.h5' % (case, data_type), showInfo=1)
 
 # %% [markdown]
-# If ``NDATA_min`` is set, only the soundings with at least ``NDATA_min`` data are
-# used. They are copied to a data file of their own: every dataset with one row per
-# sounding (d_obs, d_std, i_use, UTMX, ...) keeps the selected rows, and the rest
-# (e.g. the gate indices and the GEX file) is copied as it is.
+# If ``OUTLIER_STD`` is set, single outliers are removed. If ``NDATA_min`` is set,
+# only the soundings with at least ``NDATA_min`` data left are used. If
+# ``NOISE_INFLATE`` is set, the standard deviation of the noise is scaled,
+# ``std = std_org * NOISE_INFLATE``. ``ig.filter_data`` writes the result to a data
+# file of its own, and prints a summary of what is changed. The original data are not
+# changed.
 
 # %%
-if NDATA_min is not None:
-    n_data = np.sum(ig.get_number_of_data(f_data_h5), axis=0)  # data per sounding, all data types
-    ii_use = np.where(n_data >= NDATA_min)[0]
-    print('%d of %d soundings have at least %d data' % (len(ii_use), len(n_data), NDATA_min))
-    if len(ii_use) == 0:
-        raise ValueError('No sounding has %d data or more (at most %d); use a smaller NDATA_min'
-                         % (NDATA_min, np.max(n_data)))
-
-    f_data_all_h5 = f_data_h5
-    f_data_h5 = 'DATA_%s_%s.h5' % (case, data_label)
-    with h5py.File(f_data_all_h5, 'r') as f_in, h5py.File(f_data_h5, 'w') as f_out:
-        def copy_selected(name, obj):
-            if isinstance(obj, h5py.Group):
-                f_out.create_group(name)
-            elif obj.ndim > 0 and obj.shape[0] == len(n_data) and not name.endswith(('i_lm', 'i_hm')):
-                f_out.create_dataset(name, data=obj[:][ii_use])  # one row per sounding
-            else:
-                f_out.create_dataset(name, data=obj[()])
-            f_out[name].attrs.update(obj.attrs)
-        f_in.visititems(copy_selected)
-        f_out.attrs.update(f_in.attrs)
-
-# %% [markdown]
-# If ``NOISE_INFLATE`` is set, the standard deviation of the noise is scaled,
-# ``std = std_org * NOISE_INFLATE``, in a data file of its own (a covariance
-# matrix ``Cd`` is scaled by ``NOISE_INFLATE**2``). The original data are not changed.
-
-# %%
-if NOISE_INFLATE is not None:
-    f_data_inflated_h5 = 'DATA_%s_%s.h5' % (case, data_label)
-    if f_data_h5 != f_data_inflated_h5:  # not already a file of its own, from NDATA_min
-        shutil.copyfile(f_data_h5, f_data_inflated_h5)
-        f_data_h5 = f_data_inflated_h5
-    with h5py.File(f_data_h5, 'r+') as f:
-        for name in f:
-            if name.startswith('D') and name[1:].isdigit():
-                if 'd_std' in f[name]:
-                    f[name]['d_std'][...] = f[name]['d_std'][...] * NOISE_INFLATE
-                if 'Cd' in f[name]:
-                    f[name]['Cd'][...] = f[name]['Cd'][...] * NOISE_INFLATE**2
-    print('The noise std of %s is %g times the std of the data' % (f_data_h5, NOISE_INFLATE))
+if OUTLIER_STD is not None or NDATA_min is not None or NOISE_INFLATE is not None:
+    f_data_h5 = ig.filter_data(f_data_h5, outlier_std=OUTLIER_STD, Ndata_min=NDATA_min,
+                               noise_inflate=NOISE_INFLATE,
+                               f_data_out_h5='DATA_%s_%s.h5' % (case, data_label), showInfo=1)
 
 # The soundings of each data type
 DATA = ig.load_data(f_data_h5)
@@ -458,30 +443,33 @@ plt.show()
 
 # %%
 t_total = time.time() - t_start
-print('Compute time for %s (%s data, NDATA_min=%s, NOISE_INFLATE=%s), N=%d:' % (
-    case, data_type, NDATA_min, NOISE_INFLATE, N))
+print('Compute time for %s (%s data, NDATA_min=%s, NOISE_INFLATE=%s, OUTLIER_STD=%s), N=%d:' % (
+    case, data_type, NDATA_min, NOISE_INFLATE, OUTLIER_STD, N))
 print('  a) prior models : %8.1f s%s' % (t_prior, ' (reused)' if prior_reused else ''))
 print('  b) prior data   : %8.1f s%s' % (t_prior_data, ' (reused)' if prior_data_reused else ''))
 print('  c) inversion    : %8.1f s' % t_inversion)
 print('  total           : %8.1f s' % t_total)
 
 if os.path.exists(f_timing):
-    # Add the column noise_inflate to a file from before NOISE_INFLATE existed
+    # Add the columns noise_inflate and outlier_std to a file from before they existed
     with open(f_timing) as f:
         lines = f.read().splitlines()
-    if lines and 'noise_inflate' not in lines[0].split(','):
-        lines = [lines[0] + ',noise_inflate'] + [line + ',' for line in lines[1:]]
-        with open(f_timing, 'w') as f:
-            f.write('\n'.join(lines) + '\n')
+    for column in ('noise_inflate', 'outlier_std'):
+        if lines and column not in lines[0].split(','):
+            lines = [lines[0] + ',' + column] + [line + ',' for line in lines[1:]]
+            with open(f_timing, 'w') as f:
+                f.write('\n'.join(lines) + '\n')
 write_header = not os.path.exists(f_timing)
 with open(f_timing, 'a') as f:
     if write_header:
         f.write('date,case,N,n_soundings,n_gex,EM_FORWARD_METHOD,EM_FORWARD_DEVICE,REJECTION_BACKEND,'
-                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused,data_type,ndata_min,noise_inflate\n')
-    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%s,%s\n' % (
+                't_prior,t_prior_data,t_inversion,t_total,prior_reused,prior_data_reused,data_type,ndata_min,'
+                'noise_inflate,outlier_std\n')
+    f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%s,%s,%s\n' % (
         time.strftime('%Y-%m-%d %H:%M:%S'), case, N, len(X), len(data_groups),
         os.environ.get('EM_FORWARD_METHOD', 'default'), os.environ.get('EM_FORWARD_DEVICE', 'default'),
         os.environ.get('REJECTION_BACKEND', 'numpy'),
         t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused, data_type,
-        '' if NDATA_min is None else NDATA_min, '' if NOISE_INFLATE is None else '%g' % NOISE_INFLATE))
+        '' if NDATA_min is None else NDATA_min, '' if NOISE_INFLATE is None else '%g' % NOISE_INFLATE,
+        '' if OUTLIER_STD is None else '%g' % OUTLIER_STD))
 print('Compute time added to %s' % f_timing)

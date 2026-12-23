@@ -63,6 +63,23 @@ print(f"Using GEX file: {file_gex}")
 ig.data_set(f_data_h5, id=1, name='dBdT', label='dB/dt', unit='V/Am^4')
 
 # %% [markdown]
+# **Optional: filter the data**
+#
+# ``ig.filter_data`` writes a new data file in which the data are changed before the
+# inversion. The original file is not changed. Use one or more of these options:
+#
+# - ``outlier_std=3``: remove single values that stick out from both neighbouring
+#   soundings by more than 3 standard deviations of the noise
+# - ``Ndata_min=20``: remove soundings with fewer than 20 data values
+# - ``noise_inflate=2``: multiply the standard deviation of the noise by 2
+#
+# With ``showInfo=1`` a summary of the changes is printed.
+
+# %%
+# Uncomment to use the filtered data in the rest of this example:
+# f_data_h5 = ig.filter_data(f_data_h5, outlier_std=3, Ndata_min=20, noise_inflate=2, showInfo=1)
+
+# %% [markdown]
 # **Plot the geometry and data**
 #
 # ``ig.plot_geometry`` plots the spatial geometry of the data (i.e., the locations of the soundings).

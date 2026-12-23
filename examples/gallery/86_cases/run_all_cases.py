@@ -3,13 +3,14 @@ Run integrate_cases.py for all case studies, or for some of them.
 
 Each case is run as its own process, with the environment variable ``CASE``
 set. The output is shown and also written to ``CASE_<case>/integrate_cases_<label>.log``,
-with the label e.g. ``AVG``, ``RAW``, ``RAW_NDATA20`` or ``RAW_NDATA20_NOISE2``.
+with the label e.g. ``AVG``, ``RAW``, ``RAW_NDATA20`` or ``RAW_OUTLIER3_NDATA20_NOISE2``.
 A case that fails does not stop the other cases. A summary is printed at the end,
 with the compute time of the prior models, the prior data, the inversion and the
 whole run. integrate_cases.py also adds these to ``TIMING_integrate_cases.csv``.
 
 In Jupyter or an editor with ``# %%`` cells, set ``cases``, ``N``, ``data_type``,
-``NDATA_min``, ``NOISE_INFLATE`` and ``show`` in the first cell and run the cells.
+``NDATA_min``, ``NOISE_INFLATE``, ``OUTLIER_STD`` and ``show`` in the first cell and run
+the cells.
 
 From a shell::
 
@@ -19,6 +20,7 @@ From a shell::
     python run_all_cases.py DAUGAARD HALD --data RAW # the RAW data (default: AVG)
     python run_all_cases.py HALD --ndata_min 20      # only soundings with at least 20 data
     python run_all_cases.py HALD --noise_inflate 2   # noise std 2 times the std of the data
+    python run_all_cases.py HALD --outlier_std 3     # remove spikes of more than 3 times the noise std
     python run_all_cases.py --show                   # show the figures (each window blocks)
 
 The case folders are made in the current folder.
@@ -40,6 +42,7 @@ N = None       # number of prior realizations; None: as set in integrate_cases.p
 data_type = 'AVG'  # 'AVG' or 'RAW' data (no RAW data for ESBJERG, GRUSGRAV, SOENDER_FELDING)
 NDATA_min = None  # None: all soundings; e.g. 20: only the soundings with at least 20 data
 NOISE_INFLATE = None  # None or 1: the noise of the data as it is; e.g. 2: noise std = 2 * the std of the data
+OUTLIER_STD = None  # None: no outlier filter; e.g. 3: remove spikes of more than 3 times the noise std
 show = False   # True: show the figures; False: only write them to files
 
 # %% From a shell, the settings above can be given on the command line
@@ -63,16 +66,22 @@ if not in_notebook:
     parser.add_argument('--noise_inflate', '--NOISE_INFLATE', dest='noise_inflate', type=float,
                         default=NOISE_INFLATE,
                         help='multiply the noise std of the data by this factor (default: None or 1, no change)')
+    parser.add_argument('--outlier_std', '--OUTLIER_STD', dest='outlier_std', type=float,
+                        default=OUTLIER_STD,
+                        help='remove single data values that stick out from both neighbouring soundings '
+                             'by more than this many noise std (default: no outlier filter)')
     parser.add_argument('--show', action='store_true', default=show,
                         help='show the figures; by default they are only written to files')
     args = parser.parse_args()
-    cases, N, data_type, NDATA_min, NOISE_INFLATE, show = (
-        args.cases, args.N, args.data, args.ndata_min, args.noise_inflate, args.show)
+    cases, N, data_type, NDATA_min, NOISE_INFLATE, OUTLIER_STD, show = (
+        args.cases, args.N, args.data, args.ndata_min, args.noise_inflate, args.outlier_std, args.show)
 
 if NOISE_INFLATE is not None and NOISE_INFLATE <= 0:
     raise ValueError('NOISE_INFLATE must be positive, not %g' % NOISE_INFLATE)
 if NOISE_INFLATE == 1:
     NOISE_INFLATE = None
+if OUTLIER_STD is not None and OUTLIER_STD <= 0:
+    raise ValueError('OUTLIER_STD must be positive, not %g' % OUTLIER_STD)
 
 unknown = [case for case in cases if case not in CASES]
 if unknown:
@@ -89,6 +98,8 @@ if not script.exists():
 
 # %% Run the cases
 data_label = data_type
+if OUTLIER_STD is not None:
+    data_label += '_OUTLIER%g' % OUTLIER_STD
 if NDATA_min is not None:
     data_label += '_NDATA%d' % NDATA_min
 if NOISE_INFLATE is not None:
@@ -104,6 +115,10 @@ for case in cases:
         env['NOISE_INFLATE'] = str(NOISE_INFLATE)
     else:
         env.pop('NOISE_INFLATE', None)  # not one set in the shell
+    if OUTLIER_STD is not None:
+        env['OUTLIER_STD'] = str(OUTLIER_STD)
+    else:
+        env.pop('OUTLIER_STD', None)
     if not show:
         env['MPLBACKEND'] = 'agg'  # plt.show() does not block
 
@@ -148,7 +163,9 @@ for case in cases:
                     and row.get('data_type') in (data_type, None)
                     and (row.get('ndata_min') or None) == (None if NDATA_min is None else str(NDATA_min))
                     and (row.get('noise_inflate') or None) == (None if NOISE_INFLATE is None
-                                                               else '%g' % NOISE_INFLATE)]
+                                                               else '%g' % NOISE_INFLATE)
+                    and (row.get('outlier_std') or None) == (None if OUTLIER_STD is None
+                                                             else '%g' % OUTLIER_STD)]
         timing = rows[-1] if rows else None
     summary.append((case, status, dt, timing))
 

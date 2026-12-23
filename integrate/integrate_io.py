@@ -2987,6 +2987,304 @@ def filter_prior(f_prior_h5, index_use=None, *, type=None, id=1,
     return out_file
 
 
+def _data_outliers(d_obs, d_std, line, outlier_std):
+    """
+    Find values that stick out from both neighbouring soundings, relative to the noise.
+
+    Parameters
+    ----------
+    d_obs, d_std : ndarray, shape (n_soundings, n_channels)
+        Data and noise standard deviation.
+    line : ndarray, shape (n_soundings,)
+        Line number. Only soundings next to each other on the same line are compared.
+    outlier_std : float
+        Largest accepted difference, in standard deviations of the difference.
+
+    Returns
+    -------
+    ndarray of bool, shape (n_soundings, n_channels)
+        True for outliers. Values without a neighbour on both sides (line ends, NaN) are False.
+    """
+    outlier = np.zeros(d_obs.shape, dtype=bool)
+    if d_obs.shape[0] < 3:
+        return outlier
+    # Difference to the next sounding, in units of its noise std. A NaN compares as False.
+    step = np.diff(d_obs, axis=0)
+    limit = outlier_std * np.hypot(d_std[1:], d_std[:-1])
+    same_line = (line[1:] == line[:-1])[:, None]
+    up = (step > limit) & same_line
+    down = (step < -limit) & same_line
+    outlier[1:-1] = (up[:-1] & down[1:]) | (down[:-1] & up[1:])
+    return outlier
+
+
+def _filter_data_stats(data, noise_model):
+    """Number of non-NaN values, per sounding, and median relative noise of one data type."""
+    d_obs = data['d_obs']
+    ns = d_obs.shape[0]
+    if noise_model == 'multinomial':
+        n_data = np.sum(~np.isnan(d_obs.reshape(ns, d_obs.shape[1], -1)).any(axis=1), axis=1)
+        return n_data, np.nan
+    d_obs = d_obs.reshape(ns, -1)
+    n_data = np.sum(~np.isnan(d_obs), axis=1)
+    if 'Cd' in data:
+        d_std = np.sqrt(np.diagonal(data['Cd'], axis1=-2, axis2=-1))
+    elif 'd_std' in data:
+        d_std = data['d_std'].reshape(-1, d_obs.shape[1])
+    else:
+        return n_data, np.nan
+    with np.errstate(divide='ignore', invalid='ignore'):
+        rel = d_std / np.abs(d_obs)
+    rel = rel[np.isfinite(rel)]
+    return n_data, np.median(rel) if rel.size > 0 else np.nan
+
+
+def _filter_data_summary(f_data_h5, f_data_out_h5, options, line, keep, stats):
+    """
+    Print what :func:`filter_data` changed.
+
+    ``stats`` has, for each data type, a dict with ``noise_model``, ``used`` (bool), ``outlier`` (bool array
+    (n_soundings, n_channels), or None) and ``before`` and ``after``: the output of
+    :func:`_filter_data_stats` for the input and the output file.
+    """
+    def change(a, b):
+        text = '%d -> %d' % (a, b)
+        return text + (' (%d removed, %.1f%%)' % (a - b, 100 * (a - b) / a) if a > b else ' (unchanged)')
+
+    used = ['%s=%s' % (name, value if isinstance(value, list) else '%g' % value)
+            for name, value in options if value is not None]
+    print('filter_data summary')
+    print('  Input     : %s' % f_data_h5)
+    print('  Output    : %s' % f_data_out_h5)
+    print('  Options   : %s' % (', '.join(used) or 'none (a copy)'))
+    print('  Soundings : %s' % change(len(keep), np.sum(keep)))
+    if line is not None:
+        print('  Lines     : %s' % change(len(np.unique(line)), len(np.unique(line[keep]))))
+    for key, stat in stats.items():
+        (n_before, rel_before), (n_after, rel_after) = stat['before'], stat['after']
+        print('  %s (%s%s)' % (key, stat['noise_model'], '' if stat['used'] else ', not in id_use'))
+        print('    Values           : %s' % change(np.sum(n_before), np.sum(n_after)))
+        n_outlier = 0
+        if stat['outlier'] is not None:
+            n_outlier = np.sum(stat['outlier'])
+            print('      as outliers    : %d, in %d soundings'
+                  % (n_outlier, np.sum(stat['outlier'].any(axis=1))))
+            per_channel = np.sum(stat['outlier'], axis=0)
+            if n_outlier > 0:
+                print('      per channel    : %s' % ', '.join(
+                    '%d: %d' % (i, per_channel[i]) for i in np.where(per_channel > 0)[0]))
+        if not np.all(keep):
+            print('      with soundings : %d' % (np.sum(n_before) - np.sum(n_after) - n_outlier))
+        if np.isfinite(rel_before) and np.isfinite(rel_after):
+            print('    Median noise std : %.3g%% -> %.3g%% of the data value'
+                  % (100 * rel_before, 100 * rel_after))
+
+
+def filter_data(f_data_h5, noise_inflate=None, Ndata_min=None, outlier_std=None,
+                f_data_out_h5=None, showInfo=0, id_use=None):
+    """
+    Remove outliers and soundings with few data, inflate the noise, and write a new data file.
+
+    The input file is not changed. Each option is off when ``None`` (default). They are
+    applied in this order: ``outlier_std``, ``Ndata_min``, ``noise_inflate``.
+
+    Parameters
+    ----------
+    f_data_h5 : str
+        Path to the input data HDF5 file.
+    noise_inflate : float, optional
+        Factor on the standard deviation of the Gaussian noise: ``d_std`` is multiplied by
+        ``noise_inflate``, and a covariance matrix ``Cd`` by ``noise_inflate**2``.
+    Ndata_min : int, optional
+        Keep only soundings with at least ``Ndata_min`` non-NaN data, all data types
+        (in ``id_use``) together, counted after the outliers are removed. The other soundings are deleted,
+        so sounding indices differ from those of the input file.
+    outlier_std : float, optional
+        Set single outliers to NaN; 3 is a reasonable first choice. A value is an outlier if
+        it is above, or below, the same channel of both the previous and the next sounding
+        on the same line, each time by more than ``outlier_std`` standard deviations of the
+        difference, ``sqrt(std_i**2 + std_neighbour**2)``. The noise is that of the input
+        file, before ``noise_inflate``.
+    f_data_out_h5 : str, optional
+        Output filename. Default: the input name with the options in use added, e.g.
+        ``<stem>_OUTLIER3_NDATA5_NOISE2.h5``, or ``<stem>_filtered.h5`` without options.
+        An existing file is overwritten.
+    showInfo : int, optional
+        0 (default): one line per filter. 1: a summary of what is changed: the number of
+        soundings, lines and values before and after, the outliers per channel (counted
+        from 0), and the median noise level. -1: nothing.
+    id_use : int or list of int, optional
+        The data types the options apply to, e.g. ``1`` or ``[1, 2]`` for ``/D1`` and ``/D2``.
+        Default (None or an empty list): all. The other data types do not count for
+        ``Ndata_min``, and their data and noise are not changed. They are still written to
+        the new file, without the soundings that ``Ndata_min`` deletes.
+
+    Returns
+    -------
+    str
+        Path to the new data file.
+
+    Raises
+    ------
+    ValueError
+        If ``noise_inflate`` or ``outlier_std`` is not positive, if a data type in ``id_use``
+        is not in the file, if no sounding has ``Ndata_min`` data, if the file has no data or its data types differ in number of
+        soundings, or if the output is the input file.
+
+    Notes
+    -----
+    - Values at the ends of a line, or next to a NaN, have only one neighbour or none. They
+      are not tested, and are kept. So are two or more outliers next to each other.
+    - The distance between soundings is not considered, also not across gaps in a line.
+      Without ``LINE`` in the file, all soundings are treated as one line.
+    - With EM data together with e.g. borehole data or the flight height, use ``id_use`` to
+      select the EM data. Otherwise the flight height, which is Gaussian data with one
+      channel, is also filtered, gets a larger noise, and counts as one more value.
+      Different options for different data types need one call for each.
+    - Multinomial data are not changed by ``outlier_std`` and ``noise_inflate``. For
+      ``Ndata_min`` their number of data is the number of features without NaN.
+
+    Examples
+    --------
+    >>> f_out = ig.filter_data('DATA.h5', noise_inflate=2)
+    >>> f_out = ig.filter_data('DATA.h5', outlier_std=3, Ndata_min=5, noise_inflate=2,
+    ...                        f_data_out_h5='DATA_clean.h5')
+    >>> # D1: EM data, D2: flight height, D3: borehole data. Use the options on the EM data only
+    >>> f_out = ig.filter_data('DATA.h5', outlier_std=3, Ndata_min=20, id_use=1)
+    """
+    for name, value in (('noise_inflate', noise_inflate), ('outlier_std', outlier_std)):
+        if value is not None and not value > 0:
+            raise ValueError('filter_data: %s must be positive, not %s' % (name, value))
+
+    ids = get_number_of_datasets(f_data_h5, return_ids=True)
+    if len(ids) == 0:
+        raise ValueError('filter_data: no data (/D1, /D2, ...) in %s' % f_data_h5)
+    id_use = [] if id_use is None else [int(id) for id in np.atleast_1d(id_use)]
+    missing = [id for id in id_use if id not in ids]
+    if missing:
+        raise ValueError('filter_data: id_use=%s, but %s has only the data types %s'
+                         % (id_use, f_data_h5, ids))
+
+    if not f_data_out_h5:
+        label = '_ID' + '-'.join('%d' % id for id in id_use) if id_use else ''
+        if outlier_std is not None:
+            label += '_OUTLIER%g' % outlier_std
+        if Ndata_min is not None:
+            label += '_NDATA%d' % Ndata_min
+        if noise_inflate is not None:
+            label += '_NOISE%g' % noise_inflate
+        f_data_out_h5 = os.path.splitext(f_data_h5)[0] + (label or '_filtered') + '.h5'
+    _check_output_not_input(f_data_out_h5, f_data_h5, 'filter_data')
+
+    keys = ['D%d' % id for id in ids]
+    keys_use = ['D%d' % id for id in (id_use or ids)]
+
+    with h5py.File(f_data_h5, 'r') as f_in:
+        n_all = [f_in[key]['d_obs'].shape[0] for key in keys]
+        ns = n_all[0]
+        if any(n != ns for n in n_all):
+            raise ValueError('filter_data: the data types in %s have different numbers of '
+                             'soundings: %s' % (f_data_h5, n_all))
+        line = f_in['LINE'][:].reshape(-1) if 'LINE' in f_in else np.zeros(ns)
+
+        # The datasets with one row per sounding, for each data type
+        data_all = {}
+        stats = {}
+        n_data = np.zeros(ns, dtype=int)
+        for key in keys:
+            group = f_in[key]
+            data = {name: group[name][()] for name in ('d_obs', 'd_std', 'i_use', 'Cd') if name in group}
+            data_all[key] = data
+            noise_model = group.attrs.get('noise_model', 'gaussian')
+            if isinstance(noise_model, bytes):
+                noise_model = noise_model.decode()
+            stats[key] = {'noise_model': noise_model, 'outlier': None, 'used': key in keys_use,
+                          'before': _filter_data_stats(data, noise_model)}
+            if key not in keys_use:
+                continue
+
+            if noise_model == 'multinomial':
+                n_data += stats[key]['before'][0]
+                continue
+
+            d_obs = data['d_obs'].reshape(ns, -1)
+            if 'd_std' in data:
+                data['d_std'] = np.array(np.broadcast_to(data['d_std'], data['d_obs'].shape))
+            if outlier_std is not None and ('Cd' in data or 'd_std' in data):
+                if 'Cd' in data:
+                    d_std = np.sqrt(np.diagonal(data['Cd'], axis1=-2, axis2=-1))
+                    d_std = np.broadcast_to(d_std, d_obs.shape)
+                else:
+                    d_std = data['d_std'].reshape(ns, -1)
+                outlier = _data_outliers(d_obs, d_std, line, outlier_std)
+                stats[key]['outlier'] = outlier
+                if showInfo == 0:
+                    print('filter_data [outlier_std=%g]: removing %d of %d values of %s, in %d soundings'
+                          % (outlier_std, np.sum(outlier), np.sum(~np.isnan(d_obs)), key,
+                             np.sum(outlier.any(axis=1))))
+                outlier = outlier.reshape(data['d_obs'].shape)
+                data['d_obs'][outlier] = np.nan
+                if 'd_std' in data:
+                    data['d_std'][outlier] = np.nan
+            n_data += np.sum(~np.isnan(d_obs), axis=1)
+
+            if noise_inflate is not None:
+                if 'd_std' in data:
+                    data['d_std'] = data['d_std'] * noise_inflate
+                if 'Cd' in data:
+                    data['Cd'] = data['Cd'] * noise_inflate**2
+
+        keep = np.ones(ns, dtype=bool)
+        if Ndata_min is not None:
+            keep = n_data >= Ndata_min
+            if showInfo == 0:
+                print('filter_data [Ndata_min=%d]: keeping %d of %d soundings'
+                      % (Ndata_min, np.sum(keep), ns))
+            if not np.any(keep):
+                raise ValueError('filter_data: no sounding has %d data or more (at most %d); '
+                                 'use a smaller Ndata_min' % (Ndata_min, np.max(n_data)))
+
+        with h5py.File(f_data_out_h5, 'w') as f_out:
+            f_out.attrs.update(f_in.attrs)
+
+            # DATA files keep their floating point precision (float_bits=64)
+            def write(group_out, name, data, attrs):
+                write_hdf5_dataset(group_out, name, data, float_bits=64).attrs.update(attrs)
+
+            for name, obj in f_in.items():
+                if name in data_all:
+                    group_out = f_out.create_group(name)
+                    group_out.attrs.update(obj.attrs)
+                    for key, item in obj.items():
+                        if key in data_all[name]:
+                            data = data_all[name][key]
+                            if not (key == 'Cd' and data.ndim == 2):   # one matrix for all soundings
+                                data = data[keep]
+                            write(group_out, key, data, item.attrs)
+                        else:
+                            obj.copy(key, group_out)   # id_prior, i_lm, i_hm, ...
+                elif isinstance(obj, h5py.Dataset) and obj.ndim > 0 and obj.shape[0] == ns:
+                    write(f_out, name, obj[()][keep], obj.attrs)   # UTMX, UTMY, LINE, ...
+                else:
+                    f_in.copy(name, f_out)
+
+        has_line = 'LINE' in f_in
+
+    if showInfo == 0:
+        print('filter_data: wrote %s' % f_data_out_h5)
+    elif showInfo > 0:
+        for key, data in data_all.items():
+            data = {name: value if name == 'Cd' and value.ndim == 2 else value[keep]
+                    for name, value in data.items()}
+            stats[key]['after'] = _filter_data_stats(data, stats[key]['noise_model'])
+        _filter_data_summary(
+            f_data_h5, f_data_out_h5,
+            [('outlier_std', outlier_std), ('Ndata_min', Ndata_min), ('noise_inflate', noise_inflate),
+             ('id_use', id_use or None)],
+            line if has_line else None, keep, stats)
+    return f_data_out_h5
+
+
 def hdf5_scan(file_path):
     """
     Scans an HDF5 file and prints information about datasets (including their size) and attributes.
