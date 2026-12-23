@@ -28,10 +28,18 @@ plt.ion()
 import h5py
 
 from integrate.integrate_io import copy_prior
-os.environ["EM_FORWARD_METHOD"] = "anemone"
-os.environ["EM_FORWARD_METHOD"] = "ga-aem"
 hardcopy=True
-backend = 'jax'
+
+# EM forward method used to compute prior data: 'anemone' (default), 'ga-aem' or 'simpeg'.
+# The precomputed prior data that are downloaded (doSamplePrior=False) were computed with
+# GA-AEM; with any other METHOD they are recomputed from the downloaded prior models.
+METHOD = 'anemone'
+#METHOD = 'ga-aem'
+#METHOD = 'simpeg'
+# Stop here rather than let prior_data_em fall back to another forward method
+if not ig.em_forward_available(METHOD):
+    raise ImportError("EM forward method '%s' is not available in this environment "
+                      "(for anemone, check that 'import torch' works)" % METHOD)
 
 # %% [markdown]
 # ## Download the data DAUGAARD data including non-trivial prior data realizations
@@ -42,7 +50,7 @@ useMergedPrior=True
 useGenericPrior=True
 inflateNoise = 4   # 1,2, 4
 useLogData = False
-N_use = 1_000_000
+N_use = 1_000_000+1 
 N_use_org= N_use
 #N_use = 100000
 #N_use = 10_000
@@ -75,7 +83,12 @@ if doSamplePrior is False:
     # Load prior data, already incuding prior model and data realizations
     files = ig.get_case_data(case='DAUGAARD', loadType='prior_data') # Load data and prior+data realizations
 
-f_data_h5 = 'DAUGAARD_AVG.h5'
+# Choose the observed data: 'AVG' (averaged soundings) or 'RAW' (all raw soundings).
+# Both use the same GEX file and gates, so the same prior data can be used.
+dataType = 'RAW'
+f_data_h5 = 'DAUGAARD_%s.h5' % dataType
+if not os.path.isfile(f_data_h5):
+    ig.get_case_data(case='DAUGAARD', filelist=[f_data_h5])
 file_gex= ig.get_gex_file_from_data(f_data_h5)
 
 ig.data_set(f_data_h5, id=1, name='dBdT', label='dB/dt', unit='V/Am^4')
@@ -113,12 +126,32 @@ if doSamplePrior:
     )
 
     # Compute prior data
-    f_prior_standard_h5 = ig.prior_data_em(f_prior_standard_h5, file_gex, doMakePriorCopy=False)
-    f_prior_valley_h5 = ig.prior_data_em(f_prior_valley_h5, file_gex, doMakePriorCopy=False)
+    f_prior_standard_h5 = ig.prior_data_em(f_prior_standard_h5, file_gex, method=METHOD, doMakePriorCopy=False, showInfo=1)
+    f_prior_valley_h5 = ig.prior_data_em(f_prior_valley_h5, file_gex, method=METHOD, doMakePriorCopy=False, showInfo=1)
 else:
-    # Load precomputed prior data realizations
+    # Load precomputed prior data realizations (computed with GA-AEM)
     f_prior_standard_h5='daugaard_standard_new_N1000000_dmax90_TX07_20231016_2x4_RC20-33_Nh280_Nf12.h5'
     f_prior_valley_h5='daugaard_valley_new_N1000000_dmax90_TX07_20231016_2x4_RC20-33_Nh280_Nf12.h5'
+    if METHOD != 'ga-aem':
+        # Recompute the prior data with METHOD from the downloaded prior models.
+        # The result is written to a new file (the download is kept), and reused if it
+        # exists and its prior data were computed with METHOD.
+        def has_prior_data_from(f_h5, method):
+            if not os.path.isfile(f_h5):
+                return False
+            with h5py.File(f_h5, 'r') as f:
+                return 'D1' in f and f['D1'].attrs.get('method', '') == method
+
+        f_new_standard_h5 = 'daugaard_standard_N%d_%s.h5' % (N_use, METHOD)
+        f_new_valley_h5 = 'daugaard_valley_N%d_%s.h5' % (N_use, METHOD)
+        for f_in_h5, f_out_h5 in [(f_prior_standard_h5, f_new_standard_h5),
+                                  (f_prior_valley_h5, f_new_valley_h5)]:
+            if not has_prior_data_from(f_out_h5, METHOD):
+                ig.prior_data_em(f_in_h5, file_gex, method=METHOD, N=N_use,
+                                 doMakePriorCopy=True, f_prior_data_h5=f_out_h5,
+                                 force_replace=True, showInfo=1)
+        f_prior_standard_h5 = f_new_standard_h5
+        f_prior_valley_h5 = f_new_valley_h5
     
 
 
@@ -134,7 +167,7 @@ if inflateNoise != 0:
     D_obs = D['d_obs'][0]
     D_std = D['d_std'][0]*gf
     f_data_old_h5 = f_data_h5
-    f_data_h5 = 'DAUGAARD_AVG_gf%g.h5' % (gf) 
+    f_data_h5 = 'DAUGAARD_%s_gf%g.h5' % (dataType, gf)
     ig.copy_hdf5_file(f_data_old_h5, f_data_h5)
     ig.save_data_gaussian(D_obs, D_std=D_std, f_data_h5=f_data_h5, file_gex=file_gex,
                         label='dB/dt', unit='V/(Am^4)', id=1, showInfo=0, is_log=0)
@@ -220,8 +253,10 @@ indices, distances, segment_ids = ig.find_points_along_line_segments(
 )
 id_line = indices
 
-i_plot_1 = indices[5]
-i_plot_2 = 1000
+# P1 and P2 are chosen by location, so they are the same soundings for AVG and RAW data
+# (P1 was indices[5] and P2 was index 1000 in DAUGAARD_AVG.h5)
+i_plot_1 = int(np.argmin(np.hypot(X - 543677.3, Y - 6175977.9)))
+i_plot_2 = int(np.argmin(np.hypot(X - 543565.2, Y - 6176444.4)))
 
 
 plt.figure(figsize=(10, 6))
@@ -274,7 +309,7 @@ if useLogData == True:
 # %%
 if useMergedPrior:
     f_prior_data_merged_h5 = ig.merge_prior(f_prior_data_h5_list, 
-                                            f_prior_merged_h5='daugaard_merged_N%d.h5' % (2*N_use), 
+                                            f_prior_merged_h5='daugaard_merged_N%d_%s.h5' % (2*N_use, METHOD), 
                                             showInfo=2,                                            
                                             shuffle=True)
     ig.hdf5_info(f_prior_data_merged_h5)
@@ -283,7 +318,7 @@ if useMergedPrior:
 # %%
 if useGenericPrior:
     f_prior_h5 = ig.prior_model_layered(N=N_use,lay_dist='chi2', NLAY_deg=4, RHO_min=1, RHO_max=3000, f_prior_h5='PRIOR.h5')
-    f_prior_data_generic_h5 = ig.prior_data_em(f_prior_h5, file_gex, doMakePriorCopy=True)
+    f_prior_data_generic_h5 = ig.prior_data_em(f_prior_h5, file_gex, method=METHOD, doMakePriorCopy=True, showInfo=1)
     f_prior_data_h5_list.append(f_prior_data_generic_h5)
 
 # %%
@@ -322,7 +357,7 @@ for i_prior in range(len(f_prior_data_h5_list)):
                                     autoT=autoT,
                                     T_base=1,
                                     updatePostStat=False,
-                                    backend=backend)
+                                    )
    
 
     f_post_h5_list.append(f_post_h5)    
@@ -485,8 +520,7 @@ if doEffectSize:
                                             N_use = N_use,
                                             showInfo=1,
                                             parallel=True,
-                                            updatePostStat=True,
-                                            backend=backend)
+                                            updatePostStat=True,)
             
             f_post_h5_N_list.append(f_post_h5)
         
@@ -526,7 +560,7 @@ if doTbase:
                                             showInfo=1,
                                             parallel=True,
                                             updatePostStat=True,
-                                            backend=backend)
+                                            )
             
             f_post_h5_T_list.append(f_post_h5)
 
