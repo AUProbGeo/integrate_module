@@ -1234,7 +1234,7 @@ def prior_data_em(f_prior_h5, file_gex=None, method=None, device=None, **kwargs)
     raise ValueError("unhandled EM forward method %r" % method)
 
 
-def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kwargs):
+def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, f_prior_data_h5='', **kwargs):
     """
     Generate data D{id} from model M{im} in the prior file f_prior_h5 as an identity of M{im}.
 
@@ -1247,9 +1247,15 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
     im : int, optional
         Index of the model. Default is 1.
     N : int, optional
-        Number of soundings to consider. Default is 0 (use all).
+        Number of realizations in the copy, drawn at random. Only used when a
+        copy is made. Default is 0 (use all).
     doMakePriorCopy : bool, optional
         Flag indicating whether to make a copy of the prior file. Default is False.
+    f_prior_data_h5 : str, optional
+        Name of the copy. A name other than ``f_prior_h5`` makes a copy, also
+        without ``doMakePriorCopy=True``. An existing file with this name is
+        replaced. If empty (default), the name is made from ``f_prior_h5``,
+        ``im`` and ``id``.
     showInfo : int, optional
         Level of verbosity for output.
     forceDeleteExisting : bool, optional
@@ -1294,8 +1300,12 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
 
     if showInfo>2:
         print('N=%d, N_in=%d' % (N,N_in))
+    if f_prior_data_h5 and os.path.realpath(f_prior_data_h5) != os.path.realpath(f_prior_h5):
+        doMakePriorCopy = True
     if doMakePriorCopy:
-        if N < N_in:
+        if f_prior_data_h5:
+            pass   # named by the caller
+        elif N < N_in:
             f_prior_data_h5 = '%s_N%s_IDEN_im%d_id%d.h5' % (os.path.splitext(f_prior_h5)[0], N, im, id)
         else:
             f_prior_data_h5 = '%s_IDEN_im%d_id%d.h5' % (os.path.splitext(f_prior_h5)[0], im, id)

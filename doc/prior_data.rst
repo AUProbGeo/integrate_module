@@ -288,7 +288,8 @@ Key behaviour:
 * ``id=0`` (default) auto-assigns the next free ``/D<id>`` slot in the file.
 * ``doMakePriorCopy=True`` writes to a *new* HDF5 file (name derived from
   ``f_prior_h5``, ``im`` and ``id``) instead of modifying ``f_prior_h5`` in
-  place; with ``N``, that copy holds a random
+  place. ``f_prior_data_h5='NAME.h5'`` also makes a copy, with that name, and
+  replaces an existing file; with ``N``, that copy holds a random
   subset of ``N`` realizations.
 * If ``/D<id>`` already exists, it is deleted and overwritten by default
   (``forceDeleteExisting=True``); pass ``forceDeleteExisting=False`` to leave

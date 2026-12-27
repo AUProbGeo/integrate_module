@@ -78,3 +78,23 @@ def test_borehole_prior_data_is_stamped(tmp_path):
     a = _attrs(f, '/D%d' % id_prior)
     assert a['compute_time'] >= 0
     assert str(a['compute_call']).startswith('prior_data_borehole[BH1]@')
+
+
+@pytest.mark.parametrize("kw", [{}, {"doMakePriorCopy": True}])
+def test_identity_data_in_a_named_file(prior_layered, tmp_path, kw):
+    """f_prior_data_h5 names the copy, and is enough to ask for one."""
+    f_named = str(tmp_path / 'named.h5')
+    f_out, id_ = ig.prior_data_identity(prior_layered, im=1, N=50, f_prior_data_h5=f_named, showInfo=-1, **kw)
+    assert (f_out, id_) == (f_named, 1)
+    with h5py.File(f_named, 'r') as f, h5py.File(prior_layered, 'r') as f_prior:
+        assert f['D1'].shape[0] == 50
+        np.testing.assert_array_equal(f['D1'][:], f['M1'][:])
+        assert 'D1' not in f_prior
+
+
+def test_identity_data_named_as_the_prior_file(prior_layered):
+    """The prior file itself as f_prior_data_h5 means in place, not a copy."""
+    f_out, id_ = ig.prior_data_identity(prior_layered, im=1, f_prior_data_h5=prior_layered, showInfo=-1)
+    assert f_out == prior_layered
+    with h5py.File(prior_layered, 'r') as f:
+        assert f['D%d' % id_].shape == f['M1'].shape
