@@ -447,7 +447,7 @@ usellm = 'ollama'  # 'claude' or 'ollama'
 usellm = 'claude'  # 'claude' or 'ollama'
 
 if usellm == 'claude':
-    MODEL = 'anthropic/claude-sonnet-4-6'
+    MODEL = 'anthropic/claude-sonnet-5-6'
     # Only set API_KEY if it is not already defined as a variable
     if 'API_KEY' not in dir():
         API_KEY = os.environ.get('ANTHROPIC_API_KEY')

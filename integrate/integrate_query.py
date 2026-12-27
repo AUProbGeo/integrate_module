@@ -14,6 +14,10 @@ from tqdm import tqdm
 
 from integrate.integrate_io import _not_inverted
 
+# Default model (LiteLLM name) of query_from_text, title_from_json and query_test_llm.
+# It always thinks before it answers, and the thinking counts towards max_tokens.
+DEFAULT_LLM = 'anthropic/claude-sonnet-5-6'
+
 
 def _decode_hdf5_strings(arr):
     if arr is None:
@@ -1567,7 +1571,7 @@ def _litellm_extra(model):
     return {}
 
 
-def query_from_text(text, f_prior_h5, model='anthropic/claude-sonnet-4-6', api_key=None, max_tokens=4096, verbose=False, system_prompt=None, context=None):
+def query_from_text(text, f_prior_h5, model=DEFAULT_LLM, api_key=None, max_tokens=16000, verbose=False, system_prompt=None, context=None):
     """
     Translate a natural-language query into a query dict using an LLM.
 
@@ -1585,7 +1589,7 @@ def query_from_text(text, f_prior_h5, model='anthropic/claude-sonnet-4-6', api_k
         discrete/continuous type) is read automatically and included in the
         LLM prompt so the model knows what constraints are valid.
     model : str, optional
-        LiteLLM model string (default: 'anthropic/claude-sonnet-4-6'). Any
+        LiteLLM model string (default: ``DEFAULT_LLM``, 'anthropic/claude-sonnet-5-6'). Any
         LiteLLM-supported model works, e.g. 'openai/gpt-4o'.
     api_key : str, optional
         Provider API key. If None, the relevant environment variable
@@ -1779,7 +1783,7 @@ def _normalize_llm_query(parsed):
     return query_dict, interpretation
 
 
-def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4-6',
+def title_from_json(file_json, f_prior_h5=None, model=DEFAULT_LLM,
                     api_key=None, showInfo=1):
     """
     Return a plain-language description of what a query JSON dict will do.
@@ -1798,7 +1802,7 @@ def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4
         ranges, and class labels are included in the prompt so the description
         uses geological names instead of numeric model/class IDs.
     model : str, optional
-        LiteLLM model string (default: 'anthropic/claude-sonnet-4-6').
+        LiteLLM model string (default: ``DEFAULT_LLM``, 'anthropic/claude-sonnet-5-6').
     api_key : str, optional
         Provider API key. If None, the relevant environment variable is used.
     showInfo : int, optional
@@ -1890,7 +1894,7 @@ def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4
     try:
         response_obj = litellm.completion(
             model=model,
-            max_tokens=128,
+            max_tokens=4096,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": json.dumps(query_dict)},
@@ -1909,7 +1913,7 @@ def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4
         return ''
 
 
-def query_test_llm(model='anthropic/claude-sonnet-4-6', api_key=None, verbose=1):
+def query_test_llm(model=DEFAULT_LLM, api_key=None, verbose=1):
     """
     Test whether a given LLM model and API key are working correctly.
 
@@ -1919,7 +1923,7 @@ def query_test_llm(model='anthropic/claude-sonnet-4-6', api_key=None, verbose=1)
     Parameters
     ----------
     model : str, optional
-        LiteLLM model string (default: 'anthropic/claude-sonnet-4-6').
+        LiteLLM model string (default: ``DEFAULT_LLM``, 'anthropic/claude-sonnet-5-6').
     api_key : str, optional
         Provider API key. If None, the relevant environment variable is used.
     verbose : int, optional
@@ -1943,7 +1947,7 @@ def query_test_llm(model='anthropic/claude-sonnet-4-6', api_key=None, verbose=1)
     try:
         response_obj = litellm.completion(
             model=model,
-            max_tokens=256,
+            max_tokens=4096,
             messages=[{"role": "user", "content": test_prompt}],
             api_key=api_key,
             **_litellm_extra(model),

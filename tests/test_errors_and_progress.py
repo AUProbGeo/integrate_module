@@ -159,12 +159,14 @@ def test_query_plot_of_a_percentile_query():
 def llm(monkeypatch):
     """Fake litellm that gives the listed answers in turn."""
     answers = []
+    calls = []
 
     def completion(**kw):
+        calls.append(kw)
         msg = types.SimpleNamespace(content=answers.pop(0))
         return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
 
-    monkeypatch.setitem(sys.modules, "litellm", types.SimpleNamespace(completion=completion))
+    monkeypatch.setitem(sys.modules, "litellm", types.SimpleNamespace(completion=completion, calls=calls))
     return answers
 
 
@@ -187,6 +189,17 @@ def test_unusable_llm_answers(llm, answers, message):
 def test_llm_retry(llm):
     llm += ["{bad", GOOD]
     assert ig.query_from_text("clay", "PRIOR.h5", system_prompt="s")[0]["constraints"][0]["im"] == 2
+
+
+def test_default_llm(llm):
+    """All LLM functions use one default model, with room for its thinking."""
+    llm += [GOOD, "Title", '{"status": "ok"}']
+    ig.query_from_text("clay", "PRIOR.h5", system_prompt="s")
+    assert ig.title_from_json({"constraints": [{"im": 2, "classes": [1]}]}) == "Title"
+    assert ig.query_test_llm(verbose=0)["ok"]
+    calls = sys.modules["litellm"].calls
+    assert [c["model"] for c in calls] == [ig.integrate_query.DEFAULT_LLM] * 3
+    assert min(c["max_tokens"] for c in calls) >= 4096
 
 
 def test_title_of_an_incomplete_query(llm, capsys):

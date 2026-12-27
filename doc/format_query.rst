@@ -960,7 +960,7 @@ Before running queries, verify that the chosen model and key are working:
     import integrate as ig
 
     # Claude
-    ig.query_test_llm(model='anthropic/claude-sonnet-4-6',
+    ig.query_test_llm(model='anthropic/claude-sonnet-5-6',
                       api_key=os.environ['ANTHROPIC_API_KEY'])
 
     # Local Ollama
@@ -987,7 +987,7 @@ Translating a Query
     query_dict, interpretation, system_prompt = ig.query_from_text(
         text,
         f_prior_h5=f_prior_h5,
-        model='anthropic/claude-sonnet-4-6',
+        model='anthropic/claude-sonnet-5-6',
         api_key=os.environ['ANTHROPIC_API_KEY'],
     )
 
@@ -1026,7 +1026,7 @@ Full Workflow
     query_dict, interpretation, system_prompt = ig.query_from_text(
         text,
         f_prior_h5=f_prior_h5,
-        model='anthropic/claude-sonnet-4-6',
+        model='anthropic/claude-sonnet-5-6',
     )
 
     # 2. Inspect the generated query
@@ -1050,8 +1050,8 @@ Full Workflow
 Pass ``verbose=True`` to :func:`integrate.integrate_query.query_from_text` to print the full system
 prompt and raw LLM response — useful for debugging unexpected translations.
 ``context`` adds your own vocabulary or defaults (a string or a text file),
-``system_prompt`` replaces the whole prompt, and ``max_tokens`` limits the length of
-the answer.
+``system_prompt`` replaces the whole prompt, and ``max_tokens`` (default 16000) limits the length of
+the answer, including the thinking of the model.
 
 
 Supported Models
@@ -1065,7 +1065,7 @@ Supported Models
      - Model string
      - Notes
    * - Anthropic Claude
-     - ``'anthropic/claude-sonnet-4-6'``
+     - ``'anthropic/claude-sonnet-5-6'``
      - Requires ``ANTHROPIC_API_KEY``
    * - OpenAI
      - ``'openai/gpt-4o'``
@@ -1161,7 +1161,7 @@ Quick Reference
     # LLM translation (auto-detects probability vs percentile from text)
     query_dict, interpretation, system_prompt = ig.query_from_text(
         text, f_prior_h5,
-        model='anthropic/claude-sonnet-4-6',
+        model='anthropic/claude-sonnet-5-6',
         api_key=None, verbose=False,
     )
 
@@ -1169,7 +1169,7 @@ Quick Reference
     description = ig.title_from_json(
         file_json,              # str path or dict (e.g. from ig.load_query())
         f_prior_h5=None,        # optional: adds real model/class names to prompt
-        model='anthropic/claude-sonnet-4-6',
+        model='anthropic/claude-sonnet-5-6',
         api_key=None,
         showInfo=1,             # 0=silent, 1=warn on failure (default), 2=full detail
     )
