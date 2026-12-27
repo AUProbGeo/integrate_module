@@ -16,7 +16,6 @@ Key Features:
 
 Main Functions:
     - integrate_rejection(): Main rejection sampling workflow (now in integrate_rejection module)
-    - prior_data(): Integration of forward modeling with prior structure
     - forward_em()/prior_data_em(): EM forward modeling dispatch (backends in
       gaaem_forward, anemone_forward and simpeg_forward modules)
     - likelihood_*(): Various likelihood calculation functions (now in integrate_rejection module)
@@ -29,15 +28,7 @@ Email: tmeha@geo.au.dk
 import h5py
 import numpy as np
 import os.path
-import subprocess
-from sys import exit
-import sys
-import types
 import multiprocessing
-from multiprocessing import Pool
-from multiprocessing import shared_memory
-from multiprocessing import get_context
-from functools import partial
 import time
 
 # %% Set up logging.. USed to test creation and use of shared memory
@@ -190,14 +181,11 @@ def lu_post_sample_logl(logL, ns=1, T=1):
             Array of acceptance probabilities.
     """
 
-    N = len(logL)
     P_acc = np.exp((1/T) * (logL - np.nanmax(logL)))
     P_acc[np.isnan(P_acc)] = 0
 
     Cum_P = np.cumsum(P_acc)
     Cum_P = Cum_P / np.nanmax(Cum_P)
-    dp = 1 / N
-    p = np.array([i * dp for i in range(1, N+1)])
 
     i_use_all = np.zeros(ns, dtype=int)
     for is_ in range(ns):
@@ -247,12 +235,6 @@ def integrate_update_prior_attributes(f_prior_h5, **kwargs):
                     else:
                         x = np.arange(dataset.shape[1])
                         dataset.attrs['x'] = x
-                        #if 'M1' in f.keys():
-                        #    if 'x' in f['/M1'].attrs.keys():
-                        #        f[name].attrs['x'] = f['/M1'].attrs['x']
-                        #        print('Setting %s/x = /M1/x ' % name)
-                        #    else:
-                        #        print('No x attribute found in %s' % name)    
                 
                 if 'is_discrete' in dataset.attrs:
                     if (showInfo>0):
@@ -871,99 +853,6 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
     return None
 
 
-def sample_from_posterior(is_, d_sim, f_data_h5='tTEM-Djursland.h5', N_use=1000000, autoT=1, ns=400):
-    """
-    Sample from the posterior distribution.
-
-    Parameters
-    ----------
-    is_ : int
-        Index of data f_data_h5.
-    d_sim : ndarray
-        Simulated data.
-    f_data_h5 : str, optional
-        Filepath of the data file. Default is 'tTEM-Djursland.h5'.
-    N_use : int, optional
-        Number of samples to use. Default is 1000000.
-    autoT : int, optional
-        Flag indicating whether to estimate temperature. Default is 1.
-    ns : int, optional
-        Number of samples to draw from the posterior. Default is 400.
-
-    Returns
-    -------
-    tuple
-        A tuple containing the following elements:
-        
-        i_use : ndarray
-            Indices of the samples used.
-        T : float
-            Temperature.
-        EV : float
-            Expected value.
-        is_index : int
-            Index of the posterior sample.
-    """
-    with h5py.File(f_data_h5, 'r') as f:
-        d_obs = f['/D1/d_obs'][is_,:]
-        d_std = f['/D1/d_std'][is_,:]
-    
-    i_use = np.where(~np.isnan(d_obs) & (np.abs(d_obs) > 0))[0]
-    d_obs = d_obs[i_use]
-    d_var = d_std[i_use]**2
-
-    dd = (d_sim[:, i_use] - d_obs)**2
-    #logL = -.5*np.sum(dd/d_var, axis=1)
-    logL = np.sum(-0.5 * dd / d_var, axis=1)
-
-    # Compute the annealing temperature
-    if autoT == 1:
-        T = logl_T_est(logL)
-    else:
-        T = 1
-    maxlogL = np.nanmax(logL)
-    
-    # Find ns realizations of the posterior, using the log-likelihood values logL, and the annealing tempetrature T 
-    i_use, P_acc = lu_post_sample_logl(logL, ns, T)
-    
-    # Compute the evidence
-    exp_logL = np.exp(logL - maxlogL)
-    EV = maxlogL + np.log(np.nansum(exp_logL)/len(logL))
-    return i_use, T, EV, is_
-
-
-
-
-#def sample_from_posterior_chunk(is_,d_sim,f_data_h5, N_use,autoT,ns):
-#    return sample_from_posterior(is_,d_sim,f_data_h5, N_use,autoT,ns) 
-
-#%% prior_data: retired FORWARD.h5 entry point
-def prior_data(f_prior_in_h5, f_forward_h5, id=1, im=1, doMakePriorCopy=0, parallel=True):
-    """
-    Removed. Use the forward-specific functions instead.
-
-    The generic FORWARD.h5 route this function used to dispatch to was never
-    completed: its GA-AEM and identity helpers were not implemented. Calling
-    this function raises ``NotImplementedError``.
-
-    Use instead:
-
-    - ``prior_data_em`` (or ``prior_data_gaaem``, ``prior_data_anemone``,
-      ``prior_data_simpeg``) for EM forward modelling
-    - ``prior_data_identity`` for data that is already in the prior
-    - ``prior_data_borehole`` for borehole observations
-
-    Raises
-    ------
-    NotImplementedError
-        Always.
-    """
-    raise NotImplementedError(
-        "prior_data() is not available. Use prior_data_em() for EM forward "
-        "modelling, prior_data_identity() for identity data, or "
-        "prior_data_borehole() for borehole data.")
-
-
 _EM_METHODS = {'ga-aem': 'ga-aem', 'gaaem': 'ga-aem', 'anemone': 'anemone',
                'simpeg': 'simpeg'}
 
@@ -1380,8 +1269,6 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
     import time
     t0_compute = time.time()   # stored as /D{id} attr compute_time
 
-    type = 'identity'
-    method = '--'
     showInfo = kwargs.get('showInfo', 0)
     forceDeleteExisting = kwargs.get('forceDeleteExisting', True)
 
@@ -1430,7 +1317,6 @@ def prior_data_identity(f_prior_h5, id=0, im=1, N=0, doMakePriorCopy=False, **kw
     if showInfo>0:
         print('Copying %s to %s in filename=%s' % (Mname, Dname, f_prior_data_h5))
 
-    # f_prior = h5py.File(f_prior_data_h5, 'r+')
     with h5py.File(f_prior_data_h5, 'a') as f:
         D = f[Mname][:]
         attrs = {'description': 'Identity of %s' % Mname}
@@ -1981,11 +1867,9 @@ def prior_model_workbench(N=100000, p=2, z1=0, z_max= 100, dz=1,
         NLAY_max = nlayers
 
     if NLAY_max < NLAY_min:
-        #raise ValueError('NLAY_max must be greater than or equal to NLAY_min.')
         NLAY_max = NLAY_min
 
     if NLAY_min < 1:
-        #raise ValueError('NLAY_min must be greater than or equal to 1.')
         NLAY_min = 1
 
     
@@ -2036,7 +1920,6 @@ def prior_model_workbench(N=100000, p=2, z1=0, z_max= 100, dz=1,
             _report_progress(progress_callback, i + 1, N,
                              'generating', 'Generating prior realizations')
         nlayers = NLAY[i][0]
-        #print(nlayers)
         z2=z_max
         z_single= z1 + (z2 - z1) * np.linspace(0, 1, nlayers) ** p
         
@@ -2528,7 +2411,6 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
             class_name = np.array(['%d' % c for c in class_id])
 
     with h5py.File(f_post_h5,'r') as f_post:
-        #P=f_post[Mstr+'/P'][:]
         i_use = f_post['/i_use'][:]
         # soundings without a posterior: their rows of /i_use are random
         skip = ig.integrate_io._not_inverted(f_post)
@@ -2575,58 +2457,6 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
     class_out = class_name[icat]
 
     return thick_mean, thick_median, thick_std, class_out, X, Y
-
-
-# # Import rejection sampling functions from separate module
-# # Note: These imports work when the package is properly installed
-# # For development, you may need to modify paths or use try/except
-# try:
-#     from integrate.integrate_rejection import (
-#         integrate_rejection,
-#         integrate_rejection_range, 
-#         integrate_posterior_main,
-#         integrate_posterior_chunk,
-#         likelihood_gaussian_diagonal,
-#         likelihood_gaussian_full,
-#         likelihood_multinomial,
-#         select_subset_for_inversion,
-#         create_shared_memory,
-#         reconstruct_shared_arrays,
-#         cleanup_shared_memory
-#     )
-# except ImportError:
-#     # For development when running directly, try relative import
-#     from .integrate_rejection import (
-#         integrate_rejection,
-#         integrate_rejection_range, 
-#         integrate_posterior_main,
-#         integrate_posterior_chunk,
-#         likelihood_gaussian_diagonal,
-#         likelihood_gaussian_full,
-#         likelihood_multinomial,
-#         select_subset_for_inversion,
-#         create_shared_memory,
-#         reconstruct_shared_arrays,
-#         cleanup_shared_memory
-#     )
-
-
-# Functions moved to integrate_rejection.py
-# Functions moved to integrate_rejection.py have been removed
-
-# All rejection sampling related functions have been moved to integrate_rejection.py
-# This includes:
-# - reconstruct_shared_arrays
-# - cleanup_shared_memory
-# - integrate_rejection
-# - integrate_rejection_range
-# - integrate_posterior_main
-# - integrate_posterior_chunk
-# - likelihood_gaussian_diagonal
-# - likelihood_gaussian_full
-# - likelihood_multinomial
-# - select_subset_for_inversion
-# moved to integrate_rejection.py
 
 
 # %% Synthetic data
@@ -2921,45 +2751,6 @@ def synthetic_case(case='Wedge', **kwargs):
 ####################################
 ## MISC 
 
-def comb_cprob(pA, pAgB, pAgC, tau=1.0):
-    """
-    Combine conditional probabilities based on permanence of updating ratios.
-
-    This function implements the probability combination method described in 
-    Journel's "An Alternative to Traditional Data Independence Hypotheses" 
-    (Math Geology, 2004).
-
-    Parameters:
-    -----------
-    pA : array_like
-        Probability of event A
-    pAgB : array_like
-        Conditional probability of A given B
-    pAgC : array_like
-        Conditional probability of A given C
-    tau : float, optional
-        Combination parameter controlling the ratio permanence (default=1.0)
-
-    Returns:
-    --------
-    ndarray
-        Combined conditional probability Prob(A|B,C)
-
-    References:
-    -----------
-    Journel, An Alternative to Traditional Data Independence Hypotheses, 
-    Mathematical Geology, 2002
-    """
-    # Compute odds ratios
-    a = (1 - pA) / pA
-    b = (1 - pAgB) / pAgB
-    c = (1 - pAgC) / pAgC
-    
-    # Compute combined probability
-    pAgBC = 1 / (1 + b * (c / a) ** tau)
-    
-    return pAgBC
-
 def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=None):
     """
     Compute KL divergence D_KL(posterior || prior) for one or multiple parameters.
@@ -3227,6 +3018,8 @@ def class_id_to_idx(D, class_id=None):
 
 def get_hypothesis_probability(f_post_h5_arr, T=1):
     """
+    [DEPRECATED] Use compute_hypothesis_probability() instead.
+
     Calculate hypothesis probabilities and related statistics from posterior files.
     
     This function processes an array of HDF5 file paths containing posterior evidences
@@ -3263,6 +3056,9 @@ def get_hypothesis_probability(f_post_h5_arr, T=1):
     The probability normalization uses the log-sum-exp trick to avoid numerical
     underflow issues when working with evidence values.
     """
+    import warnings
+    warnings.warn("get_hypothesis_probability() is deprecated and will be removed in a future version. Use compute_hypothesis_probability() instead.",
+                  DeprecationWarning, stacklevel=2)
 
     from scipy import stats
 
@@ -3274,9 +3070,7 @@ def get_hypothesis_probability(f_post_h5_arr, T=1):
         EV_all.append(EV)
     EV_all = np.array(EV_all)
     # subtract the small value on each column form each column
-    P  = np.exp(EV_all - np.max(EV_all, axis=0))**(1/T)
     P  = np.exp((1/T)*(EV_all - np.max(EV_all, axis=0)))
-    #P_acc = np.exp((1/T) * (logL - np.nanmax(logL)))
     # Normalize each column to sum to 1 using NumPy broadcasting
     P = P / np.sum(P, axis=0, keepdims=True)
 
@@ -3297,6 +3091,8 @@ def get_hypothesis_probability(f_post_h5_arr, T=1):
 
 def sample_posterior_multiple_hypotheses(f_post_h5_arr, P_hypothesis=None):
     """
+    [DEPRECATED] It has no replacement.
+
     Sample posterior models from multiple hypotheses.
     
     This function samples posterior models from multiple hypotheses stored in HDF5 files,
@@ -3324,6 +3120,9 @@ def sample_posterior_multiple_hypotheses(f_post_h5_arr, P_hypothesis=None):
     probabilities and ensures the total number of samples equals the first hypothesis's 
     sample count.
     """
+    import warnings
+    warnings.warn("sample_posterior_multiple_hypotheses() is deprecated and will be removed in a future version. It has no replacement.",
+                  DeprecationWarning, stacklevel=2)
 
     import numpy as np
     import h5py
@@ -3379,7 +3178,6 @@ def sample_posterior_multiple_hypotheses(f_post_h5_arr, P_hypothesis=None):
 
             n_use = P_hypothesis_is*n_use_all
             n_use = np.round(n_use).astype(int)
-            #print(n_use)
             n_sum = np.sum(n_use)
             # make sure that the sum of n_use is equal to the number of realizations
             delta_n = n_use_all[0]-n_sum
@@ -3387,15 +3185,12 @@ def sample_posterior_multiple_hypotheses(f_post_h5_arr, P_hypothesis=None):
                 n_use[0] = n_use[0] + delta_n
             elif delta_n < 0:
                 pass
-                #n_use[0] = n_use[0] - np.abs(delta_n)
             n_sum = np.sum(n_use)
             
             M_dummy = []
             for j in range(len(n_use)):  
                 # use the first  realizations from i_use[j]
-                #i_use_single = i_use[j,:n_use[j]]
                 # use n_use[j] random realizations from iuse[j]
-                #print('    j=%d, n_use=%d' % (j,n_use[j]))
                 if n_use[j]>0:                    
                     i_use_single = np.random.choice(i_use[j], n_use[j], replace=False)                
                     M_dummy.append(M_all[j][im][i_use_single,:])
@@ -3418,46 +3213,6 @@ def sample_posterior_multiple_hypotheses(f_post_h5_arr, P_hypothesis=None):
 
 # %% TIMING FUNCTIONS
 # Functions moved from integrate_timing_cli.py
-
-def allocate_large_page():
-    """
-    Allocate a 2MB large page if running on Windows.
-    
-    Returns
-    -------
-    int or None
-        Pointer to allocated memory on success, None on failure or non-Windows systems.
-        
-    Notes
-    -----
-    Large pages can improve performance but require specific Windows privileges.
-    """
-    import os
-    import ctypes
-    
-    if os.name == "nt":
-        kernel32 = ctypes.windll.kernel32
-        kernel32.VirtualAlloc.restype = ctypes.c_void_p
-        
-        LARGE_PAGE_SIZE = 2 * 1024 * 1024  # 2MB
-        
-        MEM_COMMIT = 0x1000
-        MEM_LARGE_PAGES = 0x20000000
-        PAGE_READWRITE = 0x04
-        
-        ptr = kernel32.VirtualAlloc(None, LARGE_PAGE_SIZE, MEM_COMMIT | MEM_LARGE_PAGES, PAGE_READWRITE)
-        
-        if not ptr:
-            error_code = ctypes.GetLastError()
-            print(f"Failed to allocate large page. Error code: {error_code}")
-            return None
-        
-        print(f"Successfully allocated {LARGE_PAGE_SIZE} bytes at address {hex(ptr)}")
-        return ptr
-    else:
-        print("Large pages are only supported on Windows.")
-        return None
-
 
 def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forward='ga-aem', device=None):
     """
@@ -3505,11 +3260,9 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
     """
     import integrate as ig
     # check if parallel computations can be performed
-    parallel = ig.use_parallel(showInfo=1)
+    ig.use_parallel(showInfo=1)
 
     import numpy as np
-    import matplotlib.pyplot as plt
-    from matplotlib.pyplot import loglog
     import time
     import h5py
     # get name of CPU
@@ -3524,7 +3277,6 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
 
     ## Get number of processors
     physical_cores = psutil.cpu_count(logical=False)
-    logical_cores = psutil.cpu_count(logical=True)
     Ncpu = physical_cores
 
     print("# TIMING TEST")
@@ -3598,8 +3350,6 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
     T_rejection = np.zeros((n1,n2))*np.nan
     T_poststat = np.zeros((n1,n2))*np.nan
 
-    testRejection = True
-    testPostStat = True  
                 
     for j in np.arange(n2):
         Ncpu = int(Nproc_arr[j])
@@ -3615,24 +3365,14 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
             RHO_min = 1
             RHO_max = 800
             z_max = 50 
-            useP = 1
             
             if (Ncpu>=Ncpu_min):
                     
                 t0_prior = time.time()
-                if useP ==1:
-                    ## Layered model    
-                    f_prior_h5 = ig.prior_model_layered(N=N,lay_dist='chi2', NLAY_deg=5, z_max = z_max, RHO_dist='log-uniform', RHO_min=RHO_min, RHO_max=RHO_max, showInfo=showInfo)
-                    #f_prior_h5 = ig.prior_model_layered(N=N,lay_dist='uniform', z_max = z_max, NLAY_min=1, NLAY_max=3, rho_dist='log-uniform', RHO_min=RHO_min, RHO_max=RHO_max)
-                    #f_prior_h5 = ig.prior_model_layered(N=N,lay_dist='uniform', z_max = z_max, NLAY_min=1, NLAY_max=8, rho_dist='log-uniform', RHO_min=RHO_min, RHO_max=RHO_max)
-                else: 
-                    ## N layer model with increasing thickness
-                    f_prior_h5 = ig.prior_model_workbench(N=N, z_max = 30, nlayers=20, RHO_min = RHO_min, RHO_max = RHO_max, showInfo=showInfo)
-                #t_prior.append(time.time()-t0_prior)
+                f_prior_h5 = ig.prior_model_layered(N=N,lay_dist='chi2', NLAY_deg=5, z_max = z_max, RHO_dist='log-uniform', RHO_min=RHO_min, RHO_max=RHO_max, showInfo=showInfo)
                 T_prior[i,j] = time.time()-t0_prior
 
             
-                #ig.plot_prior_stats(f_prior_h5)
                 #% A2. Compute prior DATA
                 t0_forward = time.time()
                 Ncpu_fwd = NcpuForward if NcpuForward > 0 else Ncpu
@@ -3645,15 +3385,13 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
                 #% READY FOR INVERSION
                 N_use = 1000000
                 t0_rejection = time.time()
-                if testRejection:
-                    f_post_h5 = ig.integrate_rejection(f_prior_data_h5, f_data_h5, N_use=N_use, parallel=1, updatePostStat=False, Ncpu=Ncpu, showInfo=showInfo, backend=backend)
+                f_post_h5 = ig.integrate_rejection(f_prior_data_h5, f_data_h5, N_use=N_use, parallel=1, updatePostStat=False, Ncpu=Ncpu, showInfo=showInfo, backend=backend)
                 T_rejection[i,j]=time.time()-t0_rejection
 
                 #% Compute some generic statistic of the posterior distribution (Mean, Median, Std)
                 t0_poststat = time.time()
-                if testPostStat and testRejection:
-                    ig.integrate_posterior_stats(f_post_h5, Ncpu=Ncpu, showInfo=showInfo)
-                    T_poststat[i,j]=time.time()-t0_poststat
+                ig.integrate_posterior_stats(f_post_h5, Ncpu=Ncpu, showInfo=showInfo)
+                T_poststat[i,j]=time.time()-t0_poststat
 
             T_total = T_prior + T_forward + T_rejection + T_poststat
             np.savez(file_out, T_total=T_total, T_prior=T_prior, T_forward=T_forward, T_rejection=T_rejection, T_poststat=T_poststat, N_arr=N_arr, Nproc_arr=Nproc_arr, nobs=nobs, backend=backend, forward=forward_label)
@@ -3758,7 +3496,6 @@ def timing_plot(f_timing='', fontsize=16):
     total_lsq = np.array([nobs*t_lsq, nobs*t_lsq/Nproc_arr[-1]])
     total_mcmc = np.array([nobs*t_mcmc, nobs*t_mcmc/Nproc_arr[-1]])
 
-    # loglog(T_total.T)
     plt.figure(figsize=(6,6))    
     plt.loglog(Nproc_arr, T_total.T, 'o-',  label=N_arr)
     plt.ylabel(r'Total time - $[s]$')
@@ -3785,9 +3522,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.plot([N_arr[0], N_arr[-1]], [nobs*t_lsq, nobs*t_lsq], 'k--', label='LSQ')
     plt.plot([N_arr[0], N_arr[-1]], [nobs*t_mcmc, nobs*t_mcmc], 'r--', label='MCMC')
     plt.legend(loc='upper left')
-    #plt.xticks(ticks=N_arr, labels=[str(int(x)) for x in Nproc_arr])
     plt.ylim(1,1e+8)
-    #plt.xlim(np.min([1000,np.min(N_arr)]),np.max([1e+6,np.max(N_arr)]))
     plt.xlim(xlim_N)
     plt.savefig('%s_total_sec_N.png' % file_out)
     safe_show()
@@ -3816,7 +3551,6 @@ def timing_plot(f_timing='', fontsize=16):
     
     #### Plot timing results for forward modeling - GAAEM
     # Average timer per sounding 
-    T_forward_sounding = T_forward/N_arr[:,np.newaxis]
     T_forward_sounding_per_sec = N_arr[:,np.newaxis]/T_forward
     T_forward_sounding_per_sec_per_cpu = T_forward_sounding_per_sec/Nproc_arr[np.newaxis,:]
     T_forward_sounding_speedup = T_forward_sounding_per_sec/T_forward_sounding_per_sec[0,0]
@@ -3837,11 +3571,9 @@ def timing_plot(f_timing='', fontsize=16):
     
     plt.ylabel(r'Forward time - $[s]$')
     plt.xlabel('Number of processors')
-    #plt.title('Forward calculation')
     plt.grid()
     plt.legend(N_arr, loc='upper right')
     plt.ylim(1e-1, 1e+5)
-    #plt.xlim(Nproc_arr[0], Nproc_arr[-1])
     plt.xlim(xlim_Nproc)
     plt.tight_layout()
     plt.savefig('%s_forward_sec_CPU.png' % file_out)
@@ -3863,11 +3595,9 @@ def timing_plot(f_timing='', fontsize=16):
             pass
     plt.ylabel(r'Forward time - $[s]$')
     plt.xlabel('N')
-    #plt.title('Forward calculation')
     plt.grid()
     plt.legend(Nproc_arr, loc='upper left')
     plt.ylim(1e+0, 1e+5)
-    #plt.xlim(Nproc_arr[0], Nproc_arr[-1])
     plt.xlim(xlim_N)
     plt.tight_layout()
     plt.savefig('%s_forward_sec_N.png' % file_out)
@@ -3881,7 +3611,6 @@ def timing_plot(f_timing='', fontsize=16):
     # plot line 
     plt.ylabel(r'Forward computations per second - $[s^{-1}]$')
     plt.xlabel('Number of processors')
-    #plt.title('Forward calculation')
     plt.grid()
     plt.legend(N_arr, loc='lower right')
     plt.xlim(xlim_Nproc)    
@@ -3896,7 +3625,6 @@ def timing_plot(f_timing='', fontsize=16):
     plt.plot(Nproc_arr, T_forward_sounding_per_sec_per_cpu.T, 'o-')
     plt.ylabel('Forward computations per second per cpu')
     plt.xlabel('Number of processors')
-    #plt.title('Forward calculation')
     plt.grid()
     # Make yaxis start at 0
     plt.ylim(0, 140)    
@@ -3932,10 +3660,8 @@ def timing_plot(f_timing='', fontsize=16):
     # ############################################
     
     # Average timer per sounding
-    T_rejection_sounding = T_rejection/N_arr[:,np.newaxis]
     T_rejection_sounding_per_sec = N_arr[:,np.newaxis]/T_rejection
     T_rejection_sounding_per_sec_per_cpu = T_rejection_sounding_per_sec/Nproc_arr[np.newaxis,:]
-    T_rejection_sounding_speedup = T_rejection_sounding_per_sec/T_rejection_sounding_per_sec[0,0]
     T_rejection_sounding_speedup = T_rejection_sounding_per_sec*0
 
     T_rejection_per_data = nobs/T_rejection
@@ -4035,7 +3761,6 @@ def timing_plot(f_timing='', fontsize=16):
     ## Rejection sec per sounding
     plt.figure(figsize=(6,6))
     plt.semilogy(Nproc_arr, 1./T_rejection_per_data.T, 'o-', label=N_arr)
-    #plt.plot(Nproc_arr, 1./T_rejection_per_data.T, 'o-', label=N_arr)
     plt.plot([Nproc_arr[0], Nproc_arr[-1]], [t_lsq, t_lsq], 'k--', label='LSQ')
     plt.plot([Nproc_arr[0], Nproc_arr[-1]], [t_mcmc, t_mcmc], 'r--', label='MCMC')
     plt.ylabel('Rejection sampling - seconds per sounding - $s$')
@@ -4052,7 +3777,6 @@ def timing_plot(f_timing='', fontsize=16):
     ## Rejection sound per sec - N
     plt.figure(figsize=(6,6))
     plt.loglog(N_arr, T_rejection_sounding_per_sec, 'o-')
-    #plt.ylim(0, 8000)
     plt.ylabel('Rejection sampling - Soundings per second')
     plt.xlabel('N')
     plt.grid()
@@ -4066,7 +3790,6 @@ def timing_plot(f_timing='', fontsize=16):
     ## Rejection sound per sec - per CPU
     plt.figure(figsize=(6,6))
     plt.loglog(Nproc_arr, T_rejection_sounding_per_sec.T, 'o-')
-    #plt.ylim(0, 8000)
     plt.ylabel('Rejection sampling - Soundings per second')
     plt.xlabel('Number of processors')
     plt.grid()
@@ -4082,7 +3805,6 @@ def timing_plot(f_timing='', fontsize=16):
     plt.loglog(N_arr, T_rejection_sounding_per_sec_per_cpu, 'o-')
     plt.plot([0, Nproc_arr[-1]], [0, Nproc_arr[-1]], 'k--')
     plt.xlim(90, 5000000*1.1)
-    #plt.ylim(0, 8000)
     plt.ylabel('Rejection sampling - Soundings per second per cpu')
     plt.xlabel('N')
     plt.grid()
@@ -4114,10 +3836,7 @@ def timing_plot(f_timing='', fontsize=16):
     # ############################################
     
     # Average timer per sounding
-    T_poststat_sounding = T_poststat/N_arr[:,np.newaxis]
     T_poststat_sounding_per_sec = N_arr[:,np.newaxis]/T_poststat
-    T_poststat_sounding_per_sec_per_cpu = T_poststat_sounding_per_sec/Nproc_arr[np.newaxis,:]
-    T_poststat_sounding_speedup = T_poststat_sounding_per_sec/T_poststat_sounding_per_sec[0,0]
 
     plt.figure(figsize=(6,6))
     plt.plot(Nproc_arr, T_poststat_sounding_per_sec.T, 'o-')
@@ -4131,24 +3850,10 @@ def timing_plot(f_timing='', fontsize=16):
     safe_show()
     plt.close()
 
-    # plt.figure(figsize=(6,6))
-    # plt.plot(Nproc_arr, T_poststat_sounding_speedup.T, 'o-')
-    # # plot a line from 0,0 tp Nproc_arr[-1], Nproc_arr[-1]
-    # plt.plot([0, Nproc_arr[-1]], [0, Nproc_arr[-1]], 'k--')
-    # # set xlim to 1, Nproc_arr[-1]
-    # plt.xlim(.8, Nproc_arr[-1])
-    # plt.ylim(.8, Nproc_arr[-1])
-    # plt.ylabel('Posterior statistics - speedup compared to 1 processor')
-    # plt.xlabel('Number of processors')
-    # plt.grid()
-    # plt.legend(N_arr)
-    # plt.savefig('%s_poststat_speedup.png' % file_out)
-
     #####
     # ## Plot Cumulative Time useage for min and max number of used cores
 
     i_proc = len(Nproc_arr)-1
-    #i_proc= 0
 
     for i_proc in [0,len(Nproc_arr)-1]:
 
@@ -4185,265 +3890,3 @@ def timing_plot(f_timing='', fontsize=16):
         plt.close()
 
 # Working will well data
-
-def compute_P_obs_from_log(depth_top, depth_bottom, lithology_obs, z, class_id, P_single=0.8, P_prior=None):
-    """
-    Compute discrete observation probability matrix from depth intervals and lithology observations.
-    
-    This function creates a probability matrix where each depth point is assigned 
-    probabilities based on observed lithology classes within specified depth intervals.
-    
-    Parameters
-    ----------
-    depth_top : array-like
-        Array of top depths for each observation interval.
-    depth_bottom : array-like
-        Array of bottom depths for each observation interval.
-    lithology_obs : array-like
-        Array of observed lithology class IDs for each interval.
-    z : array-like
-        Array of depth/position values where probabilities are computed.
-    class_id : array-like
-        Array of unique class identifiers (e.g., [0, 1, 2] for 3 lithology types).
-    P_single : float, optional
-        Probability assigned to the observed class. Default is 0.8.
-    P_prior : ndarray, optional
-        Prior probability matrix of shape (nclass, nm). If None, uses uniform distribution
-        for depths not covered by observations. Default is None.
-    
-    Returns
-    -------
-    P_obs : ndarray
-        Probability matrix of shape (nclass, nm) where nclass is the number of classes
-        and nm is the number of depth points. For each depth point covered by observations,
-        the observed class gets probability P_single and other classes share (1-P_single).
-        Depths not covered by any observation contain NaN or prior probabilities if provided.
-    
-    Examples
-    --------
-    >>> depth_top = [0, 10, 20]
-    >>> depth_bottom = [10, 20, 30]
-    >>> lithology_obs = [1, 2, 1]  # clay, sand, clay
-    >>> z = np.arange(30)
-    >>> class_id = [0, 1, 2]  # gravel, clay, sand
-    >>> P_obs = compute_P_obs_from_log(depth_top, depth_bottom, lithology_obs, z, class_id)
-    >>> print(P_obs.shape)  # (3, 30)
-    """
-    import numpy as np
-    
-    nm = len(z)
-    nclass = len(class_id)
-    
-    # Compute probability for non-hit classes
-    P_nohit = (1 - P_single) / (nclass - 1)
-    
-    # Initialize with NaN or prior
-    if P_prior is not None:
-        P_obs = P_prior.copy()
-    else:
-        P_obs = np.zeros((nclass, nm)) * np.nan
-    
-    # Loop through each depth point
-    for im in range(nm):
-        # Loop through each observation interval
-        for i in range(len(depth_top)):
-            # Check if current depth is within this interval
-            if z[im] >= depth_top[i] and z[im] < depth_bottom[i]:
-                # Assign probabilities for all classes
-                for ic in range(nclass):
-                    if class_id[ic] == lithology_obs[i]:
-                        P_obs[ic, im] = P_single
-                    else: 
-                        P_obs[ic, im] = P_nohit
-    
-    return P_obs
-
-def rescale_P_obs_temperature(P_obs, T=1.0):
-    """
-    Rescale discrete observation probabilities by temperature and renormalize.
-
-    This function applies temperature annealing to probability distributions by raising
-    each probability to the power (1/T), then renormalizing each column (depth point)
-    so that probabilities sum to 1. Higher temperatures (T > 1) flatten the distribution,
-    while lower temperatures (T < 1) sharpen it.
-
-    Parameters
-    ----------
-    P_obs : ndarray
-        Probability matrix of shape (nclass, nm) where nclass is the number of classes
-        and nm is the number of model parameters (e.g., depth points).
-        Each column should represent a probability distribution over classes.
-    T : float, optional
-        Temperature parameter for annealing. Default is 1.0 (no scaling).
-        - T = 1.0: No change (original probabilities)
-        - T > 1.0: Flattens distribution (less certain)
-        - T < 1.0: Sharpens distribution (more certain)
-        - T → ∞: Approaches uniform distribution
-        - T → 0: Approaches one-hot distribution
-
-    Returns
-    -------
-    P_obs_scaled : ndarray
-        Temperature-scaled and renormalized probability matrix of shape (nclass, nm).
-        Each column sums to 1.0. NaN values in input are preserved in output.
-
-    Examples
-    --------
-    >>> P_obs = np.array([[0.8, 0.6, 0.5],
-    ...                   [0.1, 0.2, 0.3],
-    ...                   [0.1, 0.2, 0.2]])
-    >>> P_scaled = rescale_P_obs_temperature(P_obs, T=2.0)
-    >>> print(P_scaled)  # More uniform distribution
-    >>> P_scaled = rescale_P_obs_temperature(P_obs, T=0.5)
-    >>> print(P_scaled)  # Sharper distribution
-
-    Notes
-    -----
-    The temperature scaling follows the Boltzmann distribution:
-        P_new(c) ∝ P_old(c)^(1/T)
-
-    After scaling, each column (depth point) is renormalized:
-        P_new(c) = P_new(c) / sum_c(P_new(c))
-
-    This is commonly used in simulated annealing and rejection sampling to control
-    the strength of discrete observations during Bayesian inference.
-    """
-    import numpy as np
-
-    # Copy to avoid modifying the original
-    P_obs_scaled = P_obs.copy()
-
-    # Get shape
-    nclass, nm = P_obs.shape
-
-    # Apply temperature scaling: p^(1/T)
-    # Handle special case where T=1 (no scaling needed)
-    if T != 1.0:
-        P_obs_scaled = np.power(P_obs_scaled, 1.0 / T)
-
-    # Renormalize each column (each depth point) to sum to 1
-    for im in range(nm):
-        col_sum = np.nansum(P_obs_scaled[:, im])
-
-        # Only renormalize if the sum is non-zero and not NaN
-        if col_sum > 0 and not np.isnan(col_sum):
-            P_obs_scaled[:, im] = P_obs_scaled[:, im] / col_sum
-
-    return P_obs_scaled
-
-# def Pobs_to_datagrid(P_obs, X, Y, f_data_h5, r_data=10, r_dis=100, doPlot=False):
-#     """
-#     Convert point-based discrete probability observations to gridded data with distance-based weighting.
-
-#     This function distributes discrete probability observations (e.g., from a borehole) across
-#     a spatial grid using distance-based weighting. Observations at location (X, Y) are applied
-#     to nearby grid points with decreasing influence based on distance. Temperature annealing
-#     is used to reduce the strength of observations far from the source point.
-
-#     Parameters
-#     ----------
-#     P_obs : ndarray
-#         Probability matrix of shape (nclass, nm) where nclass is the number of classes
-#         and nm is the number of model parameters (e.g., depth points).
-#         Each column represents a probability distribution over discrete classes.
-#     X : float
-#         X coordinate (e.g., UTM Easting) of the observation point.
-#     Y : float
-#         Y coordinate (e.g., UTM Northing) of the observation point.
-#     f_data_h5 : str
-#         Path to HDF5 data file containing survey geometry (X, Y coordinates).
-#     r_data : float, optional
-#         Inner radius in meters within which observations have full strength.
-#         Default is 10 meters.
-#     r_dis : float, optional
-#         Outer radius in meters for distance-based weighting. Beyond this distance,
-#         observations are fully attenuated (temperature → ∞). Default is 100 meters.
-#     doPlot : bool, optional
-#         If True, creates diagnostic plots showing weight distributions.
-#         Default is False.
-
-#     Returns
-#     -------
-#     d_obs : ndarray
-#         Gridded observation data of shape (nd, nclass, nm) where nd is the number
-#         of spatial locations in the survey. Each location gets temperature-scaled
-#         probabilities based on distance from (X, Y).
-#     i_use : ndarray
-#         Binary mask of shape (nd, 1) indicating which grid points should be used
-#         (1) or ignored (0) in the inversion. Points with temperature < 100 are used.
-#     T_all : ndarray
-#         Array of temperature values of shape (nd,) for each grid point, indicating
-#         the strength of observation influence based on distance.
-
-#     Notes
-#     -----
-#     The function uses distance-based temperature annealing:
-#     1. Computes distance-based weights using `get_weight_from_position()`
-#     2. Converts distance weight to temperature: T = 1 / w_dis
-#     3. Caps maximum temperature at 100 (very weak influence)
-#     4. For each grid point:
-#        - If T < 100: include point (i_use=1) and apply temperature scaling
-#        - If T ≥ 100: exclude point (i_use=0) and set observations to NaN
-
-#     Temperature scaling reduces probability certainty with distance:
-#     - T = 1 (close to observation): Original probabilities preserved
-#     - T > 1 (far from observation): Probabilities become more uniform
-#     - T ≥ 100 (very far): Observations effectively ignored
-
-#     Examples
-#     --------
-#     >>> # Borehole observation at specific location
-#     >>> P_obs = compute_P_obs_from_log(depth_top, depth_bottom, lithology, z, class_id)
-#     >>> X_well, Y_well = 543000.0, 6175800.0
-#     >>> d_obs, i_use, T_all = Pobs_to_datagrid(P_obs, X_well, Y_well, 'survey_data.h5',
-#     ...                                  r_data=10, r_dis=100)
-#     >>> # Write to data file
-#     >>> ig.write_data_multinomial(d_obs, i_use=i_use, id=2, f_data_h5='survey_data.h5')
-
-#     See Also
-#     --------
-#     rescale_P_obs_temperature : Temperature scaling function
-#     compute_P_obs_from_log : Create P_obs from depth intervals
-#     get_weight_from_position : Distance-based weighting function
-#     """
-#     import numpy as np
-#     import integrate as ig
-
-#     # Get grid dimensions from data file
-#     X_grid, Y_grid, _, _ = ig.get_geometry(f_data_h5)
-#     nd = len(X_grid)
-#     nclass, nm = P_obs.shape
-
-#     # Initialize output arrays
-#     i_use = np.zeros((nd, 1))
-#     d_obs = np.zeros((nd, nclass, nm)) * np.nan
-
-#     # Compute distance-based weights for all grid points
-#     w_combined, w_dis, w_data, i_use_from_func = ig.get_weight_from_position(
-#         f_data_h5, X, Y, r_data=r_data, r_dis=r_dis, doPlot=doPlot
-#     )
-
-#     # Convert distance weight to temperature
-#     # w_dis is 1 at observation point, decreases with distance
-#     # T = 1/w_dis means T increases with distance (weaker influence)
-#     T_all = 1 / w_combined
-#     #T_all = 1 / w_dis
-#     #T_all = 1 / w_data
-
-#     # Cap maximum temperature at 100 (beyond this, observation has negligible effect)
-#     T_all[T_all > 100] = 100
-
-#     # Apply temperature scaling to each grid point
-#     for ip in np.arange(nd):
-#         T = T_all[ip]
-
-#         # Only use points where temperature is reasonable (< 100)
-#         if T < 100:
-#             i_use[ip] = 1
-#             # Scale probabilities based on distance (higher T = more uniform distribution)
-#             P_obs_local = rescale_P_obs_temperature(P_obs, T=T)
-#             d_obs[ip, :, :] = P_obs_local
-#         # else: i_use[ip] = 0 and d_obs[ip] stays NaN
-
-#     return d_obs, i_use, T_all
-

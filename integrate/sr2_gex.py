@@ -127,16 +127,6 @@ def sr2_effective_current(time, dsrdt, tol=1e-5, tail_tol=1e-4):
     return np.column_stack([t[flag], cur[flag]])
 
 
-def _gex_value(lines, key):
-    """First value string of ``key=...`` in the GEX text lines (or None)."""
-    pat = re.compile(r'^\s*%s\s*=\s*(.*)$' % re.escape(key))
-    for ln in lines:
-        m = pat.match(ln)
-        if m:
-            return m.group(1).strip()
-    return None
-
-
 def gex_apply_sr2(file_gex, file_sr2, file_out=None, tol=1e-5, disable_filters=True,
                   pad_half_cycle=True, showInfo=0):
     """Write a GEX in which the system response is folded into the waveform.

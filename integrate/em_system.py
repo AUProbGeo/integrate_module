@@ -228,10 +228,8 @@ def _load_gex_dict(gex):
     if isinstance(gex, dict):
         return gex
     import integrate as ig
-    try:
-        return ig.read_gex_workbench(gex)
-    except (ValueError, KeyError):
-        return ig.read_gex(gex)
+    from integrate.integrate_io import _read_gex_any
+    return _read_gex_any(gex, (ig.read_gex_workbench, ig.read_gex))
 
 
 def _first(v, default=None):
@@ -405,7 +403,3 @@ def gex_to_em_system(gex, showInfo=0):
               + " + ".join(str(m['gate_centre'].size) for m in moments))
     return system
 
-
-def used_gate_count(system):
-    """Total number of data columns (sum of used gates over moments)."""
-    return int(sum(m["gate_centre"].size for m in system["moments"]))

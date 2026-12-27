@@ -16,10 +16,8 @@ from integrate.integrate_rejection import integrate_rejection_range
 from integrate.integrate_rejection import integrate_posterior_chunk
 from integrate.integrate_rejection import integrate_posterior_main
 from integrate.integrate_rejection import likelihood_gaussian_diagonal
-from integrate.integrate_rejection import likelihood_gaussian_diagonal_old
 from integrate.integrate_rejection import likelihood_gaussian_full
 from integrate.integrate_rejection import likelihood_multinomial
-from integrate.integrate_rejection import likelihood_multinomial_old
 from integrate.integrate_rejection import select_subset_for_inversion
 from integrate.integrate_rejection import cleanup_shared_memory
 from integrate.integrate_rejection import reconstruct_shared_arrays
@@ -33,7 +31,6 @@ from integrate.integrate import prior_set
 from integrate.integrate import data_set
 from integrate.integrate import logl_T_est
 from integrate.integrate import lu_post_sample_logl
-from integrate.integrate import prior_data
 from integrate.integrate import prior_data_em
 from integrate.integrate import prior_data_identity
 from integrate.gaaem_forward import forward_gaaem
@@ -59,7 +56,6 @@ from integrate.integrate_prior_lithology import prior_model_layered_lithology
 from integrate.integrate_prior_lithology import prior_lithology_xlsx
 from integrate.integrate_prior_lithology import lithology_resistivity_models
 from integrate.integrate import posterior_cumulative_thickness
-#from integrate.integrate import integrate_rejection_multi  
 from integrate.integrate import use_parallel
 from integrate.integrate import kl_divergence
 from integrate.integrate import entropy
@@ -70,9 +66,6 @@ from integrate.integrate import get_hypothesis_probability
 from integrate.integrate import sample_posterior_multiple_hypotheses
 from integrate.integrate import timing_compute
 from integrate.integrate import timing_plot
-#from integrate.integrate import compute_P_obs_from_log
-#from integrate.integrate import rescale_P_obs_temperature
-#from integrate.integrate import Pobs_to_datagrid
 
 # Import matplotlib backend setup
 from integrate.integrate_plot import setup_matplotlib_backend
@@ -113,7 +106,6 @@ from integrate.integrate_io import filter_prior
 from integrate.integrate_io import filter_data
 from integrate.integrate_io import read_usf
 from integrate.integrate_io import read_usf_mul
-from integrate.integrate_io import test_read_usf
 from integrate.integrate_io import hdf5_info
 from integrate.integrate_io import hdf5_file_type
 from integrate.integrate_io import hdf5_compress
@@ -194,6 +186,4 @@ from integrate.gex import describe_gex as describe_gex2
 
 
 # REMOVE CLI IMPORTS - These cause circular dependencies
-# from . import integrate_cli
-# from . import integrate_timing
 

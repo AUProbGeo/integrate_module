@@ -5,6 +5,8 @@ from typing import Dict, List, Tuple, Union, Any
 
 def read_gex(file_gex: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """
+    [DEPRECATED] Use read_gex() or read_gex_workbench() of integrate instead.
+
     Read GEX file and return GENERAL section and CHANNELS list.
     
     Parameters:
@@ -19,6 +21,9 @@ def read_gex(file_gex: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     CHANNELS : list
         List of dictionaries, one per channel section
     """
+    import warnings
+    warnings.warn("read_gex2() is deprecated and will be removed in a future version. Use read_gex() or read_gex_workbench() of integrate instead.",
+                  DeprecationWarning, stacklevel=2)
     
     def parse_value(value_str: str) -> Union[str, int, float, np.ndarray]:
         """Parse a value string into appropriate data type."""
@@ -135,6 +140,8 @@ def read_gex(file_gex: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
 
 def describe_gex(input_data, channels_data=None):
     """
+    [DEPRECATED] It has no replacement.
+
     Describe a GEX system configuration in a human-readable format.
     
     Parameters:
@@ -149,6 +156,9 @@ def describe_gex(input_data, channels_data=None):
     None
         Prints description to screen
     """
+    import warnings
+    warnings.warn("describe_gex2() is deprecated and will be removed in a future version. It has no replacement.",
+                  DeprecationWarning, stacklevel=2)
     
     # Handle input - either filename or dictionaries
     if isinstance(input_data, str):
@@ -367,36 +377,3 @@ def describe_gex(input_data, channels_data=None):
     print(f"  • {', '.join(summary_points).capitalize()}")
     
     print("=" * 60)
-
-
-if __name__ == "__main__":
-    # Test the functions
-    print("Testing read_gex() and describe_gex() functions...")
-    
-    # Test files
-    test_files = [
-        '202500404_DEN_Diamond_Soeballe_mergedGates_SR.gex',
-        'TX07_20230731_2x4_RC20-33.gex'
-    ]
-    
-    for filename in test_files:
-        print(f"\n{'='*80}")
-        print(f"Testing describe_gex() with filename: {filename}")
-        print(f"{'='*80}")
-        
-        try:
-            # Test with filename
-            describe_gex(filename)
-            
-            print(f"\n{'='*80}")
-            print(f"Testing describe_gex() with dictionaries from: {filename}")
-            print(f"{'='*80}")
-            
-            # Test with dictionaries
-            general, channels = read_gex(filename)
-            describe_gex(general, channels)
-            
-        except Exception as e:
-            print(f"Error testing {filename}: {e}")
-            import traceback
-            traceback.print_exc()

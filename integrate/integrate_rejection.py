@@ -283,12 +283,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
             print('Overwriting...')    
 
     
-    # Load ALL observed data from f_data_h5, mostly to find out how many data types there are
-    # This could be more efficient.
-    #DATA = ig.load_data(f_data_h5, showInfo=showInfo)
-    #Ndt = len(DATA['d_obs']) # Number of data types
     Ndt_total = ig.get_number_of_datasets(f_data_h5)
-    Ndt = ig.get_number_of_datasets(f_data_h5)
 
     
     id_use = [int(i) for i in np.atleast_1d(id_use)]
@@ -358,8 +353,6 @@ def integrate_rejection(f_prior_h5='prior.h5',
             print('  Size of prior data PRIOR:/D%d: (%d, %d)' % (id_use[i], D[i].shape[0], D[i].shape[1]))
 
 
-    #D, idx = load_prior_data(f_prior_h5, id_use = id_use, N_use = N_use, Randomize=True)
-    # M, idx = load_prior_model(f_prior_h5, idx=idx, N_use=N_use, Randomize=True)
 
     # Get sample size N from f_prior_h5
     N = D[0].shape[0]
@@ -398,9 +391,6 @@ def integrate_rejection(f_prior_h5='prior.h5',
     N_UNIQUE_all = np.zeros(Ndp)*np.nan
     T_all = np.zeros(Ndp)*np.nan
     EV_all = np.zeros(Ndp)*np.nan
-    # 'posterior' evience - mean posterior likelihood TODO
-    EV_post_all  = np.zeros(Ndp)*np.nan
-    EV_post_all_mean = np.zeros(Ndp)*np.nan
     # Per data type: reduced chi-squared, temperature and log-evidence
     CHI2_all = np.zeros((Ndp, Ndt))*np.nan
     T_types_all = np.zeros((Ndp, Ndt))*np.nan
@@ -420,13 +410,11 @@ def integrate_rejection(f_prior_h5='prior.h5',
     # two function are implemented to perform the inversion directly on the loaded data.
     # A third option, backend='jax', uses JAX for likelihood computation.
 
-    def store(ip_range, i_use, T, EV, EV_post, EV_post_mean, CHI2, N_UNIQUE, per_type):
+    def store(ip_range, i_use, T, EV, CHI2, N_UNIQUE, per_type):
         ip = np.asarray(ip_range, dtype=np.int64)
         i_use_all[ip] = i_use
         T_all[ip] = T
         EV_all[ip] = EV
-        EV_post_all[ip] = EV_post
-        EV_post_all_mean[ip] = EV_post_mean
         CHI2_all[ip, :] = CHI2
         N_UNIQUE_all[ip] = N_UNIQUE
         T_types_all[ip, :] = per_type['T_types']
@@ -436,7 +424,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
     if backend == 'jax':
         from integrate.integrate_rejection_jax import integrate_rejection_range_jax
         Nbatch = kwargs.pop('Nbatch', None)
-        i_use, T, EV, EV_post, EV_post_mean, CHI2, N_UNIQUE, ip_range, per_type = integrate_rejection_range_jax(
+        i_use, T, EV, CHI2, N_UNIQUE, ip_range, per_type = integrate_rejection_range_jax(
             D=D,
             DATA=DATA,
             idx=idx,
@@ -455,7 +443,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
             return_per_type=True,
             **kwargs,
         )
-        store(ip_range, i_use, T, EV, EV_post, EV_post_mean, CHI2, N_UNIQUE, per_type)
+        store(ip_range, i_use, T, EV, CHI2, N_UNIQUE, per_type)
 
     elif parallel:
         # Split the ip_range into Nchunks
@@ -477,7 +465,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
         if showInfo>1:
             print('Ncpu = %d\nNchunks=%d' % (Ncpu, Nchunks))
 
-        i_use_all, T_all, EV_all, EV_post_all, EV_post_all_mean, CHI2_all, N_UNIQUE_all, per_type = integrate_posterior_main(
+        i_use_all, T_all, EV_all, CHI2_all, N_UNIQUE_all, per_type = integrate_posterior_main(
             ip_chunks=ip_chunks,
             D=D,
             DATA = DATA,
@@ -504,7 +492,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
 
     else:
 
-            i_use, T, EV, EV_post, EV_post_mean, CHI2, N_UNIQUE, ip_range, per_type = integrate_rejection_range(D=D,
+            i_use, T, EV, CHI2, N_UNIQUE, ip_range, per_type = integrate_rejection_range(D=D,
                                         DATA = DATA,
                                         idx = idx,
                                         N_use=N_use,
@@ -521,7 +509,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
                                         return_per_type=True,
                                         **kwargs
                                         )
-            store(ip_range, i_use, T, EV, EV_post, EV_post_mean, CHI2, N_UNIQUE, per_type)
+            store(ip_range, i_use, T, EV, CHI2, N_UNIQUE, per_type)
 
     # WHere T_all is Inf set it to Nan
     T_all[T_all==np.inf] = np.nan
@@ -549,11 +537,9 @@ def integrate_rejection(f_prior_h5='prior.h5',
     with h5py.File(f_post_h5, 'w') as f_post:
         for key, data in (('i_use', i_use_all), ('T', T_all), ('T_all', T_types_all),
                           ('EV', EV_all), ('EV_all', EV_types_all),
-                          ('EV_post', EV_post_all), ('EV_post_mean', EV_post_all_mean),
                           ('CHI2', CHI2_comb_all), ('CHI2_all', CHI2_all),
                           ('N_UNIQUE', N_UNIQUE_all)):
             ig.write_hdf5_dataset(f_post, key, data)
-        #f_post.create_dataset('ip_range', data=ip_range)
         f_post.attrs['date_start'] = date_start
         f_post.attrs['date_end'] = date_end
         f_post.attrs['inv_time'] = t_elapsed
@@ -1465,10 +1451,6 @@ def integrate_rejection_range(D,
         Temperature values used for each data point.
     EV_all : ndarray, shape (nump,)
         Evidence values for each data point.
-    EV_post_all : ndarray, shape (nump,)
-        Not computed at present: NaN.
-    EV_post_all_mean : ndarray, shape (nump,)
-        Not computed at present: NaN.
     CHI2_all : ndarray, shape (nump, Ndt)
         Reduced chi-squared per data type for each data point.
     N_UNIQUE_all : ndarray, shape (nump,)
@@ -1488,7 +1470,6 @@ def integrate_rejection_range(D,
     select posterior samples that are consistent with observations.
     """
     
-    import integrate as ig
 
     # get optional arguments
     use_N_best = kwargs.get('use_N_best', 0)
@@ -1535,8 +1516,6 @@ def integrate_rejection_range(D,
     i_use_all = np.zeros((nump, nr), dtype=np.int32)
     T_all = np.zeros(nump)*np.nan
     EV_all = np.zeros(nump)*np.nan
-    EV_post_all = np.zeros(nump)*np.nan
-    EV_post_all_mean = np.zeros(nump)*np.nan
     CHI2_all = np.zeros((nump, Ndt))*np.nan
     N_UNIQUE_all = np.zeros(nump)*np.nan
     T_types_all = np.zeros((nump, Ndt))*np.nan
@@ -1580,7 +1559,6 @@ def integrate_rejection_range(D,
         print('class_id_list',class_id_list)
         print('len(class_id_list)',len(class_id_list))
 
-    #print(ip_range)
     # Throttle callback to ~100 updates so it does not dominate runtime
     progress_step = max(1, nump // 100)
     #tqdm(range(nd), mininterval=1, disable=disableTqdm, desc='gatdaem1d', leave=False):
@@ -1610,21 +1588,11 @@ def integrate_rejection_range(D,
 
         for i in range(Ndt):
             use_data_point = i_use_data[i][ip]
-            #print(j)
-            #print(ip)
-            #print('..')
-            #print('i=%g, j=%g, ip=%g' % (i,j,ip))
-            #print(use_data_point)
-            #use_data_point = 1 # FORCE USE OF DATA POINT
-            #use_data_point = 0 # FORCE NOT TO USE DATA POINT
             if showInfo>3:    
                 print("-i=%d, Using data type %d" % (i,Ndt))
                 print("len(D)",len(D))
                 
             if (use_data_point==1):
-                #if i_use_data[i]==1:
-                #    print('Using data %d' % i)
-                #
                 if showInfo>3:    
                     print('j=%4d Using data %d --> %d' % (j,i,use_data_point))
 
@@ -1635,7 +1603,6 @@ def integrate_rejection_range(D,
                 i_prior = i 
                 
                 t0=time.time()
-                #id = id_use[i_prior]
                 if noise_model[i]=='gaussian':
                     d_obs = DATA['d_obs'][i][ip].astype(dtype, copy=False)
                     Cd = d_std = None
@@ -1653,13 +1620,9 @@ def integrate_rejection_range(D,
 
                     elif DATA['d_std'][i] is not None:
                         d_std = DATA['d_std'][i][ip].astype(dtype, copy=False)
-                        #print(d_obs)
-                        #print(d_std)
-                        #print(D[i_prior][0])
                         L_single, log_norm_const_per_type[i] = likelihood_gaussian_diagonal(
                             D[i_prior], d_obs, d_std,
                             normalize=normalize_likelihood, return_norm_const=True)
-                        #print(L_single[0:3])
                     else:
                         raise ValueError('Gaussian data type %d has neither d_std or Cd' % i)
 
@@ -1675,12 +1638,7 @@ def integrate_rejection_range(D,
                         print(D[i])
                     
                     class_id = class_id_list[i]
-                    #print(class_id)
-                    useMultiNomal = True
-                    if useMultiNomal:
-                        
-                        L_single = likelihood_multinomial(D[i_prior],d_obs, np.array(class_id), class_is_idx=class_is_idx)
-                        #print(L_single[0])
+                    L_single = likelihood_multinomial(D[i_prior],d_obs, np.array(class_id), class_is_idx=class_is_idx)
                     L[i] = L_single
                     active[i] = True
                     t.append(time.time()-t0)
@@ -1710,22 +1668,9 @@ def integrate_rejection_range(D,
 
         t.append(time.time()-t0)
 
-        # BUG !!!
-        # Compute log-'posterior evidence' - mean posterior log-likelihood
-        EV_post = np.nan # np.nanmean(exp_logL)
-        #EV_post = maxlogL + np.log(np.nansum(exp_logL[i_use])/len(L[i_use]))
-        
-        # Compute normalized posterior evidence per data point
-        if np.sum(n_data_per_type) > 0:
-            EV_post_mean = EV_post / np.sum(n_data_per_type)
-        else:
-            EV_post_mean = np.nan
-
         i_use_all[j] = i_use
         T_all[j] = T
         EV_all[j] = EV
-        EV_post_all[j] = EV_post
-        EV_post_all_mean[j] = EV_post_mean
         CHI2_all[j, :] = CHI2_current
         T_types_all[j, :] = T_types
         EV_types_all[j, :] = EV_types
@@ -1743,8 +1688,8 @@ def integrate_rejection_range(D,
 
     if return_per_type:
         per_type = {'T_types': T_types_all, 'EV_types': EV_types_all, 'CHI2_comb': CHI2_comb_all}
-        return i_use_all, T_all, EV_all, EV_post_all, EV_post_all_mean, CHI2_all, N_UNIQUE_all, ip_range, per_type
-    return i_use_all, T_all, EV_all, EV_post_all, EV_post_all_mean, CHI2_all, N_UNIQUE_all, ip_range
+        return i_use_all, T_all, EV_all, CHI2_all, N_UNIQUE_all, ip_range, per_type
+    return i_use_all, T_all, EV_all, CHI2_all, N_UNIQUE_all, ip_range
 
 
 
@@ -1800,9 +1745,6 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
         Temperature values used for all data points.
     EV_all : ndarray, shape (Ndp,)
         Evidence values for all data points.
-    EV_post_all : ndarray, shape (Ndp,)
-        Posterior evidence values for all data points.
-    EV_post_all_mean : ndarray, shape (Ndp,)
     CHI2_all : ndarray, shape (Ndp, Ndt)
         Reduced chi-squared per data type.
     N_UNIQUE_all : ndarray, shape (Ndp,)
@@ -1820,13 +1762,10 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
     the work chunks across them. Each worker process operates on a subset of data points
     and returns its results, which are then aggregated by the main process.
     """
-    #import integrate as ig
     import multiprocessing
     import os
 
-    #shared_memory_refs = create_shared_memory(D)
     shared_memory_refs, shm_objects = create_shared_memory(D)
-    #reconstructed_arrays = reconstruct_shared_arrays(shared_memory_refs)
 
     # Use spawn on Windows and macOS (required for correctness);
     # fork on Linux for performance
@@ -1855,7 +1794,6 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
 
     try:
         with ctx.Pool(Ncpu) as p:
-            # New implementation with shared memory
             chunk_args = [(i, ip_chunks, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seeds[i], showInfo, console_progress) for i in range(len(ip_chunks))]
             if progress_callback is None:
                 results = p.map(integrate_posterior_chunk, chunk_args)
@@ -1868,12 +1806,10 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
                 done_dp = 0
                 for res in p.imap_unordered(integrate_posterior_chunk, chunk_args):
                     results.append(res)
-                    done_dp += len(res[7])  # element 7 is the chunk's ip_range
+                    done_dp += len(res[5])  # element 5 is the chunk's ip_range
                     progress_callback(done_dp, total_dp,
                                       {'phase': 'sampling',
                                        'status': 'Rejection sampling (%d/%d data points)' % (done_dp, total_dp)})
-            # Old implementation where D was copied to each process
-            #results = p.map(integrate_posterior_chunk, [(i, ip_chunks, D, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best) for i in range(len(ip_chunks))])
     finally:
         # Always clean up shared memory
         if shm_objects:
@@ -1881,10 +1817,6 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
         if _spec_patched:
             _main_module.__spec__ = None
 
-    # Cleanup shared memory
-    #cleanup_shared_memory(shared_memory_refs)
-    cleanup_shared_memory(shm_objects)
-    
 
     # Get sample size N from f_prior_h5
     N=D[0].shape[0]
@@ -1898,21 +1830,17 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
     i_use_all = np.random.randint(0, N, (Ndp, nr))
     T_all = np.zeros(Ndp)*np.nan
     EV_all = np.zeros(Ndp)*np.nan
-    EV_post_all = np.zeros(Ndp)*np.nan
-    EV_post_all_mean = np.zeros(Ndp)*np.nan
     CHI2_all = np.zeros((Ndp, Ndt))*np.nan
     N_UNIQUE_all = np.zeros(Ndp)*np.nan
     T_types_all = np.zeros((Ndp, Ndt))*np.nan
     EV_types_all = np.zeros((Ndp, Ndt))*np.nan
     CHI2_comb_all = np.zeros(Ndp)*np.nan
 
-    for (i_use, T, EV, EV_post, EV_post_mean, CHI2, N_UNIQUE, ip_range, per_type) in results:
+    for (i_use, T, EV, CHI2, N_UNIQUE, ip_range, per_type) in results:
         ip = np.asarray(ip_range, dtype=np.int64)
         i_use_all[ip] = i_use
         T_all[ip] = T
         EV_all[ip] = EV
-        EV_post_all[ip] = EV_post
-        EV_post_all_mean[ip] = EV_post_mean
         CHI2_all[ip, :] = CHI2
         N_UNIQUE_all[ip] = N_UNIQUE
         T_types_all[ip, :] = per_type['T_types']
@@ -1920,7 +1848,7 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
         CHI2_comb_all[ip] = per_type['CHI2_comb']
 
     per_type_all = {'T_types': T_types_all, 'EV_types': EV_types_all, 'CHI2_comb': CHI2_comb_all}
-    return i_use_all, T_all, EV_all, EV_post_all, EV_post_all_mean, CHI2_all, N_UNIQUE_all, per_type_all
+    return i_use_all, T_all, EV_all, CHI2_all, N_UNIQUE_all, per_type_all
 
 
 
@@ -1944,8 +1872,8 @@ def integrate_posterior_chunk(args):
     Returns
     -------
     tuple
-        The 9-tuple of ``integrate_rejection_range(..., return_per_type=True)``
-        for the chunk: (i_use, T, EV, EV_post, EV_post_mean, CHI2, N_UNIQUE,
+        The 7-tuple of ``integrate_rejection_range(..., return_per_type=True)``
+        for the chunk: (i_use, T, EV, CHI2, N_UNIQUE,
         ip_range, per_type).
     
     Notes
@@ -1957,35 +1885,25 @@ def integrate_posterior_chunk(args):
     then calls integrate_rejection_range to perform the actual rejection sampling
     on the assigned chunk of data points.
     """
-    #import integrate as ig
     
-    # New implementation with shared memory
     i_chunk, ip_chunks, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seed, showInfo, console_progress = args
     if i_chunk > 0:
         # one progress bar and one set of messages, not one per worker
         showInfo, console_progress = min(showInfo, 0), False
     np.random.seed(seed)
-    # Old implementation where D was copied to each process
-    #i_chunk, ip_chunks, D, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best = args
-    #D=reconstruct_shared_arrays(shared_memory_refs)
     
     # Reconstruct shared arrays without copying - returns tuple (arrays, shm_objects)
     D, worker_shm_objects = reconstruct_shared_arrays(shared_memory_refs)
 
     try:
-        # Perhaps truncat according to N_use
-        #for i in len(D)
-        #    D[i] = D[i][:N_use]
-
         ip_range = ip_chunks[i_chunk]
 
-        #print(f'Chunk {i_chunk+1}/{len(ip_chunks)}, ndp={len(ip_range)}')
 
         # Limit BLAS to one thread per worker: Ncpu workers each spawning a
         # full multithreaded BLAS pool oversubscribe the cores, making the
         # parallel run slower than the serial one (~7x speedup measured).
         with threadpool_limits(limits=1):
-            # 9-tuple: (..., N_UNIQUE, ip_range, per_type)
+            # 7-tuple: (..., N_UNIQUE, ip_range, per_type)
             return integrate_rejection_range(
                 D,
                 DATA,
@@ -2142,52 +2060,6 @@ def likelihood_gaussian_diagonal(D, d_obs, d_std, N_app=0, normalize=False,
     return L
 
 
-def likelihood_gaussian_diagonal_old(D, d_obs, d_std, N_app=0):
-    """
-    Compute the Gaussian likelihood for a diagonal covariance matrix (original version).
-
-    This is the original implementation kept for reference and backwards compatibility.
-    For better performance, use likelihood_gaussian_diagonal() instead.
-
-    Parameters
-    ----------
-    D : ndarray, shape (n_samples, n_features)
-        Predicted data array containing forward model predictions.
-    d_obs : ndarray, shape (n_features,)
-        Observed data array containing measured values.
-    d_std : ndarray, shape (n_features,)
-        Standard deviation array containing measurement uncertainties.
-    N_app : int, optional
-        Number of data points to use for approximation. If 0, uses all data.
-        Default is 0.
-
-    Returns
-    -------
-    ndarray, shape (n_samples,)
-        Log-likelihood values for each sample, computed as:
-        L[i] = -0.5 * sum((D[i] - d_obs)**2 / d_std**2)
-
-    Notes
-    -----
-    This is the original implementation. It has been replaced by an optimized
-    version that is ~15-25% faster. This function is kept for reference and validation.
-    """
-
-    # Compute the likelihood
-    dd = D - d_obs
-
-    if N_app > 0:
-       L = np.ones(D.shape[0])*-1e+15
-       idx = select_subset_for_inversion(dd, N_app)
-       L_small = likelihood_gaussian_diagonal_old(D[idx], d_obs, d_std,0)
-       L[idx]=L_small
-
-    else:
-        # Explicit broadcasting
-        L = -0.5 * np.nansum((dd / d_std)**2, axis=1)
-
-    return L
-
 _log_det_cache = {}
 
 
@@ -2290,7 +2162,6 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
 
     if useVectorized:
         # vectorized
-        #print('Using vectorized likelihood calculation')
         L = -.5 * np.einsum('ij,ij->i', dd @ iCd, dd) + log_norm_const
     else:
         # non-vectorized
@@ -2419,7 +2290,6 @@ def likelihood_multinomial(D, P_obs, class_id=None, class_is_idx=False, entropyF
         # Create a lookup array for fast vectorized conversion
         # This assumes class IDs are reasonably bounded
         max_class_id = np.max(class_id)
-        min_class_id = np.min(class_id)
 
         # Use a lookup table approach for efficiency
         lookup = np.full(max_class_id + 1, -1, dtype=int)
@@ -2451,102 +2321,6 @@ def likelihood_multinomial(D, P_obs, class_id=None, class_is_idx=False, entropyF
 
     # Sum log probabilities along features axis
     logL = np.sum(logp, axis=1)
-
-    return logL
-
-
-def likelihood_multinomial_old(D, P_obs, class_id=None, class_is_idx=False, entropyFilter=False, entropyThreshold=0.99):
-    """
-    Calculate log-likelihood of multinomial distribution for discrete data (old loop-based version).
-
-    This is the original loop-based implementation kept for reference and backwards compatibility.
-    For better performance, use likelihood_multinomial() instead.
-
-    Parameters
-    ----------
-    D : ndarray, shape (N, n_features)
-        Matrix of observed discrete data, where each element represents a class ID.
-    P_obs : ndarray, shape (n_classes, n_features)
-        Matrix of probabilities, where each column represents probability distribution over classes.
-    class_id : ndarray, optional
-        Array of unique class IDs corresponding to rows in P_obs.
-        If None, extracted from unique values in D.
-        Default is None.
-    class_is_idx : bool, optional
-        If True, class_id is already an index. If False, computes index from class_id array.
-        Default is False.
-    entropyFilter : bool, optional
-        If True, applies entropy filtering to select features.
-        Default is False.
-    entropyThreshold : float, optional
-        Threshold for entropy filtering. Features with entropy below this value are selected.
-        Default is 0.99.
-
-    Returns
-    -------
-    ndarray, shape (N,)
-        Log-likelihood values for each sample, computed using natural logarithm.
-        For each sample i: logL[i] = sum(log(p[i,j])) over all features j.
-
-    Notes
-    -----
-    This is the original loop-based implementation. It has been replaced by a vectorized
-    version that is 5-10x faster. This function is kept for reference and validation.
-
-    Examples
-    --------
-    >>> D = np.array([[1, 2], [2, 1]])  # Sample data with class IDs
-    >>> P_obs = np.array([[0.3, 0.7], [0.7, 0.3]])  # Class probabilities
-    >>> logL = likelihood_multinomial_old(D, P_obs)
-    """
-
-    from scipy.stats import entropy
-
-    if class_id is None:
-        class_id =  np.arange(len(np.unique(D))).astype(int)
-        class_id =  np.unique(D).astype(int)
-
-    D=np.atleast_2d(D)
-
-    # Filter out columns with NaN values in P_obs before any processing
-    # Check each column (feature) for NaN values
-    valid_features = ~np.any(np.isnan(P_obs), axis=0)
-
-    if not np.any(valid_features):
-        # If all features have NaN, return array of NaN
-        return np.full(D.shape[0], np.nan)
-
-    # Apply NaN filtering to both D and P_obs
-    D = D[:, valid_features]
-    P_obs = P_obs[:, valid_features]
-
-    if entropyFilter:
-        H=entropy(P_obs.T)
-        used = np.where(H<entropyThreshold)[0]
-        if len(used)==0:
-            used = np.arange(1)
-        D = D[:,used]
-        P_obs = P_obs[:,used]
-
-    N, nm = D.shape
-    logL = np.zeros((N))
-    class_id = class_id.astype(int)
-
-    # Create mapping from class_id to index
-    class_to_idx = {cid: idx for idx, cid in enumerate(class_id)}
-
-    for i in range(N):
-        # Convert test data to indices using the mapping
-        if class_is_idx:
-            i_test = D[i]
-        else:
-            i_test = np.array([class_to_idx[cls] for cls in D[i]])
-
-        # Get probabilities directly using advanced indexing
-        p = P_obs[i_test, np.arange(nm)]
-        # Calculate log likelihood (natural log of probabilities)
-        logL[i] = np.sum(np.log(p))
-
 
     return logL
 
@@ -2691,8 +2465,7 @@ def cleanup_shared_memory(shm_objects):
             shm.unlink()
             logger.debug(f"Cleaned up shared memory: {shm.name}")
 
-        except Exception as e:
-            #logger.error(f"Error cleaning up shared memory: {e}")
+        except Exception:
             pass
 
 

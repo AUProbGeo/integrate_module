@@ -767,7 +767,7 @@ if doTestInversion:
                                         ip_range = [ip],
                                         nr=nr,
                                         showInfo=1)
-        i_use, T, EV, EV_post, EV_post_mean, LOGL_mean, N_UNIQUE, ip_range = OUT
+        i_use, T, EV, LOGL_mean, N_UNIQUE, ip_range = OUT
         i_use_rej.append(i_use.flatten())
         
         # compute logL manually
@@ -1120,7 +1120,7 @@ if doTestInversion:
                                         ip_range = ip_range,
                                         nr=nr,
                                         showInfo=1)
-        i_use, T, EV, EV_post, EV_post_mean, LOGL_mean, N_UNIQUE, ip_range_alt = OUT
+        i_use, T, EV, LOGL_mean, N_UNIQUE, ip_range_alt = OUT
         i_use_compare.append(i_use)
         EV_compare.append(EV.flatten())
 

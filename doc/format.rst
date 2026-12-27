@@ -471,16 +471,6 @@ name as ``i_use_key`` to compute the statistics from that dataset instead, e.g.
      -
      -
      - Log-evidence of each data type alone. Columns follow ``id_use``; NaN where a data type has no data.
-   * - /EV_post
-     - [Np]
-     -
-     -
-     - Not computed at present: written by ``integrate_rejection``, but always NaN.
-   * - /EV_post_mean
-     - [Np, 1]
-     -
-     -
-     - Not computed at present: always NaN.
    * - /CHI2
      - [Np]
      -

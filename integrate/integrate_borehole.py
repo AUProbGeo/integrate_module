@@ -81,8 +81,6 @@ def compute_P_obs_discrete(depth_top=None, depth_bottom=None, lithology_obs=None
         if 'class_prob' in W:
             lithology_prob = W['class_prob']
         # Note: X and Y coordinates stored for reference but not used in this function
-        # X_well = W.get('X', None)
-        # Y_well = W.get('Y', None)
 
     # Validate required parameters
     if depth_top is None or depth_bottom is None or lithology_obs is None:
@@ -152,7 +150,7 @@ def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
     lithology_mode = np.zeros((nreal, nl), dtype=int)
 
     if showInfo == 1:
-        print(f'compute_P_obs_sparse: Processing {nreal} realizations, {nl} intervals')
+        print(f'_compute_mode: Processing {nreal} realizations, {nl} intervals')
 
     t_start = time.time()
 
@@ -176,8 +174,8 @@ def _compute_mode(M_lithology, z, depth_top, depth_bottom, nl, showInfo=1):
 
     if showInfo > 1:
         t_elapsed = time.time() - t_start
-        print(f'compute_P_obs_sparse: Total runtime: {t_elapsed:.2f} seconds')
-        print(f'compute_P_obs_sparse: Time per model: {t_elapsed/nreal*1000:.4f} ms')
+        print(f'_compute_mode: Total runtime: {t_elapsed:.2f} seconds')
+        print(f'_compute_mode: Time per model: {t_elapsed/nreal*1000:.4f} ms')
 
     return lithology_mode
 
@@ -321,8 +319,6 @@ def welllog_compute_P_obs_class_mode(M_lithology=None, depth_top=None, depth_bot
         if 'class_prob' in W:
             lithology_prob = W['class_prob']
         # Note: X and Y coordinates stored for reference but not used in this function
-        # X_well = W.get('X', None)
-        # Y_well = W.get('Y', None)
 
     # Validate required parameters
     if depth_top is None or depth_bottom is None or lithology_obs is None:
@@ -554,8 +550,6 @@ def Pobs_to_datagrid(P_obs, X, Y, f_data_h5, range_data=10, range_xyz=100, doPlo
     # Convert distance weight to temperature
     # w_dis is 1 at observation point, decreases with distance
     # T = 1/w_dis means T increases with distance (weaker influence)
-    #T_all = 1 / w_dis
-    #T_all = 1 / w_data
     with np.errstate(divide='ignore'):   # weight 0: T = inf, capped below
         T_all = 1 / w_combined
 
@@ -650,7 +644,6 @@ def get_weight_from_position(f_data_h5, x_well=0, y_well=0, i_ref=-1, range_xyz=
     DATA = ig.load_data(f_data_h5, showInfo=showInfo)
     id=0
     d_obs = DATA['d_obs'][id]
-    d_std = DATA['d_std'][id]
     # index if position in X and Y with smallets distance to well
     if i_ref == -1:
         i_ref = np.argmin((X-x_well)**2 + (Y-y_well)**2)
@@ -687,14 +680,12 @@ def get_weight_from_position(f_data_h5, x_well=0, y_well=0, i_ref=-1, range_xyz=
     w_combined = w_data * w_dis
 
     cmap = 'hot_r'
-    #cmap = 'jet'
 
     if doPlot:
         plt.figure(figsize=(15,5))
         for i in range(3):
             plt.subplot(1,3,i+1)
             plt.plot(X,Y,'.', markersize=1.02, color='lightgray') 
-            #plt.scatter(X[i_use], Y[i_use], c=w[i_use], cmap='jet', s=1, zorder=3, vmin=0, vmax=1, marker='.')
                  
             if i==0:
                 i_use = np.where(w_combined>0.001)[0]

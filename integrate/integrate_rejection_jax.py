@@ -377,8 +377,8 @@ def integrate_rejection_range_jax(
 
     Returns
     -------
-    Same 8-tuple as integrate_rejection_range:
-    (i_use_all, T_all, EV_all, EV_post_all, EV_post_all_mean,
+    Same 6-tuple as integrate_rejection_range:
+    (i_use_all, T_all, EV_all,
      CHI2_all, N_UNIQUE_all, ip_range), plus the per-type dict if
     return_per_type=True.
     """
@@ -455,8 +455,6 @@ def integrate_rejection_range_jax(
     i_use_all = np.zeros((nump, nr), dtype=np.int32)
     T_all = np.zeros(nump) * np.nan
     EV_all = np.zeros(nump) * np.nan
-    EV_post_all = np.zeros(nump) * np.nan       # not computed (kept for API compat)
-    EV_post_all_mean = np.zeros(nump) * np.nan  # not computed (kept for API compat)
     CHI2_all = np.zeros((nump, Ndt)) * np.nan
     N_UNIQUE_all = np.zeros(nump) * np.nan
     T_types_all = np.zeros((nump, Ndt)) * np.nan
@@ -684,7 +682,7 @@ def integrate_rejection_range_jax(
                 pass
 
     out = (
-        i_use_all, T_all, EV_all, EV_post_all, EV_post_all_mean,
+        i_use_all, T_all, EV_all,
         CHI2_all, N_UNIQUE_all, ip_range,
     )
     if return_per_type:

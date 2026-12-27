@@ -192,3 +192,39 @@ def test_llm_retry(llm):
 def test_title_of_an_incomplete_query(llm, capsys):
     assert ig.title_from_json({"constraints": [{"classes": [1]}]}) == ""
     assert "Invalid query" in capsys.readouterr().out
+
+
+# --- removed and deprecated --------------------------------------------------
+
+@pytest.mark.parametrize("name", ["likelihood_gaussian_diagonal_old", "likelihood_multinomial_old", "test_read_usf",
+                                  "prior_data"])
+def test_removed_functions(name):
+    assert not hasattr(ig, name)
+
+
+@pytest.mark.parametrize("call", [
+    lambda: ig.hdf5_scan("POST.h5"),
+    lambda: ig.read_usf_mul("."),
+    lambda: ig.get_hypothesis_probability(["POST.h5", "POST.h5"]),
+    lambda: ig.sample_posterior_multiple_hypotheses(["POST.h5", "POST.h5"]),
+    lambda: ig.describe_gex2({}, []),
+])
+def test_deprecated_functions_warn(call, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    build()
+    with pytest.warns(DeprecationWarning, match="deprecated"):
+        try:
+            call()
+        except (KeyError, IndexError, ValueError):
+            pass
+
+
+@pytest.mark.parametrize("backend", ["numpy", "jax"])
+def test_post_file_has_no_empty_evidence(backend, tmp_path, monkeypatch):
+    if backend == "jax":
+        pytest.importorskip("jax")
+    monkeypatch.chdir(tmp_path)
+    build()
+    f_post = ig.integrate_rejection("PRIOR.h5", "DATA.h5", backend=backend, parallel=False, showInfo=-1)
+    with h5py.File(f_post, "r") as f:
+        assert "EV" in f and not [k for k in f if k.startswith("EV_post")]

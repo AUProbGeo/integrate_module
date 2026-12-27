@@ -72,7 +72,6 @@ For more information, see the INTEGRATE documentation.
     # Validate that files are provided
     if not args.files:
         parser.error("the following arguments are required: files")
-        return 1
 
     # Track success
     all_success = True

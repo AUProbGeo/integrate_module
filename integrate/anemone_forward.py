@@ -377,8 +377,6 @@ def _grid_tmin(times, wf):
 
 def _build_forward(system, tx_z, device):
     _, torch = _require_anemone()
-    from anemone.forwards import Forward
-    from anemone.system import Receiver
 
     n_moments = len(system["moments"])
     if n_moments not in (1, 2):
@@ -814,8 +812,7 @@ def _run_batched(fwr, M_t, T_t, batch_size, torch, progress=None):
 def _raw_by_moment(system, M, thickness, tx_height, device):
     """Uncalibrated raw dB/dt per moment, shape (nd, n_used_m).
 
-    anemone raw and ``forward_gaaem`` are both positive -> no sign flip
-    (Controller Ruling 4).
+    anemone raw and ``forward_gaaem`` are both positive -> no sign flip.
     """
     anemone, torch = _require_anemone()
     txh = np.asarray(tx_height, dtype=float).ravel()
@@ -1071,7 +1068,7 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
         D = _forward_varying_height(system, M_c, T_c, tx_height,
                                     altitude_bin_width, scale, device,
                                     progress_callback, showInfo,
-                                    batch_size, progress=pbar.update)  # Task 6
+                                    batch_size, progress=pbar.update)
     else:
         tx_z = None
         if tx_height.size >= 1:

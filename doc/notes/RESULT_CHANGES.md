@@ -108,3 +108,12 @@ These calls printed a message, or nothing, and continued. They now raise an exce
 | F16 | GA-AEM prior data have the attributes `id` and `is_log`. |
 | A10, H44 | The lithology prior and the geometry are compressed as other arrays. Coordinates are still stored as float64. |
 | A13 | Benchmarks compute the posterior statistics with the tested number of processors. |
+
+## Removed and deprecated
+
+| ID | Change |
+|---|---|
+| S20 | `/EV_post` and `/EV_post_mean` (always NaN) are no longer written to POST files. `integrate_rejection_range`, `integrate_rejection_range_jax` and `integrate_posterior_main` return two values fewer. |
+| - | Removed: `likelihood_gaussian_diagonal_old`, `likelihood_multinomial_old`, `test_read_usf`, `prior_data` (always raised an error). |
+| A18, A19, H19, F18, F19 | Removed functions that were not exported and never called: `sample_from_posterior`, `comb_cprob`, `allocate_large_page`, `compute_P_obs_from_log`, `download_file_old`, `get_process_handle_count`, `used_gate_count`, and the second copy of `rescale_P_obs_temperature` in `integrate.integrate`. |
+| A20, H20, F20 | Give a `DeprecationWarning`: `get_hypothesis_probability` (use `compute_hypothesis_probability`), `hdf5_scan` (use `hdf5_info`), `read_usf_mul` (use `read_usf`), `read_gex2` (use `read_gex`), `sample_posterior_multiple_hypotheses`, `describe_gex2`. |

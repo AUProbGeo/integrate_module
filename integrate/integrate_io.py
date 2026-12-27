@@ -35,7 +35,7 @@ import os
 import numpy as np
 import h5py
 import re
-from typing import Dict, List, Union, Any
+from typing import Dict, List, Any
 
 # Global default storage settings for HDF5 datasets.
 # Precedence for every writer: explicit argument > environment variable > these defaults.
@@ -56,7 +56,7 @@ ENV_FLOAT_BITS = 'INTEGRATE_H5_FLOAT_BITS'
 # map coordinates (float32 resolves UTM northings to ~0.5 m only), and the small
 # per-sounding POST diagnostics (EV is used to compare priors)
 HDF5_KEEP_PRECISION = ('UTMX', 'UTMY', 'ELEVATION', 'LINE',
-                       'T', 'T_all', 'EV', 'EV_all', 'EV_post', 'EV_post_mean',
+                       'T', 'T_all', 'EV', 'EV_all',
                        'CHI2', 'CHI2_all')
 
 _FLOAT16_MAX = float(np.finfo(np.float16).max)    # 65504
@@ -729,7 +729,6 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
     showInfo = kwargs.get('showInfo', 1)
 
     import h5py
-    import numpy as np
 
     with h5py.File(f_prior_h5, 'a') as f_prior:
         if id is None:
@@ -1023,7 +1022,6 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
 
     for i in range(len(id_arr)):
         if id_prior[i] is None:
-            #id_prior[i] = i+1
             id_prior[i] = id_arr[i]
         if i_use[i] is None:
             i_use[i] = np.ones((len(d_obs[i]),1))
@@ -1037,7 +1035,6 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
     DATA['id_arr'] = id_arr
     DATA['i_use'] = i_use
     DATA['id_prior'] = id_prior
-    # return noise_model, d_obs, d_std, Cd, id_arr
 
     if showInfo>0:
         for i in range(len(id_arr)):
@@ -1120,10 +1117,8 @@ def write_stm_files(GEX, **kwargs):
     # Parse kwargs
     Nhank = kwargs.get('Nhank', 280)
     Nfreq = kwargs.get('Nfreq', 12)
-    Ndig = kwargs.get('Ndig', 7)
     showInfo = kwargs.get('showInfo', 0)
     WindowWeightingScheme  = kwargs.get('WindowWeightingScheme', 'AreaUnderCurve')
-    #WindowWeightingScheme  = kwargs.get('WindowWeightingScheme', 'BoxCar')
 
 
     NumAbsHM = kwargs.get('NumAbsHM', Nhank)
@@ -1153,10 +1148,6 @@ def write_stm_files(GEX, **kwargs):
     windows_LM = windows_lm_all[SkipWin_LM:LastWin_LM, :] + np.atleast_1d(GEX['Channel1']['GateTimeShift'])[0] + MeaTimeDelay_LM
     windows_HM = windows_hm_all[SkipWin_HM:LastWin_HM, :] + np.atleast_1d(GEX['Channel2']['GateTimeShift'])[0] + MeaTimeDelay_HM
 
-    #windows_LM = GEX['Channel1']['GateFactor'][0] * windows_LM
-    #windows_HM = GEX['Channel2']['GateFactor'][0] * windows_HM
-    #windows_LM = windows_LM/GEX['Channel1']['GateFactor'][0] 
-    #windows_HM = windows_HM/GEX['Channel2']['GateFactor'][0] 
     
     NWin_LM = windows_LM.shape[0]
     NWin_HM = windows_HM.shape[0]
@@ -1187,8 +1178,6 @@ def write_stm_files(GEX, **kwargs):
         p, gex_f = os.path.split(file_gex)
         # get filename without extension
         gex_f = os.path.splitext(gex_f)[0]
-        gex_str = gex_f + '_'
-        # Remove next line when working OK
         gex_str = gex_f + '-P-'
     else:
         gex_str = ''
@@ -1223,7 +1212,6 @@ def write_stm_files(GEX, **kwargs):
         fID_LM.write("\t\tNumberOfWindows = %d\n" % NWin_LM)
         fID_LM.write("\t\tWindowWeightingScheme = %s\n" % WindowWeightingScheme)
         fID_LM.write('\t\tWindowTimes Begin\n')
-        #np.savetxt(fID_LM, windows_LM, fmt='%23.6e', delimiter=' ')
         np.savetxt(fID_LM, windows_LM[:,1::], fmt='%23.6e', delimiter=' ')
         fID_LM.write('\t\tWindowTimes End\n\n')
         fcut, order = _stm_lowpass_lists(GEX, 1)
@@ -1235,7 +1223,6 @@ def write_stm_files(GEX, **kwargs):
         fID_LM.write('\tReceiver End\n\n')
         
         fID_LM.write('\tForwardModelling Begin\n')
-        #fID_LM.write('\t\tModellingLoopRadius = %f\n' % (np.sqrt(GEX['General']['TxLoopArea'][0] / np.pi)))
         fID_LM.write('\t\tModellingLoopRadius = %5.4f\n' % (np.sqrt(np.atleast_1d(GEX['General']['TxLoopArea'])[0] / np.pi)))
         fID_LM.write('\t\tOutputType = dB/dt\n')
         fID_LM.write('\t\tSaveDiagnosticFiles = no\n')
@@ -1269,7 +1256,6 @@ def write_stm_files(GEX, **kwargs):
         fID_HM.write("\t\tNumberOfWindows = %d\n" % NWin_HM)
         fID_HM.write("\t\tWindowWeightingScheme = %s\n" % WindowWeightingScheme)
         fID_HM.write('\t\tWindowTimes Begin\n')
-        #np.savetxt(fID_HM, windows_HM, fmt='%23.6e', delimiter=' ')
         np.savetxt(fID_HM, windows_HM[:,1::], fmt='%23.6e', delimiter=' ')
         fID_HM.write('\t\tWindowTimes End\n\n')
         fcut, order = _stm_lowpass_lists(GEX, 2)
@@ -1281,7 +1267,6 @@ def write_stm_files(GEX, **kwargs):
         fID_HM.write('\tReceiver End\n\n')
 
         fID_HM.write('\tForwardModelling Begin\n')
-        #fID_HM.write('\t\tModellingLoopRadius = %f\n' % (np.sqrt(GEX['General']['TxLoopArea'][0] / np.pi)))
         fID_HM.write('\t\tModellingLoopRadius = %5.4f\n' % (np.sqrt(np.atleast_1d(GEX['General']['TxLoopArea'])[0] / np.pi)))
         fID_HM.write('\t\tOutputType = dB/dt\n')
         fID_HM.write('\t\tSaveDiagnosticFiles = no\n')
@@ -1349,7 +1334,6 @@ def read_gex(file_gex, **kwargs):
     Output dictionary structure matches INTEGRATE conventions for
     electromagnetic system configuration and GA-AEM compatibility.
     """
-    showInfo = kwargs.get('showInfo', 0)
     
     GEX = {}
     GEX['filename']=file_gex
@@ -1383,7 +1367,6 @@ def read_gex(file_gex, **kwargs):
                         # Convert single-element arrays to scalars for NumPy 2.x compatibility
                         elif isinstance(GEX[current_key][key], np.ndarray) and GEX[current_key][key].size == 1:
                             GEX[current_key][key] = GEX[current_key][key].item()
-                    #except ValueError:
                     except:
                         GEX[current_key][key] = value
 
@@ -1587,6 +1570,16 @@ def read_gex_workbench(file_gex, **kwargs):
 
 
 # gex_to_stm: convert a GEX file to a set of STM files
+def _read_gex_any(file_gex, readers, showInfo=0):
+    """GEX dictionary by the first of ``readers``, or by the second one if that fails."""
+    try:
+        return readers[0](file_gex)
+    except (ValueError, KeyError) as e:
+        if showInfo > 0:
+            print("%s() failed (%s), trying %s()..." % (readers[0].__name__, type(e).__name__, readers[1].__name__))
+        return readers[1](file_gex, showInfo=showInfo)
+
+
 def gex_to_stm(file_gex, **kwargs):
     """
     Convert GEX system configuration to STM files for electromagnetic modeling.
@@ -1649,16 +1642,8 @@ def gex_to_stm(file_gex, **kwargs):
     >>> stm_files, _ = gex_to_stm(GEX)
     """
     if isinstance(file_gex, str):
-        # Try legacy read_gex first for backward compatibility
-        try:
-            GEX = read_gex(file_gex)
-        except (ValueError, KeyError) as e:
-            # Fall back to read_gex_workbench for newer Workbench format
-            showInfo = kwargs.get('showInfo', 0)
-            if showInfo > 0:
-                print(f"Legacy read_gex() failed ({type(e).__name__}), trying read_gex_workbench()...")
-            GEX = read_gex_workbench(file_gex, showInfo=showInfo)
-
+        # Workbench files that read_gex cannot read
+        GEX = _read_gex_any(file_gex, (read_gex, read_gex_workbench), kwargs.get('showInfo', 0))
         stm_files = _write_stm_files_any_moment(GEX, file_gex=file_gex, **kwargs)
     else:
         GEX = file_gex
@@ -1973,7 +1958,6 @@ def extract_feature_at_elevation(f_post_h5, elevation, im=1, key='', iz=None, ic
 
     >>> values = extract_feature_at_elevation('post.h5', elevation=0, im=1, key='Mean')
     """
-    import integrate as ig
 
     # Load file references
     with h5py.File(f_post_h5, 'r') as f_post:
@@ -2458,16 +2442,9 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
     suited for import into GIS software. No coordinate reference system is written.
     """
     
-    # TODO: Would be nice if also the LINE number was exported (to allow filter by LINE)
-    # Perhaps this function should be split into two functions, 
-    #   one for exporting the grid data and one for exporting the point data.
-    # Also, split into a function the generates the points scatter data, and one that stores them as a csv file
-
-
     import pandas as pd
     import integrate as ig
 
-    #Mstr = '/M1'
     # if f_post_h5 is Null then use the last f_post_h5 file
 
     if len(f_post_h5)==0:
@@ -2526,8 +2503,6 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 
             df = pd.concat(dataframes, axis=1)
             f_post_csv='%s_%s.csv' % (os.path.splitext(f_post_h5)[0],Mstr[1::])
-            #f_post_csv='%s.csv' % (os.path.splitext(f_post_h5)[0])
-            #f_post_csv = f_post_h5.replace('.h5', '.csv')
             print('Writing to %s' % f_post_csv)
             df.to_csv(f_post_csv, index=False)
 
@@ -2537,7 +2512,6 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
             print("----------------------------------------------------")
             D_mul_out = []
             for icat in range(len(D_name)):
-                #icat=0
                 Vstr = D_name[icat]
                 print('Creating point data set: %s'  % Vstr)
                 D=f_post[Mstr+'/'+Vstr]
@@ -2629,27 +2603,6 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
         if len(groups) > 0 and len(n_rows) > 0 and N < n_rows[0]:
             raise ValueError('copy_hdf5_file: N=%d can only be used for prior files, but %s has the '
                              'group(s) %s' % (N, input_filename, ', '.join(groups)))
-
-    # Check and close any open HDF5 file handles for these files
-    try:
-        # Get all open file objects
-        open_files = list(h5py.h5f.get_obj_ids())
-        for fid in open_files:
-            try:
-                f_temp = h5py.h5i.get_name(fid)
-                if f_temp:
-                    f_temp = f_temp.decode('utf-8') if isinstance(f_temp, bytes) else f_temp
-                    if f_temp == input_filename or f_temp == output_filename:
-                        if showInfo > 0:
-                            print(f'Closing open HDF5 file handle for: {f_temp}')
-                        h5py.h5f.close(fid)
-            except (ValueError, OSError, RuntimeError):
-                # Handle cases where the file ID might be invalid or already closed
-                continue
-    except (ValueError, OSError):
-        # If we can't get file IDs, continue without closing
-        if showInfo > 0:
-            print('Could not check for open HDF5 file handles')
 
     # Open the input file
     if showInfo > 0:
@@ -3310,12 +3263,17 @@ def filter_data(f_data_h5, noise_inflate=None, Ndata_min=None, outlier_std=None,
 
 def hdf5_scan(file_path):
     """
+    [DEPRECATED] Use hdf5_info() instead.
+
     Scans an HDF5 file and prints information about datasets (including their size) and attributes.
 
     Args:
         file_path (str): The path to the HDF5 file.
 
     """
+    import warnings
+    warnings.warn("hdf5_scan() is deprecated and will be removed in a future version. Use hdf5_info() instead.",
+                  DeprecationWarning, stacklevel=2)
     import h5py
     with h5py.File(file_path, 'r') as f:
         def print_info(name, obj):
@@ -3401,65 +3359,6 @@ def download_file(url, download_dir, **kwargs):
         print(f'Downloaded {file_name}')
 
 
-def download_file_old(url, download_dir, **kwargs):
-    """
-    Download a file from a URL to a specified directory (old version).
-
-    :param url: The URL of the file to download.
-    :type url: str
-    :param download_dir: The directory to save the downloaded file.
-    :type download_dir: str
-    :param kwargs: Additional keyword arguments.
-    :return: None
-    """
-    import requests
-    import os
-    showInfo = kwargs.get('showInfo', 0)
-    # Extract the file name from the URL
-    file_name = os.path.basename(url)
-    file_path = os.path.join(download_dir, file_name)
-
-    # Check if the remote file exists
-    head_response = requests.head(url)
-    if head_response.status_code != 200:
-        print(f'File {file_name} does not exist on the remote server. Skipping download.')
-        return
-
-    # Check if the file already exists locally
-    if os.path.exists(file_path):
-        # Get the local file checksum
-        local_checksum = file_checksum(file_path)
-
-        # Download the remote file to a temporary location to compare checksums
-        response = requests.get(url)
-        response.raise_for_status()  # Check if the request was successful
-
-        remote_temp_path = os.path.join(download_dir, f'temp_{file_name}')
-        with open(remote_temp_path, 'wb') as temp_file:
-            temp_file.write(response.content)
-
-        # Get the remote file checksum
-        remote_checksum = file_checksum(remote_temp_path)
-
-        # Compare checksums
-        if local_checksum == remote_checksum:
-            print(f'File {file_name} already exists and is identical. Skipping download.')
-            os.remove(remote_temp_path)
-            return
-        else:
-            print(f'File {file_name} exists but is different. Downloading new version.')
-            os.remove(remote_temp_path)
-
-    # Download and save the file
-    response = requests.get(url)
-    response.raise_for_status()  # Check if the request was successful
-
-    print(f'Downloading {file_name}')
-    with open(file_path, 'wb') as file:
-        file.write(response.content)
-    print(f'Downloaded {file_name}')
-
-
 def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **kwargs):
     """
     Get case data for a specific case.
@@ -3521,10 +3420,8 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('TX07_20231016_2x4_RC20-33.gex')
             
         if (loadAll or loadType=='shapefiles'):            
-            #filelist.append('Begravet dal.zip')
             filelist.append('Begravet dal.shp')
             filelist.append('Begravet dal.shx')
-            #filelist.append('Erosion øvre.zip')
             filelist.append('Erosion øvre.shp')
             filelist.append('Erosion øvre.shx')
             
@@ -3600,16 +3497,16 @@ def get_case_data(case='DAUGAARD', loadAll=False, loadType='', filelist=None, **
             filelist.append('TX07_20231127_2x4x1_RC20_33.gex')
             filelist.append('TX07_20240125_2x4_RC20-33.gex')
 
-        if (loadAll or loadType=='ESBJERG_ALL' or len(filelist)==0):
+        if (loadAll or loadType=='ESBJERG_ALL'):
             filelist.append('ESBJERG_ALL.h5')
             filelist.append('TX07_20230906_2x4_RC20-33.gex')
             filelist.append('README_ESBJERG')
    
-        if (loadAll or loadType=='prior' or len(filelist)==0):
+        if (loadAll or loadType=='prior'):
             filelist.append('prior_Esbjerg_claysand_N2000000_dmax90.h5')
             filelist.append('prior_Esbjerg_piggy_N2000000.h5')
             
-        if (loadAll or loadType=='priordata' or len(filelist)==0):
+        if (loadAll or loadType=='priordata'):
             filelist.append('prior_Esbjerg_piggy_N2000000_TX07_20230906_2x4_RC20-33_Nh280_Nf12.h5')
             filelist.append('prior_Esbjerg_claysand_N2000000_dmax90_TX07_20231016_2x4_RC20-33_Nh280_Nf12.h5')
 
@@ -3911,8 +3808,6 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
 
     # Ensure D_obs is 2D with shape (N_stations, N_channels)
     D_obs = np.atleast_2d(D_obs)
-    #if D_obs.shape[0] == 1 and D_obs.shape[1] > 1:
-    #    D_obs = D_obs.T
 
     if np.size(D_std)==0:
         if np.size(d_std)==0:
@@ -3924,8 +3819,6 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
     else:
         # Ensure D_std is 2D with same shape as D_obs
         D_std = np.atleast_2d(D_std)
-        #if D_std.shape[0] == 1 and D_std.shape[1] > 1:
-        #    D_std = D_std.T
 
     D_str = 'D%d' % id
     ns,nd=D_obs.shape
@@ -4648,7 +4541,6 @@ def check_data(f_data_h5='data.h5', **kwargs):
     # Check which coordinate parameters were provided
     coord_params = ['UTMX', 'UTMY', 'LINE', 'ELEVATION']
     provided_coords = {param: kwargs.get(param, None) for param in coord_params}
-    coords_provided = any(coord is not None for coord in provided_coords.values())
     
     with h5py.File(f_data_h5, 'a') as f:
         # Handle each coordinate dataset
@@ -5167,7 +5059,7 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
 
 
 # Datasets of integrate_rejection with one row per sounding, and its settings
-_POST_SOUNDING_KEYS = ('i_use', 'T', 'T_all', 'EV', 'EV_all', 'EV_post', 'EV_post_mean',
+_POST_SOUNDING_KEYS = ('i_use', 'T', 'T_all', 'EV', 'EV_all',
                        'CHI2', 'CHI2_all', 'N_UNIQUE')
 _POST_SETTINGS = ('id_use', 'autoT', 'T_base', 'per_type_T')
 
@@ -5767,7 +5659,6 @@ def read_usf(file_path: str) -> Dict[str, Any]:
     # Flag to indicate if we're reading data points
     reading_points = False
     # Store data points for current sweep
-    data_points = []
     # Store the dummy value
     dummy_value = None
     
@@ -5826,7 +5717,6 @@ def read_usf(file_path: str) -> Dict[str, Any]:
                 # Start a new sweep
                 current_sweep = {}
                 reading_points = False
-                data_points = []
                 
                 # Extract sweep number
                 sweep_match = re.match(r"/SWEEP_NUMBER:\s*(\d+)", line)
@@ -5929,7 +5819,7 @@ def read_usf(file_path: str) -> Dict[str, Any]:
                             except ValueError:
                                 current_sweep[headers[i]].append(val.strip())
                                 
-                except (ValueError, IndexError, NameError) as e:
+                except (ValueError, IndexError, NameError):
                     # Skip problematic lines
                     pass
     
@@ -5967,38 +5857,10 @@ def read_usf(file_path: str) -> Dict[str, Any]:
     return usf_data
 
 
-def test_read_usf(file_path: str) -> None:
-    """
-    Test function to read a USF file and print some key values.
-    
-    Args:
-        file_path: Path to the USF file
-    """
-    usf = read_usf(file_path)
-    
-    print(f"DUMMY: {usf.get('DUMMY')}")
-    print(f"SWEEPS: {usf.get('SWEEPS')}")
-    
-    for i, sweep in enumerate(usf.get('SWEEP', [])):
-        print(f"\nSWEEP {i}:")
-        print(f"CURRENT: {sweep.get('CURRENT')}")
-        print(f"FREQUENCY: {sweep.get('FREQUENCY')}")
-        print(f"POINTS: {sweep.get('POINTS')}")
-        
-        if 'TIME' in sweep and len(sweep['TIME']) > 0:
-            print(f"First TIME value: {sweep['TIME'][0]}")
-            print(f"First VOLTAGE value: {sweep['VOLTAGE'][0]}")
-            print(f"Number of data points: {len(sweep['TIME'])}")
-            print(f"Data headers: {sweep.get('DATA_HEADERS', [])}")
-    
-
-
-
-    return usf
-
-
 def read_usf_mul(directory: str = ".", ext: str = ".usf") -> List[Dict[str, Any]]:
     """
+    [DEPRECATED] Use read_usf() for each file instead.
+
     Read all USF files in a specified directory and return a list of USF data structures.
     
     Args:
@@ -6012,9 +5874,11 @@ def read_usf_mul(directory: str = ".", ext: str = ".usf") -> List[Dict[str, Any]
             - List[Dict[str, Any]]: List of USF data structures, each representing a single USF file
 
     """
+    import warnings
+    warnings.warn("read_usf_mul() is deprecated and will be removed in a future version. Use read_usf() for each file instead.",
+                  DeprecationWarning, stacklevel=2)
     import os
     import glob
-    from typing import List, Dict, Any
 
     # Make sure the extension starts with a period
     if not ext.startswith('.'):

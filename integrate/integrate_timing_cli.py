@@ -18,12 +18,12 @@ import matplotlib.pyplot as plt
 try:
     # Try relative import first (when run as module)
     from . import integrate as ig
-    from .integrate import timing_compute, timing_plot, allocate_large_page
+    from .integrate import timing_compute, timing_plot
 except ImportError:
     try:
         # Try absolute import (when run directly)
         import integrate as ig
-        from integrate import timing_compute, timing_plot, allocate_large_page
+        from integrate import timing_compute, timing_plot
     except ImportError:
         print("Error: Could not import integrate module. Please ensure it is properly installed.")
         import sys

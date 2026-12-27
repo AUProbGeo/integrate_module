@@ -10,7 +10,6 @@ import sys
 import time
 import types
 from functools import partial
-from multiprocessing import Pool, get_context
 
 import h5py
 import numpy as np
@@ -102,6 +101,7 @@ def forward_gaaem(C=np.array(()),
     from gatdaem1d import TDAEMSystem; # loads the DLL!!
     import integrate as ig
     from integrate.integrate import _report_progress
+    from integrate.integrate_io import _read_gex_any
     import time 
     from tqdm import tqdm
 
@@ -127,13 +127,7 @@ def forward_gaaem(C=np.array(()),
     if isinstance(file_gex, dict):
         GEX, file_gex = file_gex, ''
     if len(GEX)==0 and len(file_gex)>0:
-        # Try legacy read_gex first, fallback to read_gex_workbench if needed
-        try:
-            GEX = ig.read_gex(file_gex)
-        except (ValueError, KeyError) as e:
-            if showInfo > 0:
-                print(f"Legacy read_gex() failed ({type(e).__name__}), trying read_gex_workbench()...")
-            GEX = ig.read_gex_workbench(file_gex, showInfo=showInfo)
+        GEX = _read_gex_any(file_gex, (ig.read_gex, ig.read_gex_workbench), showInfo)
     if len(stmfiles)==0:
         if len(GEX)==0:
             raise ValueError('forward_gaaem: no GEX (file_gex or GEX) and no STM files (stmfiles) given')
@@ -243,7 +237,6 @@ def forward_gaaem(C=np.array(()),
                 print('Using tx_height=%f' % tx_height[i])
             G = Geometry(tx_height=float(tx_height[i]), txrx_dx = txrx_dx, txrx_dy = txrx_dy, txrx_dz = txrx_dz)
     
-        #doCompress=True
         if doCompress:
             i_change=np.where(np.diff(conductivity) != 0 )[0]+1
             n_change = len(i_change)
@@ -256,7 +249,6 @@ def forward_gaaem(C=np.array(()),
                 else:   
                     i1=i_change[il-1]
                     i2=i_change[il]
-                    #print("i1: %d, i2: %d" % (i1, i2))
                     thickness_compress[il]=np.sum(thickness[i1:i2]) 
             E = Earth(conductivity_compress,thickness_compress)
         else:   
@@ -271,14 +263,6 @@ def forward_gaaem(C=np.array(()),
 
         D[i] = d    
 
-        '''
-        fm_lm = S_LM.forwardmodel(G,E)
-        fm_hm = S_HM.forwardmodel(G,E)
-        # combine -fm_lm.SZ and -fm_hm.SZ
-        d = np.concatenate((-fm_lm.SZ,-fm_hm.SZ))
-        d_ref = D[i]
-        '''
-        
     t2=time.time()
     if showtime:
         print("Time = %4.1fms per model and %d model tests" % (1000*(t2-t1)/nd, nd))
@@ -327,20 +311,6 @@ def forward_gaaem_chunk(C_chunk, tx_height_chunk, thickness, stmfiles, file_gex,
                         **kwargs)
 
 # %% PRIOR DATA GENERATORS
-
-# Add this function to check current handle count (Windows only)
-def get_process_handle_count():
-    """
-    Return the number of handles used by the current process (Windows only).
-    
-    Returns
-    -------
-    int
-        The number of handles used by the current process.
-    """
-    import psutil
-    import os
-    return psutil.Process(os.getpid()).num_handles()
 
 def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorCopy=True, im=1, id=1, im_height=0, Nhank=280, Nfreq=12, is_log=False, parallel=True, force_replace=False, f_prior_data_h5='', randomize=True, **kwargs):
     """
@@ -420,7 +390,6 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
     """
     import integrate as ig
     from integrate.integrate import _report_progress
-    import os
     t0_compute = time.time()   # stored as /D{id} attr compute_time
     # Safety guard: if somehow called from a worker process, do nothing.
     if multiprocessing.current_process().name != 'MainProcess':
@@ -552,14 +521,12 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
     else:
 
         # Make sure STM files are only written once!!! (need for multihreading)
-        # D = ig.forward_gaaem(C=C[0:1,:], thickness=thickness, file_gex=file_gex, Nhank=Nhank, Nfreq=Nfreq, parallel=False, **kwargs)
         if stmfiles is None or len(stmfiles)==0:
             stmfiles, GEX = ig.gex_to_stm(file_gex, Nhank=Nhank, Nfreq=Nfreq, **kwargs)
             check_no_system_response(system_response_channels(GEX), 'GA-AEM')
 
         # Parallel
         if Ncpu < 1 :
-            #Ncpu =  int(multiprocessing.cpu_count()/2)
             Ncpu =  int(multiprocessing.cpu_count())
         if (showInfo>-1):
             print("prior_data_gaaem: Using %d parallel threads." % (Ncpu))
@@ -582,7 +549,6 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
             tx_height_chunks = [np.array(())]*n_chunks
 
 
-        import os
 
         # 3: Compute the chunks in parallel
         forward_gaaem_chunk_partial = partial(forward_gaaem_chunk, thickness=thickness, stmfiles=stmfiles, file_gex=file_gex, Nhank=Nhank, Nfreq=Nfreq, is_log=is_log, **kwargs)
@@ -631,14 +597,6 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
 
   
         D = np.concatenate(D_chunks)
-
-        if os.name == 'nt':
-            # Log handle count after pool is closed
-            handle_count_after = get_process_handle_count()
-            #   print(f"Handle count after pool: {handle_count_after}")
-
-
-        # D = ig.forward_gaaem(C=C, thickness=thickness, file_gex=file_gex, Nhank=Nhank, Nfreq=Nfreq, parallel=parallel, **kwargs)
 
     t2 = time.time()
     t_elapsed = t2 - t1
