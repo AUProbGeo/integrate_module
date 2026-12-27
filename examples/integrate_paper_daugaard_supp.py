@@ -17,6 +17,14 @@ from scipy.ndimage import maximum_filter1d
 
 plt.ion()
 hardcopy = True
+
+# Not part of ig.get_case_data: computed with integrate_paper_daugaard_multi.py
+for f in ['post_PRIOR_TX07_20231016_2x4_RC20-33_Nh280_Nf12_Nuse1000000_inflateNoise2_main.h5',
+          'post_PRIOR_TX07_20231016_2x4_RC20-33_Nh280_Nf12_Nuse100000_inflateNoise1_main.h5']:
+    if not os.path.exists(f):
+        raise FileNotFoundError('%s is missing. It is not part of the case data: '
+                                'compute it with integrate_paper_daugaard_multi.py' % f)
+
 fontsize = 16
 # %% [markdown]
 # # Get some data
@@ -133,12 +141,18 @@ for f_xyz in f_xyz_list:
 
     #% Write LSQ results into output HDF5
     with h5py.File(f_lsq_h5, 'a') as f:
-        for key in ['/M1/LogMean', '/M1/Mean', '/M1/Std']:
+        # The file is a copy of the INTEGRATE posterior: replace every statistic that
+        # plot_profile can read. The LSQ result is one model, so all averages are equal.
+        # rho_std is a factor (1 = perfectly resolved).
+        for key in ['/M1/Mean', '/M1/LogMean', '/M1/Median', '/M1/HarmonicMean', '/M1/Std', '/M1/LogStd']:
             if key in f:
                 del f[key]
-        f['/M1/Mean']    = M1_mean
-        f['/M1/LogMean'] = np.log10(M1_mean)
-        f['/M1/Std']     = np.log10(M1_std)
+        f['/M1/Mean']         = M1_mean
+        f['/M1/Median']       = M1_mean
+        f['/M1/HarmonicMean'] = M1_mean
+        f['/M1/LogMean']      = np.log10(M1_mean)
+        f['/M1/Std']          = M1_mean * np.log(M1_std)  # approximate std [ohm-m]
+        f['/M1/LogStd']       = np.log10(M1_std)          # std of log10(rho)
 
     #% Plot profiles
     ig.plot_profile(f_lsq_h5,  ii=id_line, gap_threshold=50, xaxis='y', fontsize = fontsize, panels=['mean'],             im=1, hardcopy=hardcopy)
@@ -192,7 +206,7 @@ plt.gcf().savefig('%s_prior_M3_median.png' % f_base, dpi=300)
 #plt.plot(X[i_plot], Y[i_plot], 'ko', markersize=30, label='Profile Point')
 #plt.show()
 #% Plot the median 
-cmap_disc = plt.cm.get_cmap('seismic_r', 8)
+cmap_disc = plt.get_cmap('seismic_r', 8)
 norm_disc = plt.matplotlib.colors.BoundaryNorm(np.arange(0.5, 9.5), 8)
 ig.plot_feature_2d(f_post_h5, key='Median', im=3, uselog=False, cmap=cmap_disc, norm=norm_disc, s=2)
 #plt.plot(X[id_line],Y[id_line],'k.', markersize=1.1, label='Survey Points')

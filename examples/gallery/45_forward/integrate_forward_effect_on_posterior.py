@@ -8,7 +8,7 @@ backends, using the same prior realizations, and compares the results:
 
 * ``anemone`` on a CUDA GPU (skipped if no GPU is available)
 * ``anemone`` on the CPU
-* ``ga-aem``
+* ``ga-aem`` (required)
 * ``simpeg`` (skipped if SimPEG is not installed)
 
 ``ga-aem`` is used as the reference. The example compares the forward
@@ -18,6 +18,9 @@ temperature of the posteriors, and the resulting resistivity profiles.
 # %%
 import integrate as ig
 hardcopy = True
+
+if not ig.em_forward_available('ga-aem'):
+    raise ImportError('This example uses GA-AEM as the reference, and it is not installed')
 import matplotlib.pyplot as plt
 import numpy as np
 import time
@@ -212,6 +215,8 @@ rps_gaaem = N_gaaem/t_gaaem
 t0=time.time()
 rps_simpeg = None
 try:
+    if not ig.em_forward_available('simpeg'):  # else another backend is used, with only a warning
+        raise ImportError('SimPEG is not installed')
     f_prior_data_h5_simpeg = ig.prior_data_em(f_prior_h5, file_gex,
                                     doMakePriorCopy=True,
                                     randomize=False, # copy the FIRST N models, so all files share them

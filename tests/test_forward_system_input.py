@@ -47,7 +47,7 @@ def test_single_model_and_log(file_gex, method):
 @pytest.mark.parametrize("parallel", [False, True])
 def test_prior_data_gaaem_log(file_gex, parallel):
     _need("ga-aem")
-    ig.save_prior_model("PRIOR.h5", M, im=1, z=np.array([0.0, 10.0, 30.0]), x=np.array([0.0, 10.0, 30.0]), showInfo=-1)
+    ig.save_prior_model("PRIOR.h5", M, im=1, x=np.array([0.0, 10.0, 30.0]), showInfo=-1)
     D = []
     for is_log in (False, True):
         f = ig.prior_data_gaaem("PRIOR.h5", file_gex, is_log=is_log, parallel=parallel, Ncpu=3,
@@ -97,7 +97,7 @@ def test_low_flight_heights_are_not_rounded_to_the_ground(file_gex):
 # --- checks before the computation, attributes and progress ---------------------
 
 def _save_prior():
-    ig.save_prior_model("PRIOR.h5", M, im=1, z=np.array([0.0, 10.0, 30.0]), x=np.array([0.0, 10.0, 30.0]), showInfo=-1)
+    ig.save_prior_model("PRIOR.h5", M, im=1, x=np.array([0.0, 10.0, 30.0]), showInfo=-1)
 
 
 @pytest.mark.parametrize("method", METHODS + ["simpeg"])

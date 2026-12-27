@@ -346,7 +346,10 @@ plt.show()
 # %%
 # Plot again with prior class names and colours (if the prior file is available)
 import glob
-prior_candidates = sorted(glob.glob('daugaard_merged_prior_N*.h5'))
+import re
+prior_candidates = [f for folder in ('', '../20_workflow/')
+                    for f in glob.glob(folder + 'daugaard_merged_prior_N*.h5')]
+prior_candidates.sort(key=lambda f: int(re.search(r'_prior_N(\d+)', f).group(1)))
 if prior_candidates:
     f_prior_h5_12 = prior_candidates[-1]
     print("Using prior for class labels: %s" % f_prior_h5_12)
@@ -381,9 +384,9 @@ else:
 # 3. Spatially extrapolates the point observation across the survey grid
 #    using a distance-based temperature weighting:
 #
-#    - Within ``range_data`` metres: observation strength = 1 (full weight).
-#    - Beyond ``range_xyz`` metres: weight approaches zero (observation ignored).
-#    - Between ``range_data`` and ``range_xyz``: smooth Gaussian fade-out.
+#    - ``range_xyz`` [m]: the weight falls off with the distance to the borehole.
+#    - ``range_data``: the weight falls off with the difference between the tTEM data
+#      of the sounding and those next to the borehole (in units of the data noise).
 #
 # 4. Saves the gridded observation as a new dataset in the data HDF5 file
 #    and returns its ID so it can be referenced in ``ig.integrate_rejection()``.
@@ -401,10 +404,10 @@ else:
 #      - Index of discrete model in prior (e.g. ``/M2``)
 #    * - ``range_data``
 #      - 2
-#      - Inner radius (m): full observation strength
+#      - Range in data similarity (not a distance)
 #    * - ``range_xyz``
 #      - 300
-#      - Outer radius (m): weight drops to ~0 beyond this
+#      - Range in distance (m)
 #    * - ``doPlot``
 #      - False
 #      - Plot spatial weight maps for inspection
@@ -452,8 +455,6 @@ ig.copy_hdf5_file(f_data_old_h5, f_data_h5)
 #   f_prior_h5 = ig.prior_data_em(f_prior_h5, file_gex, doMakePriorCopy=False)
 #
 # Here we assume the prior already exists (produced by integrate_workflow.py):
-import glob
-prior_candidates = sorted(glob.glob('daugaard_merged_prior_N*.h5'))
 if prior_candidates:
     f_prior_h5 = prior_candidates[-1]   # pick the largest N available
     print("Using existing prior: %s" % f_prior_h5)
@@ -492,8 +493,8 @@ plt.show()
 
 # %%
 im_prior   = 2    # Lithology model index (corresponds to /M2 in the prior HDF5)
-range_data = 4    # Inner radius (m): full observation strength out to this distance
-range_xyz  = 300  # Outer radius (m): weight fades to ~0 at this distance
+range_data = 4    # Range in data similarity (not a distance)
+range_xyz  = 300  # Range in distance (m)
 
 id_borehole_list = []
 for BH in BHOLES:

@@ -1,6 +1,6 @@
 """
-Variable flight height: anemone, GA-AEM and SimPEG
-==================================================
+Variable flight height (Diamond SkyTEM): anemone, GA-AEM and SimPEG
+===================================================================
 
 An airborne EM system flies at a different height above ground at every
 sounding, and the flight height has a large effect on the early gates. This

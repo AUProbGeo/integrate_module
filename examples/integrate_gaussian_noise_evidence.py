@@ -3,21 +3,21 @@
 # # Evidence-based comparison of assumed noise levels
 #
 # Uses the same 3-layer reference model/data as `integrate_gaussian_noise.py`.
-# The SAME observed data (one noise realization) is then inverted 4 times,
+# The SAME observed data (one noise realization) is then inverted 9 times,
 # each time assuming a different -- but still uncorrelated Gaussian --
 # noise level:
 #
-#     noise_scale = [0.5, 1, 2, 4]  x  the "true" noise std used to
+#     noise_scale = [0.4, 0.6, 0.8, 1, 1.5, 2, 4, 8, 16]  x  the "true" noise std used to
 #                                      generate the data
 #
-# Each of the 4 assumed-noise inversions is repeated with
+# Each of the 9 assumed-noise inversions is repeated with
 # `normalize_likelihood=False` and `normalize_likelihood=True` (default).
 # The Bayesian evidence (`EV`) is then plotted along the profile for all
-# 8 cases.
+# 18 cases.
 #
 # The point: without the Gaussian normalization constant, `EV` is only
 # comparable *within* a single noise assumption (same std at every prior
-# sample of a given data point) -- it is NOT comparable *across* the 4
+# sample of a given data point) -- it is NOT comparable *across* the 9
 # noise-scale cases, because the missing normalization constant itself
 # depends on the assumed std. `normalize_likelihood=True` fixes this, so
 # EV becomes a fair way to ask "which of these assumed noise levels is
@@ -59,7 +59,7 @@ thickness = np.diff(z_ref)
 file_gex = ig.get_case_data(case='DAUGAARD', filelist=['TX07_20231016_2x4_RC20-33.gex'])[0]
 
 # Compute the noise-free reference data
-D_ref = ig.forward_gaaem(C=1./M_ref, thickness=thickness, file_gex=file_gex)
+D_ref = ig.forward_em(M_ref, thickness=thickness, file_gex=file_gex)
 
 # %% [markdown]
 # ### Plot the reference model and data
@@ -111,7 +111,7 @@ ig.plot_prior_stats(f_prior_h5)
 # ## Observed data: one noise realization, several assumed noise levels
 #
 # `D_obs` is generated ONCE using a 3% relative noise level (the "true"
-# noise). It is then inverted 4 times, each time assuming a *different*
+# noise). It is then inverted 9 times, each time assuming a *different*
 # uncorrelated Gaussian noise level -- scaled by `noise_scale` relative to
 # the true noise -- to mimic not knowing the true noise level precisely.
 

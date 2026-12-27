@@ -131,3 +131,16 @@ These calls printed a message, or nothing, and continued. They now raise an exce
 | P54 | `plot_posterior_cumulative_thickness(property='relstd')` was labelled in metres. | Labelled as a relative standard deviation. |
 
 `i1`/`i2` (P51), return values and `plt.show()` (P53) are unchanged.
+
+## Examples
+
+| ID | Example | Change |
+|---|---|---|
+| X1 | 7 examples with noise inflation | The GEX file name is stored in the new data file (`f_gex=`; `file_gex=` was ignored). |
+| X2 | `integrate_daugaard_multi_prior.py` | Compares the valley prior with the standard prior. It compared two halves of the valley prior. |
+| X3 | `integrate_paper_daugaard_supp.py` | The WorkBench profiles show the WorkBench standard deviation. They showed the one from INTEGRATE. |
+| X4 | Sdr. Felding (two) and Daugaard with two priors | Overburden is the thickness above the first raw material, not all other material, so the volumes are smaller. |
+| X17 | `integrate_query.py` | Clay is class 4. Class 2 is sand. |
+| X54 | The two Daugaard raw-material examples | The classes come from an LLM only if `useLLM = True`, not whenever an API key is set. |
+| X55 | Daugaard with two priors | Only the tTEM data are annealed, as in the other raw-material examples. |
+| - | `integrate_synthetic_case.py` | The Std panel shows the standard deviation of log10(resistivity), which its colour scale is made for. |

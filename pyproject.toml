@@ -53,7 +53,6 @@ ml = [
 ]
 examples = [
     "geopandas",
-    "shapely",
 ]
 docs = [
     "sphinx",
@@ -64,11 +63,6 @@ docs = [
 jax-cuda = [
     "jax[cuda13]",
 ]
-#simpeg = [
-#    # local checkout until pinned to a release (needs simpeg >= 0.22)
-#    "simpeg @ file:///home/tmeha/PROGRAMMING/simpeg",
-#]
-
 
 [project.urls]
 Homepage = "https://github.com/AUProbGeo/integrate_module"

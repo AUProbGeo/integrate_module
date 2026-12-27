@@ -140,7 +140,7 @@ def test_requires_height(syn):
 
 
 def test_nbins1_matches_manual_workflow(syn, tmp_path):
-    """Nbins=1 is the one-prior workflow of marokko_inversion.py."""
+    """Nbins=1 is the same as the workflow with one prior."""
     seed = 3
     np.random.seed(11)
     f_post = ig.integrate_rejection_em_height(

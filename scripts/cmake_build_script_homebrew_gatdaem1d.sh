@@ -53,5 +53,4 @@ cd $INSTALL_DIR/python
 pip install -e .
 
 ## Test the installation
-python $INSTALL_DIR/python/example
-s/skytem_example.py
+python $INSTALL_DIR/python/examples/skytem_example.py

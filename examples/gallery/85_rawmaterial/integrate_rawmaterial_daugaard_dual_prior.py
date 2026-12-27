@@ -1,6 +1,6 @@
 """
-Daugaard: probabilistic raw-material assessment with INTEGRATE
-==============================================================
+Daugaard: raw-material assessment with two geological scenarios
+===============================================================
 
 GEUS previously assessed raw-material (sand/gravel) potential at three
 target sub-areas in Daugaard ("Delområde 1/2/3") using a **sequential,
@@ -34,22 +34,19 @@ Voronoi-cell area around each sounding. Part B is purely about the
 probabilistic result and ends with a bar chart of the grown region's
 raw-material volume.
 
-**Part C -- Comparison to Mette's original estimate.**
-Everything involving Mette's hand-drawn target polygons lives here: their
+**Part C -- Comparison to the GEUS estimate.**
+Everything involving the hand-drawn target polygons lives here: their
 own low/median/high volumes, and the region-vs-polygon comparison next to
 the single-number estimates from the old sequential/deterministic
 assessment.
 
-One important caveat, from GEUS's own notes on the old assessment (see
-``ReferenceProjects/EmailFromMette.md``): the deterministic raw-material
-estimate was **capped at the depth documented by raw-material boreholes**,
+One important caveat: the deterministic raw-material estimate from GEUS was **capped at the depth documented by raw-material boreholes**,
 even where the tTEM inversion suggested raw material could extend deeper.
 The probabilistic estimate here is *not* capped this way, so a meaningfully
 larger estimate is expected -- a genuine methodological difference, not an
 error in either approach.
 
-Run this notebook from within the ``examples/`` directory (as with the other
-INTEGRATE examples) so that the case data downloads and the
+Run this script from within its own directory, so that the case data downloads and the
 ``integrate_rawmaterial_utils`` helper module are found correctly.
 """
 # %%
@@ -84,7 +81,7 @@ import integrate_rawmaterial_utils as rmu
 
 hardcopy = True
 
-# Choose the forward model (the default is ga-aem)
+# Choose the forward model (the default is anemone)
 os.environ["EM_FORWARD_METHOD"] = "anemone"
 os.environ["EM_FORWARD_DEVICE"] = "cuda"
 #os.environ["EM_FORWARD_DEVICE"] = "cpu"
@@ -181,7 +178,7 @@ if inflateNoise != 0:
         D = ig.load_data(f_data_src_h5)
         ig.copy_hdf5_file(f_data_src_h5, f_data_h5)
         ig.save_data_gaussian(D['d_obs'][0], D_std=D['d_std'][0] * inflateNoise,
-                              f_data_h5=f_data_h5, file_gex=file_gex)
+                              f_data_h5=f_data_h5, f_gex=file_gex)
 
 ig.plot_data(f_data_h5, hardcopy=hardcopy)
 plt.show()
@@ -190,7 +187,7 @@ plt.show()
 # 1b. Target-area polygons and the west-to-east profile line
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 #
-# The Daugaard focus-area shapefile (the areas Mette selected from the
+# The Daugaard focus-area shapefile (the areas GEUS selected from the
 # deterministic interpretation) has an almost-empty attribute table, so the 3
 # Delområder are matched to their names by polygon area, which is reported
 # (and matches exactly) in the old-approach PowerPoint. The polygons are
@@ -570,7 +567,8 @@ if not os.path.exists(f_post_h5):
     ig.integrate_rejection(
         f_prior_data_bh_h5, f_data_h5, f_post_h5=f_post_h5,
         N_use=N_use, id_use=id_use, nr=1000, T_N_above=50, T_P_acc_level=0.2,
-        autoT=1, showInfo=1, updatePostStat=True,
+        autoT=[1] + [0]*len(id_borehole_list),   # anneal only the tTEM data
+        showInfo=1, updatePostStat=True,
         backend ='numpy')
 
     id_use = [1]
@@ -659,13 +657,10 @@ ig.plot_data_prior(f_prior_data_bh_h5, f_data_h5, hardcopy=hardcopy)
 
 # %%
 # %%
-useLLM = False
-if 'ANTHROPIC_API_KEY' in os.environ:
-    useLLM = True
+useLLM = False  # True: let an LLM choose the classes (needs ANTHROPIC_API_KEY; the volumes may then change)
 if useLLM:
-    #os.environ['ANTHROPIC_API_KEY']='sk-ant-XXXXX'
     query_raw, interp_raw, prompt_raw = ig.query_from_text(
-        'What is the probbability that the cumulative thickness af raw materials (any sand and gravel) is greater than 10 m within the top 30 m, and where the oberburden (the top layer of non-raw material) is no more than 3 meters thick?', 
+        'What is the probability that the cumulative thickness of raw materials (any sand and gravel) is greater than 10 m within the top 30 m, and where the overburden (the top layer of non-raw material) is no more than 3 meters thick?', 
         f_prior_h5=f_prior_h5, 
         api_key=os.environ.get('ANTHROPIC_API_KEY'))
 else:
@@ -785,7 +780,7 @@ for icenter in range(len(POS_CENTER)):
     CELL_SIZE   = 5.0     # m; raster resolution for the polygon-clipped cell areas used in B9
 
 
-    # Grow the region at the single highest-P_raw sounding. `AREA` (idx / mask /
+    # Grow the region from the sounding closest to (X_center, Y_center). `AREA` (idx / mask /
     # polygon / vor / neighbors / cells / cell_area / boundary / good / ...) is
     # used directly everywhere below, including in B9.
     AREA = ig.find_coherent_area(X, Y, P_raw, P_MIN, max_area_m2=MAX_AREA_M2,
@@ -829,7 +824,7 @@ for icenter in range(len(POS_CENTER)):
 # ---- A. one percentile query per quantity (run ONCE, shared by every AREA) -
 PCT = [5, 50, 95]      # -> low / median / high
 
-query_overburden   = {"im": 2, "classes": fine_classes, "thickness_mode": "cumulative", "depth_min": 0.0}
+query_overburden   = {"im": 2, "classes": fine_classes, "thickness_mode": "from_surface", "depth_min": 0.0}
 query_raw_material = {"im": 2, "classes": raw_classes,  "thickness_mode": "cumulative", "depth_min": 0.0}
 
 t_query2_start = time.time()
@@ -869,7 +864,7 @@ for iarea, AREA in enumerate(AREA_LIST):
     plt.show()
 
 # ---- C. raw-material volume, one bar per grown area ----------------------------
-# Purely probabilistic -- comparison to Mette's polygons is in Part C.
+# Purely probabilistic -- comparison to the GEUS polygons is in Part C.
 Vg = np.vstack(V_raw_material_list)
 xg = np.arange(len(AREA_LIST))
 fig, ax = plt.subplots(figsize=(3 + 1.5 * len(AREA_LIST), 5))
@@ -885,14 +880,14 @@ plt.show()
 
 
 # %%
-# Part C -- Comparison to Mette's original (deterministic) estimate
-# -----------------------------------------------------------------
+# Part C -- Comparison to the GEUS (deterministic) estimate
+# ---------------------------------------------------------
 #
-# Everything that involves Mette's hand-drawn target polygons lives here --
+# Everything that involves the hand-drawn target polygons lives here --
 # Part B is about the probabilistic result only. Per-polygon low / median /
 # high volumes reuse the same ``ig.region_volumes(pct, area)`` helper and the
 # ``pct_*`` arrays queried in B9, on an AREA-like dict built from the
-# per-sounding area inside each of Mette's polygons (rasterized at
+# per-sounding area inside each of the GEUS polygons (rasterized at
 # ``CELL_SIZE`` resolution via ``rmu.compute_point_footprint_area``). Reference
 # numbers are transcribed from
 # ``ReferenceProjects/Sdr Felding og Daugard til Integrate.pptx``
@@ -900,11 +895,11 @@ plt.show()
 #
 # The grown region is no longer a single area: every area in ``AREA_LIST``
 # (grown from its own centre in B8) is carried through the comparison, so
-# C2's bar chart shows one bar per grown area alongside one per Mette
+# C2's bar chart shows one bar per grown area alongside one per GEUS
 # polygon, and C3 overlays both sets on the Voronoi tessellation.
 
 # %%
-# C1. Low / median / high volumes for each of Mette's target polygons.
+# C1. Low / median / high volumes for each of the GEUS target polygons.
 prob_results = {}
 for name, polygon in polygons.items():
     footprint_area = rmu.compute_point_footprint_area(X, Y, polygon, cell_size=CELL_SIZE)
@@ -915,7 +910,7 @@ for name, polygon in polygons.items():
     print("%-15s raw material PCT%s = %s m^3" % (name, PCT, np.round(prob_results[name]['raw_material']).astype(int)))
 
 # %%
-# C2. Raw-material volume, every grown area vs. Mette's polygons (bar = P50,
+# C2. Raw-material volume, every grown area vs. the GEUS polygons (bar = P50,
 # whiskers = P5-P95), then the side-by-side tables from `rmu.compare_to_reference`.
 names = AREA_NAMES + list(prob_results)
 V = np.vstack(V_raw_material_list + [prob_results[n]['raw_material'] for n in prob_results])
@@ -933,7 +928,7 @@ if hardcopy:
 plt.show()
 
 # %%
-# C3. Voronoi overview: cells coloured by P_raw, with Mette's target polygons
+# C3. Voronoi overview: cells coloured by P_raw, with the GEUS target polygons
 # (shades of blue, thin solid lines) and the grown areas (black->light-grey,
 # thicker solid lines) drawn on top. The Voronoi scaffold (cells / edge filter
 # / survey outline) is identical for every AREA, so AREA_LIST[0] is the backdrop.
@@ -951,19 +946,19 @@ for i, AREA in enumerate(AREA_LIST):
     ax.plot(AREA['X_center'], AREA['Y_center'], marker='o', color=shade,
             ms=12, mec='k', zorder=5)
 
-mette_blues = [plt.cm.Blues(0.45 + 0.5 * (i / max(len(polygons) - 1, 1)))
+geus_blues = [plt.cm.Blues(0.45 + 0.5 * (i / max(len(polygons) - 1, 1)))
                for i in range(len(polygons))]
 for i, (name, polygon) in enumerate(polygons.items()):
-    ax.plot(*polygon.exterior.xy, color=mette_blues[i], lw=1.0, zorder=4,
-            label="Mette: %s" % name)
+    ax.plot(*polygon.exterior.xy, color=geus_blues[i], lw=1.0, zorder=4,
+            label="GEUS: %s" % name)
 
 ax.set_xlabel('UTM X (m)')
 ax.set_ylabel('UTM Y (m)')
-ax.set_title("Voronoi cells (P_raw) -- Mette's polygons vs. the grown areas")
+ax.set_title("Voronoi cells (P_raw) -- GEUS polygons vs. the grown areas")
 fig.colorbar(mappable, ax=ax, label='P_raw')
 ax.legend(fontsize=8, loc='best')
 if hardcopy:
-    fig.savefig(PREFIX + 'daugaard_voronoi_areas_vs_mette' + SUFFIX_B + '.png', dpi=200, bbox_inches='tight')
+    fig.savefig(PREFIX + 'daugaard_voronoi_areas_vs_geus' + SUFFIX_B + '.png', dpi=200, bbox_inches='tight')
 plt.show()
 
 DAUGAARD_REFERENCE = {
@@ -988,8 +983,7 @@ rmu.compare_to_reference(prob_results, DAUGAARD_REFERENCE, quantities=('overburd
 # estimate, but how confident that estimate is, sub-area by sub-area.
 #
 # If the probabilistic median raw-material volume is noticeably larger than
-# the old deterministic estimate, recall the caveat from GEUS's notes on the
-# old assessment (``ReferenceProjects/EmailFromMette.md``): the deterministic
+# the old deterministic estimate, recall the caveat above: the deterministic
 # estimate was capped at the depth documented by raw-material boreholes, even
 # where the tTEM inversion suggested raw material could extend deeper. The
 # probabilistic model is not capped this way, so part of any gap reflects

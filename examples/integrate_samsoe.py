@@ -26,7 +26,7 @@ hardcopy = True
 F_XYZ = '20260501_PROTECT_Samsoe_SkyTEM_2Hz.XYZ'
 F_GEX = '20251114_DEN_Diamond_Samsoe_PROTECT_SR.gex'  # 2-point dummy waveform
 F_SR2 = '20251114_DEN_Diamond_Samsoe_PROTECT_SR.sr2'  # system response
-# Forward method: only 'anemone' reads the GEX + SR2 pair (gaaem and simpeg do not)
+# Forward method: 'anemone' reads the GEX + SR2 pair; for the others they are combined into one GEX
 METHOD = 'anemone'
 #METHOD = 'ga-aem'
 #METHOD = 'simpeg'
@@ -104,8 +104,8 @@ ig.plot_prior_stats(f_prior_h5, hardcopy=hardcopy)
 # 2\. Forward-model the prior data (PRIOR_DATA.h5)
 # ------------------------------------------------
 #
-# anemone is the only forward model that reads the GEX + SR2 pair.
-# ``im_height=4`` tells anemone to use M4 as the flight height.
+# The system response in the SR2 file is used by all forward models.
+# ``im_height=4`` means: use M4 as the flight height.
 
 # %%
 # earlier +/- transmitter pulses (375 Hz); without them the last gates are ~5 % too high

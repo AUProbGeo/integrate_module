@@ -46,7 +46,7 @@ f_data_h5 = 'DAUGAARD_AVG_test.h5'
 os.system('cp DAUGAARD_AVG.h5 %s' % (f_data_h5))
 
 # Update and increase noise assumption
-# Read 'D1/d_std' from f_data_h5, increase it by 100% and write it back to f_data_h5
+# Read 'D1/d_std' from f_data_h5, increase it by a factor of 10 and write it back to f_data_h5
 with h5py.File(f_data_h5, 'a') as f:
     print(f['D1'].keys())
     d_std = f['D1/d_std'][:]

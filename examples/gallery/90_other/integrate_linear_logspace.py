@@ -79,7 +79,7 @@ print('%s is used to hold prior realizations' % (f_prior_h5))
 # 1b. Then, a corresponding sample of $\rho(\mathbf{d})$, will be generated
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 #
-# Then the prior data, corresponding to the prior model parameters, are computed, using the GA-AEM code and the GEX file (from the DATA).
+# Then the prior data, corresponding to the prior model parameters, are computed, using the EM forward model and the GEX file (from the DATA).
 
 # %%
 # Compute prior data in linear space

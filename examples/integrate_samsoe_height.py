@@ -58,14 +58,13 @@ F_SR2 = '20251114_DEN_Diamond_Samsoe_PROTECT_SR.sr2'  # system response
 #F_INV_XYZ = '20260501_PROTECT_Samsoe_SkyTEM_2Hz.XYZ'
 
 
-# EM forward model: only 'anemone' reads the GEX + SR2 pair (gaaem and simpeg do not)
+# EM forward model: 'anemone' reads the GEX + SR2 pair; for the others they are combined into one GEX
 METHOD = 'anemone'
 #METHOD = 'ga-aem'
 #METHOD = 'simpeg'
 RESCALE_HEIGHT = True  # anemone: one setup rescaled to each model's flight height
 # Earlier +/- transmitter pulses (375 Hz; survey report "Modelling Pulse
-# Repetition"). Without them the last gates are ~5 % too high; 1 is enough
-# (see integrate_samsoe_check_forward.py).
+# Repetition"). Without them the last gates are ~5 % too high; 1 is enough.
 N_PREVIOUS_PULSES = 1
 
 # Number of prior realizations (per flight-height interval)

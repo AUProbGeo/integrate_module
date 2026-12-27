@@ -12,9 +12,7 @@ each of the available EM forward backends, and compares them:
 It prints the run time for each backend and plots the forward response of
 the first 9 prior realizations, with all backends overlaid in each panel.
 
-All backends in the ``method``/``device`` lists below must be installed (and
-a CUDA GPU must be available for ``device='cuda'``); edit the lists to
-compare a subset.
+Backends that are not installed, and CUDA if there is no GPU, are skipped.
 """
 # %%
 import integrate as ig
@@ -45,8 +43,22 @@ f_prior_h5 = ig.prior_model_layered(N=N,lay_dist='uniform', NLAY_min=8, NLAY_max
 
 method = ['ga-aem','simpeg','anemone','anemone']
 device = ['cpu','cpu','cpu','cuda']
-#method = ['anemone']
-#device = ['cuda']
+
+def available(m, d):
+    if not ig.em_forward_available(m):
+        return False
+    if d == 'cuda':
+        import torch
+        return torch.cuda.is_available()
+    return True
+
+# A missing backend would otherwise be replaced by another one, with only a warning
+use = [available(m, d) for m, d in zip(method, device)]
+for m, d, u in zip(method, device, use):
+    if not u:
+        print('%s (%s) is not available: skipped' % (m, d))
+method = [m for m, u in zip(method, use) if u]
+device = [d for d, u in zip(device, use) if u]
 
 t_run = []
 D_all = []
@@ -98,9 +110,9 @@ plt.savefig('tiny_forward_compare_N%d.png' % N)
 plt.show()
 
 # %%
-# Relative difference to ga-aem, (d - d_gaaem) / d_gaaem, for the same 9
-# prior realizations.
-i_ref = method.index('ga-aem')
+# Relative difference to ga-aem (or the first backend, if ga-aem is not
+# available), (d - d_ref) / d_ref, for the same 9 prior realizations.
+i_ref = method.index('ga-aem') if 'ga-aem' in method else 0
 fig, axs = plt.subplots(3, 3, figsize=(12, 10), sharex=True, sharey=True)
 for k, ax in enumerate(axs.flat):
     d_ref = D_all[i_ref][k]
@@ -116,9 +128,9 @@ for k, ax in enumerate(axs.flat):
 for ax in axs[-1, :]:
     ax.set_xlabel('Gate index')
 for ax in axs[:, 0]:
-    ax.set_ylabel('Difference to ga-aem [%]')
+    ax.set_ylabel('Difference to %s [%%]' % method[i_ref])
 axs.flat[0].legend(fontsize=8)
-fig.suptitle('Relative difference to ga-aem, N=%d' % N)
+fig.suptitle('Relative difference to %s, N=%d' % (method[i_ref], N))
 fig.tight_layout()
 plt.savefig('tiny_forward_compare_diff_N%d.png' % N)
 plt.show()

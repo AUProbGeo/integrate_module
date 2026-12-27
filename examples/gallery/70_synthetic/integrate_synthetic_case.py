@@ -56,7 +56,7 @@ f_data_h5 = '%s_%d.h5' % (case,z_max)
 thickness = np.diff(z_ref)
 # Get an exampele of a GEX file
 file_gex = ig.get_case_data(case='DAUGAARD', filelist=['TX07_20231016_2x4_RC20-33.gex'])[0]
-D_ref = ig.forward_gaaem(C=1./M_ref, thickness=thickness, file_gex=file_gex)
+D_ref = ig.forward_em(M_ref, thickness=thickness, file_gex=file_gex)
 
 # Initialize random number generator to sample from noise model!
 rng = np.random.default_rng()
@@ -133,15 +133,15 @@ ig.plot_data_prior_post(f_post_h5, i_plot=0, hardcopy=hardcopy)
 
 
 # %%
-# Compare reference model to posterior median
-# -------------------------------------------
+# Compare reference model to posterior mean
+# -----------------------------------------
 
 # %%
 # Read 'M1/Median' from f_post_h5
 with h5py.File(f_post_h5, 'r') as f_post:
     M_median = f_post['/M1/Median'][:]
     M_mean = f_post['/M1/Mean'][:]
-    M_std = f_post['/M1/Std'][:]
+    M_std = f_post['/M1/LogStd'][:]
 
 with h5py.File(f_prior_h5,'r') as f_prior:
     # REad 'x' feature from f_prior
@@ -160,12 +160,12 @@ ax1.invert_yaxis()
 fig.colorbar(c1, ax=ax1)
 ax1.set_title('Prior Reference %s Model' % case)
 
-# Second subplot - Median
+# Second subplot - Mean
 c2 = ax2.pcolor(xx, zz, M_mean.T, clim=clim, cmap='jet')
 ax2.invert_yaxis()
 #ax2.axis('equal')
 fig.colorbar(c2, ax=ax2)
-ax2.set_title('Posterior Median Model')
+ax2.set_title('Posterior Mean Model')
 # add a contour plot of xx_ref, zz_ref, M_ref.T on top of current figure
 ax2.contour(xx_ref, zz_ref, M_ref.T, colors='k', linewidths=1)
 
@@ -174,7 +174,7 @@ c3 = ax3.pcolor(xx, zz, M_std.T, clim=[0,0.4], cmap='gray_r')
 ax3.invert_yaxis()
 #ax3.axis('equal')
 fig.colorbar(c3, ax=ax3)
-ax3.set_title('Posterior Std')
+ax3.set_title('Posterior std of log10(resistivity)')
 # add a contour plot of xx_ref, zz_ref, M_ref.T on top of current figure
 ax3.contour(xx_ref, zz_ref, M_ref.T, colors='r', linewidths=.5)
 

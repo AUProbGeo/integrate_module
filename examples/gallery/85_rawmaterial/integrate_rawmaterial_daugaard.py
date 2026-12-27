@@ -64,7 +64,7 @@ os.environ["XLA_FLAGS"] = "--xla_gpu_autotune_level=1 --xla_backend_optimization
 # is first imported).
 os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
 
-# Choose the forward model (the default is ga-aem)
+# Choose the forward model (the default is anemone)
 #os.environ["EM_FORWARD_METHOD"] = "anemone"
 #os.environ["EM_FORWARD_DEVICE"] = "cuda"
 #os.environ["EM_FORWARD_DEVICE"] = "cpu"
@@ -140,7 +140,7 @@ if compute(f_data_h5):
     if inflateNoise != 0:
         D = ig.load_data(f_data_org_h5)
         ig.save_data_gaussian(D['d_obs'][0], D_std=D['d_std'][0] * inflateNoise,
-                              f_data_h5=f_data_h5, file_gex=file_gex)
+                              f_data_h5=f_data_h5, f_gex=file_gex)
 
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
 
@@ -360,7 +360,7 @@ for label, t in t_inversion.items():
 f_post = dict(zip([inv[0] for inv in inversions], f_post_h5_list))
 
 for f_post_h5 in f_post_h5_list:
-    ig.plot_T_EV(f_post_h5, pl='CHI2', plotPoints=True, plotPoints_color='k', hardcopy=hardcopy)
+    ig.plot_T_EV(f_post_h5, pl='CHI2', plotPoints=True, hardcopy=hardcopy)
 
 # %%
 # 7b. tTEM data fit
@@ -493,14 +493,15 @@ for label, f_xyz in f_xyz_list.items():
 # Where is there raw material worth producing? The query below asks for the
 # probability that the cumulative raw-material (sand/gravel) thickness in
 # the top 30 m exceeds 10 m, AND the overburden (the top layer of non-raw
-# material) is at most 3 m thick. If ``ANTHROPIC_API_KEY`` is set, the same
+# material) is at most 3 m thick. If ``useLLM`` is True (needs ``ANTHROPIC_API_KEY``), the
 # query is built from the text with ``ig.query_from_text``.
 
 # %%
 query_text = ('What is the probability that the cumulative thickness of raw materials '
               '(any sand and gravel) is greater than 10 m within the top 30 m, and where '
               'the overburden (the top layer of non-raw material) is no more than 3 meters thick?')
-if 'ANTHROPIC_API_KEY' in os.environ:
+useLLM = False  # True: let an LLM choose the classes (the volumes may then change)
+if useLLM:
     query_raw, _, _ = ig.query_from_text(query_text, f_prior_h5=f_prior_xls_h5,
                                          api_key=os.environ.get('ANTHROPIC_API_KEY'))
 else:
@@ -692,14 +693,15 @@ plt.show()
 import sys
 
 sys.path.append(os.path.expanduser('~/PROGRAMMING/PROJECT_IDEAS/INTEGRATE_POST_3D/code'))
-import os
-
-from jointsim import integrate_jointsim
+try:
+    from jointsim import integrate_jointsim
+except ImportError as e:
+    raise SystemExit('jointsim is not installed: the rest of this example (3D realizations) '
+                     'is skipped. Everything above is complete.') from e
 
 os.environ["JOINTSIM_BACKEND"] = "jax"
 
 N_SIM = 500   # number of 3D realizations
-range_h = 200.0   # m; horizontal correlation range for the 3D realizations
 range_h = 200.0   # m; horizontal correlation range for the 3D realizations
 i_use_key='i_use_3d'
 

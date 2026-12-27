@@ -2,14 +2,14 @@
 Sdr. Felding: probabilistic raw-material assessment with INTEGRATE
 ==================================================================
 
-GEUS (Mette) previously assessed the raw-material (sand/gravel) potential in
+GEUS previously assessed the raw-material (sand/gravel) potential in
 a target sub-area ("delområde", ca. 389 ha) at Sdr. Felding using a
 **sequential, deterministic** workflow: invert the tTEM data to a single
 best-fit resistivity model, interpret lithology in raw-material boreholes,
 and hand-estimate overburden and raw-material volumes (results in
 ``PRESENTATION_BLOK2/BLOK_2_Kortlægningseksempel_råstof_SdrFelding.pptx``;
 the sub-area outline is
-``Integrate_Daugaard_Sdr_Felding/Sdr_Felding_delområde.shp``).
+``Sdr_Felding_delområde.shp``).
 
 This example redoes the assessment probabilistically, following the same
 linear order as ``integrate_rawmaterial_daugaard.py``:
@@ -32,10 +32,9 @@ comparison with a least-squares inversion done for Daugaard is skipped.
 
 ``skip_boreholes = True`` (the default for now): ``SdrFelding_boreholes.json``
 uses its own 5 class codes, not the 8 classes of the rostof prior (code 1 is
-sand/gravel, while class 1 of the prior is 'Organic rich'). Until a borehole
-file classified with the rostof classes is available (as
-``Daugaard_boringer_rostof.json`` is for Daugaard), only the tTEM data are
-inverted. With ``skip_boreholes = False``, the profiles, maps and volumes are
+sand/gravel, while class 1 of the prior is 'Organic rich'), so only the tTEM
+data are inverted. ``integrate_rawmaterial_sdrfelding_mularea.py`` uses a file
+classified with the rostof classes; that file is not part of the case data. With ``skip_boreholes = False``, the profiles, maps and volumes are
 based on the tTEM + borehole posterior.
 
 Every expensive step writes to a fixed file name. With ``reuse_h5 = True``
@@ -81,7 +80,7 @@ N = 100_000
 inflateNoise = 2     # multiply the tTEM data std by this (0 = use as-is)
 reuse_h5 = False     # True: reuse existing HDF5 files; False: delete them and recompute everything
 
-# Boreholes: SdrFelding_boreholes.json is not (yet) classified with the 8
+# Boreholes: SdrFelding_boreholes.json is not classified with the 8
 # classes of the rostof prior, so skip the borehole data for now. Set to
 # False when F_BOREHOLES points to a rostof-classified borehole file.
 skip_boreholes = True
@@ -91,7 +90,7 @@ F_PRIOR_XLSX = 'sdr_felding_rostof_201126.xlsx'
 # Lithology classes of the rostof prior (see ig.prior_describe below):
 #   1 Organic rich, 2 Meltwater clay, 3 Tills/Clayey deposits, 4 Fine sand,
 #   5 Coarse sand/Gravel/Stone, 6 Miocene sand, 7 Miocene clay, 8 Paleogene clay
-RAW_CLASSES = [4, 5]                   # raw material: Quaternary sand and gravel
+RAW_CLASSES = [4, 5]                   # raw material: Quaternary sand and gravel ([5] in ..._mularea.py)
 COARSE_CLASSES = [5]                   # coarser material: coarse sand/gravel/stone
 FINE_CLASSES = [1, 2, 3, 6, 7, 8]      # everything else: overburden / not raw material
 VOLUME_DEPTH_MAX = None                # m; count volumes only above this depth (None = full model depth)
@@ -164,13 +163,13 @@ if compute(f_data_h5):
     if inflateNoise != 0:
         D = ig.load_data(f_data_merged_h5)
         ig.save_data_gaussian(D['d_obs'][0], D_std=D['d_std'][0] * inflateNoise,
-                              f_data_h5=f_data_h5, file_gex=file_gex)
+                              f_data_h5=f_data_h5, f_gex=file_gex)
 print(f"Using data file: {f_data_h5}")
 print(f"Using GEX file: {file_gex}")
 
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
 
-ig.plot_data(f_data_h5, useLog=0, hardcopy=hardcopy)
+ig.plot_data(f_data_h5, uselog=0, hardcopy=hardcopy)
 ig.plot_data_xy(f_data_h5, data_channel=20, cmap='jet')
 plt.show()
 
@@ -217,7 +216,7 @@ print("Found %d soundings within %.0f m of the W-E profile" % (len(id_line), buf
 
 pl_data = [id_line[len(id_line) // 3], id_line[2 * len(id_line) // 3]]
 
-polygons = rmu.load_target_polygons('Integrate_Daugaard_Sdr_Felding/Sdr_Felding_delområde.shp',
+polygons = rmu.load_target_polygons('Sdr_Felding_delområde.shp',
                                     name_field='Delområde')
 polygons = {'Delområde': next(iter(polygons.values()))}   # a single sub-area
 
@@ -375,7 +374,7 @@ for label, t in t_inversion.items():
 f_post = dict(zip([inv[0] for inv in inversions], f_post_h5_list))
 
 for f_post_h5 in f_post_h5_list:
-    ig.plot_T_EV(f_post_h5, pl='CHI2', plotPoints=True, plotPoints_color='k', hardcopy=hardcopy)
+    ig.plot_T_EV(f_post_h5, pl='CHI2', plotPoints=True, hardcopy=hardcopy)
 
 # %%
 # 7b. tTEM data fit
@@ -458,22 +457,23 @@ query_raw = {'constraints': [
 # P5/P50/P95 overburden, raw-material and coarser-material volume inside the
 # delområde polygon (sum of thickness percentile x area of each sounding's
 # footprint inside the polygon). Overburden is counted as in the Daugaard
-# example: the cumulative thickness of all non-raw classes.
+# example: the thickness of the non-raw classes from the surface down to the
+# first raw material.
 
 # %%
 PCT = [5, 50, 95]   # -> low / median / high
 CELL_SIZE = 5.0     # m; raster resolution for the per-sounding footprint area
 
 
-def thickness_query(classes):
-    """Percentile query of the cumulative thickness of `classes` (above VOLUME_DEPTH_MAX, if set)."""
-    metric = {"im": 2, "classes": classes, "thickness_mode": "cumulative", "depth_min": 0.0}
+def thickness_query(classes, thickness_mode="cumulative"):
+    """Percentile query of the thickness of `classes` (above VOLUME_DEPTH_MAX, if set)."""
+    metric = {"im": 2, "classes": classes, "thickness_mode": thickness_mode, "depth_min": 0.0}
     if VOLUME_DEPTH_MAX is not None:
         metric["depth_max"] = VOLUME_DEPTH_MAX
     return {"metric": metric, "percentiles": PCT}
 
 
-volume_queries = {'overburden': thickness_query(FINE_CLASSES),
+volume_queries = {'overburden': thickness_query(FINE_CLASSES, 'from_surface'),
                   'raw_material': thickness_query(RAW_CLASSES),
                   'coarser': thickness_query(COARSE_CLASSES)}
 

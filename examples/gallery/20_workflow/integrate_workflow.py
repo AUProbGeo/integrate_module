@@ -134,7 +134,7 @@ if inflateNoise != 1:
     fname_data = f_data_h5.split('.')[0]
     f_data_h5 = '%s_gf%g.h5' % (fname_data, gf)
     ig.copy_hdf5_file(f_data_old_h5, f_data_h5)
-    ig.save_data_gaussian(D_obs, D_std=D_std, f_data_h5=f_data_h5, file_gex=file_gex)
+    ig.save_data_gaussian(D_obs, D_std=D_std, f_data_h5=f_data_h5, f_gex=file_gex)
 
 # The electromagnetic data (d_obs and d_std) can be plotted using ig.plot_data:
 ig.plot_data(f_data_h5, hardcopy=hardcopy)
@@ -279,20 +279,13 @@ indices, distances, segment_ids = ig.find_points_along_line_segments(
 )
 id_line = indices
 
-plt.figure(figsize=(10, 6))
-plt.scatter(X, Y, c=ELEVATION, s=1,label='X')
-plt.plot(X[id_line],Y[id_line], 'r.', markersize=8, label='Profile', zorder=2, linewidth=5)
+fig, ax, sc = ig.plot_xy(ELEVATION, X=X, Y=Y, s=1, colorbar_label='Elevation (m)', title='Survey points, profile and boreholes')
+ax.plot(X[id_line], Y[id_line], 'r.', markersize=8, label='Profile', zorder=2)
 for i in range(len(i_bh)):
-    plt.plot(X[i_bh[i]], Y[i_bh[i]], 'k*', markersize=10, label='BH%d' % (i+1), zorder=3)
-plt.grid()
-plt.colorbar(label='Number of non-Nan data points')
-plt.xlabel('X (m)')
-plt.ylabel('Y (m)')
-plt.title('Survey Points Colored by Number of Non-NaN Data Points')
-plt.axis('equal')
-plt.legend()
+    ax.plot(X[i_bh[i]], Y[i_bh[i]], 'k*', markersize=10, label='BH%d' % (i+1), zorder=3)
+ax.legend()
 if hardcopy:
-    plt.savefig('DAUGAARD_survey_points_nonnan.png', dpi=300)
+    plt.savefig('DAUGAARD_survey_points.png', dpi=300)
 plt.show()
 
 i1=np.min(id_line)
@@ -470,11 +463,7 @@ else:
 ig.query_test_llm(model=MODEL, api_key=API_KEY)
 
 
-text1 = ("Probability that sand and gravel together have a cumulative thickness above 20 m "
-         "within 0 to 30 m depth, AND the first non-sand/gravel layer at the top is less than 3 m thick.")
-text1 = "What is the probability that the total cumulative thickness " \
-        "of Meltwater sand or Gravel is larger than 10m, located above 30m depth"
-text1 = "What is the probability that there exist a continous layer ot least 10m thickness of " \
+text1 = "What is the probability that there exist a continuous layer of at least 10 m thickness of " \
         "raw material (sand/gravel) starting at a depth not exceeding 5 m below ground?"
 
 try: 

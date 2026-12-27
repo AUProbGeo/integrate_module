@@ -17,7 +17,7 @@ selected examples and embeds their figures; the others are rendered as code only
 ```bash
 make html                   # no examples executed -- fast structural check
 make gallery                # execute the cheap, self-contained examples
-make gallery TIER=all       # also the slow (but self-contained) ones
+make gallery TIER=all       # also the slow (but self-contained) ones; see _TIER_ALL in conf.py
 make gallery FILE=x.py      # execute only x.py (file name, not a path)
 ```
 

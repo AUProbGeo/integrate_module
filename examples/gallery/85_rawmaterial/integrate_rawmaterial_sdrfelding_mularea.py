@@ -5,7 +5,7 @@ Sdr. Felding (all GEX files): probabilistic raw-material assessment
 Same workflow as ``integrate_rawmaterial_sdrfelding.py``, but using **all**
 the tTEM data. The Sdr. Felding survey was driven on several dates with six
 different GEX (system calibration) files; three of them have 40 instead of
-39 gates and cannot be merged into one data file with the others. Here, the
+39 gates, and each has its own system description. Here, the
 data of each GEX file are therefore kept as a separate data set ("group"):
 
 1. Load the tTEM data: one data file per GEX file (with that GEX file's XYZ
@@ -36,8 +36,8 @@ statistics (``/M1/Median``, ...) are copied from each group's posterior.
 Anything that needs the forward response of a sounding (data fit plots) is
 done per group, with that group's own posterior and prior data.
 
-See ``integrate_rawmaterial_sdrfelding.py`` and ``SDR_FELDING_QUESTIONS.md``
-for ``skip_boreholes``, the class choices and the open questions.
+See ``integrate_rawmaterial_sdrfelding.py`` for ``skip_boreholes`` and the
+class choices.
 
 Run this script from within its own directory, so that the case data and
 the ``integrate_rawmaterial_utils`` helper module are found.
@@ -89,6 +89,9 @@ reuse_h5 = False     # True: reuse existing HDF5 files; False: delete them and r
 # not be used with this prior. Set skip_boreholes = True for a tTEM-only run.
 skip_boreholes = False
 F_BOREHOLES = 'SdrFelding_raastof.json'
+if not skip_boreholes and not os.path.exists(F_BOREHOLES):
+    raise FileNotFoundError(F_BOREHOLES + ' is missing. It is not part of the case data: '
+                            'ask the authors for it, or set skip_boreholes = True')
 F_PRIOR_XLSX = 'sdr_felding_rostof_201126.xlsx'
 
 # Lithology classes of the rostof prior (see ig.prior_describe below):
@@ -168,7 +171,7 @@ for k, (gex, file_xyz) in enumerate(gex_xyz_groups):
         if inflateNoise != 0:
             D = ig.load_data(f_data_org_h5)
             ig.save_data_gaussian(D['d_obs'][0], D_std=D['d_std'][0] * inflateNoise,
-                                  f_data_h5=f_data_h5, file_gex=gex)
+                                  f_data_h5=f_data_h5, f_gex=gex)
     f_data_list.append(f_data_h5)
 
 # Geometry of all soundings (groups stacked in order), and the soundings of each group
@@ -190,7 +193,7 @@ def to_group(i):
 
 
 for f_data_h5 in f_data_list:
-    ig.plot_data(f_data_h5, useLog=0, hardcopy=hardcopy)
+    ig.plot_data(f_data_h5, uselog=0, hardcopy=hardcopy)
 plt.show()
 
 # Map of the soundings of each group
@@ -250,7 +253,7 @@ print("Found %d soundings within %.0f m of the W-E profile" % (len(id_line), buf
 
 pl_data = [id_line[len(id_line) // 3], id_line[2 * len(id_line) // 3]]
 
-polygons = rmu.load_target_polygons('Integrate_Daugaard_Sdr_Felding/Sdr_Felding_delområde.shp',
+polygons = rmu.load_target_polygons('Sdr_Felding_delområde.shp',
                                     name_field='Delområde')
 polygons = {'Delområde': next(iter(polygons.values()))}   # a single sub-area
 
@@ -459,7 +462,7 @@ for label, t in t_inversion.items():
     print(f'Inversion {label} (all {n_group} groups): {t:.1f} s')
 
 for f_post_h5 in f_post.values():
-    ig.plot_T_EV(f_post_h5, pl='CHI2', plotPoints=True, plotPoints_color='k', hardcopy=hardcopy)
+    ig.plot_T_EV(f_post_h5, pl='CHI2', plotPoints=True, hardcopy=hardcopy)
 
 # %%
 # 7b. tTEM data fit
@@ -543,23 +546,23 @@ query_raw = {'constraints': [
 # the P5/P50/P95 overburden and raw-material volume inside the delområde
 # polygon (sum of thickness percentile x area of each sounding's footprint
 # inside the polygon), above ``VOLUME_DEPTH_MAX``. Overburden is counted as in
-# the Daugaard example: the cumulative thickness of all non-raw classes
-# (including fine sand).
+# the Daugaard example: the thickness of the non-raw classes (including fine
+# sand) from the surface down to the first raw material.
 
 # %%
 PCT = [5, 50, 95]   # -> low / median / high
 CELL_SIZE = 5.0     # m; raster resolution for the per-sounding footprint area
 
 
-def thickness_query(classes):
-    """Percentile query of the cumulative thickness of `classes` (above VOLUME_DEPTH_MAX, if set)."""
-    metric = {"im": 2, "classes": classes, "thickness_mode": "cumulative", "depth_min": 0.0}
+def thickness_query(classes, thickness_mode="cumulative"):
+    """Percentile query of the thickness of `classes` (above VOLUME_DEPTH_MAX, if set)."""
+    metric = {"im": 2, "classes": classes, "thickness_mode": thickness_mode, "depth_min": 0.0}
     if VOLUME_DEPTH_MAX is not None:
         metric["depth_max"] = VOLUME_DEPTH_MAX
     return {"metric": metric, "percentiles": PCT}
 
 
-volume_queries = {'overburden': thickness_query(FINE_CLASSES),
+volume_queries = {'overburden': thickness_query(FINE_CLASSES, 'from_surface'),
                   'raw_material': thickness_query(RAW_CLASSES)}
 
 polygon_area = {}
@@ -609,10 +612,8 @@ plt.show()
 #
 # The deterministic estimate was limited to the depth documented by the
 # raw-material boreholes (15-25 m), so the probabilistic volumes are counted
-# above ``VOLUME_DEPTH_MAX`` (25 m). The probabilistic overburden counts all
-# non-raw material, including fine sand (class 4) above, between and below
-# the raw material, so it is expected to be larger than the deterministic
-# overburden (which is the layer above the raw material only).
+# above ``VOLUME_DEPTH_MAX`` (25 m). The overburden is the non-raw
+# material (including fine sand, class 4) above the first raw material.
 
 # %%
 REFERENCE_LABEL = 'Råstofkortlægning'
@@ -679,7 +680,11 @@ plt.show()
 import sys
 
 sys.path.append(os.path.expanduser('~/PROGRAMMING/PROJECT_IDEAS/INTEGRATE_POST_3D/code'))
-from jointsim import integrate_jointsim
+try:
+    from jointsim import integrate_jointsim
+except ImportError as e:
+    raise SystemExit('jointsim is not installed: the rest of this example (3D realizations) '
+                     'is skipped. Everything above is complete.') from e
 
 os.environ["JOINTSIM_BACKEND"] = "jax"
 

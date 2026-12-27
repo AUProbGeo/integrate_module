@@ -7,7 +7,6 @@ a user-defined feature constraint.
 
 The core function ``query(f_post_h5, query)`` takes a posterior HDF5
 file and a query definition (dict or JSON file path) and returns an array of
-
 probabilities – one value per data location.
 """
 # %%
@@ -39,9 +38,6 @@ import integrate as ig
 # .. code-block:: json
 #
 #    {
-#
-#    ::
-#
 #      "im": 2,
 #      "classes": [1, 2],
 #      "thickness_mode": "cumulative",
@@ -58,9 +54,6 @@ import integrate as ig
 # .. code-block:: json
 #
 #    {
-#
-#    ::
-#
 #      "im": 1,
 #      "value_comparison": "<",
 #      "value_threshold": 500.0,
@@ -138,19 +131,14 @@ import integrate as ig
 # --------
 #
 # The examples below use the posterior and prior files from the ``examples/``
-# directory. They are guarded with ``os.path.isfile`` so the script can be
-# imported without errors if the files are absent.
+# directory. From "Query for watertable" on, a file is needed that is not part of
+# the case data; the script stops there if it is missing.
 
 # %%
 # Select posterior hdf5 file to query
-# (here an example the outcome of integrate_workflow.py)
-f_post_h5= 'post_DAUGAARD_AVG_WF_id1_2_3_4_5_6_7_8_9_10_11_12_13.h5'
-f_post_h5 = 'post_daugaard_valley_new_N1000000_dmax90_TX07_20231016_2x4_RC20-33_Nh280_Nf12_Nuse2000000_inflateNoise2.h5'
-f_post_h5 = 'post_daugaard_merged_N2000000_Nuse1000000_T2_inflateNoise4.h5'
-# if f_post_h5 does not exist, try to get it from the examples directory
-if not os.path.isfile(f_post_h5):
-    files = ig.get_case_data(case='DAUGAARD', loadType='post')
-    f_post_h5 = files[-1]
+# (the same files as in integrate_profiles.py; downloaded if they are not here)
+f_post_h5 = 'post_daugaard_merged_N2000000_Nuse1000000_inflateNoise2.h5'
+ig.get_case_data(case='DAUGAARD', filelist=['daugaard_merged_N2000000.h5', f_post_h5, 'DAUGAARD_AVG_gf2.h5'])
 
 with h5py.File(f_post_h5, 'r') as f:
     f_prior_h5 = str(f.attrs.get('f5_prior', ''))
@@ -341,13 +329,8 @@ for ax, P_i, meta_i, lbl in zip(
     [f"Q0: {query_ex0_title}", f"Q0b: {query_ex0b_title}",
      f"Q0c: {query_ex0c_title}", f"Q0d: {query_ex0d_title}"],
 ):
-    ax.scatter(meta_i['X'], meta_i['Y'], c='black', s=2, alpha=0.5)
-    sc = ax.scatter(meta_i['X'], meta_i['Y'], c=P_i, cmap='hot_r', vmin=0, vmax=1, s=1)
-    plt.colorbar(sc, ax=ax, label='Probability')
-    ax.set_xlabel('UTMX [m]')
-    ax.set_ylabel('UTMY [m]')
-    ax.set_title(lbl)
-    ax.set_aspect('equal')
+    ig.plot_xy(P_i, X=meta_i['X'], Y=meta_i['Y'], ax=ax, cmap='hot_r', clim=[0, 1], s=1,
+               title=lbl, colorbar_label='Probability', plotPoints=True)
 plt.tight_layout()
 plt.savefig('query_example0d_comparison.png', dpi=150)
 plt.show()
@@ -426,7 +409,7 @@ ig.query_plot(P2, meta2, ip=ip, query_dict=query_ex2, f_post_h5=f_post_h5,
 #
 # Probability that:
 #
-# 1. Clay (class 2) cumulative thickness > 5 m within 0–20 m, AND
+# 1. Clay (class 4) cumulative thickness > 5 m within 0–20 m, AND
 # 2. Resistivity > 500 ohm-m for at least 1 m within 20–60 m.
 
 # %%
@@ -434,7 +417,7 @@ query_ex3 = {
     "constraints": [
         {
             "im": 2,
-            "classes": [2],
+            "classes": [4],
             "thickness_mode": "cumulative",
             "thickness_comparison": ">",
             "thickness_threshold": 5.0,
@@ -471,7 +454,7 @@ ig.query_plot(P3, meta3, ip=ip, query_dict=query_ex3, f_post_h5=f_post_h5,
 # Example 4: First-occurrence thickness
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 #
-# Probability that the first contiguous occurrence of clay (class 2)
+# Probability that the first contiguous occurrence of clay (class 4)
 # is less than 5 m thick within 0–30 m depth.
 
 # %%
@@ -479,7 +462,7 @@ query_ex4 = {
     "constraints": [
         {
             "im": 2,
-            "classes": [2],
+            "classes": [4],
             "thickness_mode": "first_occurrence",
             "thickness_comparison": "<",
             "thickness_threshold": 5.0,
@@ -516,7 +499,11 @@ ig.query_plot(P5, meta5, ip=ip, query_dict=q, f_post_h5=f_post_h5,
 
 
 # %% Query for watertable
+# A prior with the water-table depth as /M3, and with other class ids (1: sand, 2: gravel)
 f_post_h5 = 'post_SDR_FEDL_ALL_id1.h5'
+if not os.path.isfile(f_post_h5):
+    raise FileNotFoundError(f_post_h5 + ' is missing. It is not part of the case data. '
+                            'The examples above do not need it.')
 
 with h5py.File(f_post_h5, 'r') as f:
     f_prior_h5 = str(f.attrs.get('f5_prior', ''))

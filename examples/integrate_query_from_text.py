@@ -33,6 +33,7 @@ if useDaugaard:
 
     with h5py.File(f_post_h5, 'r') as f:
         f_prior_h5 = str(f.attrs.get('f5_prior', ''))
+        f_data_h5 = str(f.attrs.get('f5_data', ''))
 
     print(f"Prior file: {f_prior_h5}")
 else:
@@ -40,6 +41,9 @@ else:
     f_post_h5 = 'post_SDR_FEDL_ALL_id2_3_4_5_6_7_8_9_10_11_12_13_14_15_16_17_18_19_20_21_22_23_24_25_26_27_28_29_30_31_32_33_34_35_36_37.h5'
     f_post_h5 = 'post_SDR_FEDL_ALL_id1_2_3_4_5_6_7_8_9_10_11_12_13_14_15_16_17_18_19_20_21_22_23_24_25_26_27_28_29_30_31_32_33_34_35_36_37.h5'
     f_post_h5 = 'post_SDR_FEDL_ALL_id1.h5'
+    if not os.path.isfile(f_post_h5):
+        raise FileNotFoundError(f_post_h5 + ' is missing. It is not part of the case data: '
+                                'set useDaugaard = True to use the DAUGAARD case instead')
 
     with h5py.File(f_post_h5, 'r') as f:
         f_prior_h5 = str(f.attrs.get('f5_prior', ''))

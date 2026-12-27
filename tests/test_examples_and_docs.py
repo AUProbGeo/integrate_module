@@ -1,7 +1,7 @@
 """Examples and docs call functions and use keywords that exist, and doc links have a target.
 
 Nothing is executed. Functions that take ``**kwargs`` ignore unknown keywords silently, so a
-keyword is an error here if it is used nowhere in the package.
+keyword is an error here if neither the function nor a function it passes ``kwargs`` on to uses it.
 """
 import ast
 import inspect
@@ -20,24 +20,45 @@ _git = subprocess.run(["git", "ls-files", "-z", "examples", "doc", "README.md"],
 FILES = [f for f in _git.stdout.split("\0") if f and (ROOT / f).exists()]
 if not FILES:
     pytest.skip("needs the git repository", allow_module_level=True)
-PY = [f for f in FILES if f.endswith(".py") and f.startswith("examples/")
-      and not f.startswith("examples/obsolete/")]
+PY = [f for f in FILES if f.endswith(".py") and f.startswith("examples/")]
 DOC = [f for f in FILES if f.endswith((".rst", ".md")) and "/notes/" not in f]
 
 
-def _known_names():
-    """Every parameter name and string in the package (comments and docstring text not included)."""
-    out = set()
+def _package_functions():
+    out = {}
     for f in (ROOT / "integrate").glob("*.py"):
         for n in ast.walk(ast.parse(f.read_text(encoding="utf8"))):
-            if isinstance(n, ast.arg):
-                out.add(n.arg)
-            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.isidentifier():
-                out.add(n.value)
+            if isinstance(n, ast.FunctionDef):
+                out.setdefault(n.name, []).append(n)
     return out
 
 
-KNOWN = _known_names()
+FUNCTIONS = _package_functions()
+
+
+def _known_keywords(name, seen=()):
+    """Keywords used by a function and by those it passes kwargs on to; None if any can be used."""
+    out = set()
+    for f in FUNCTIONS[name]:
+        out |= {a.arg for a in f.args.args + f.args.kwonlyargs}
+        doc = ast.get_docstring(f, clean=False)
+        for n in ast.walk(f):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value != doc and n.value.isidentifier():
+                out.add(n.value)
+            if not isinstance(n, ast.Call):
+                continue
+            passed = [k.value for k in n.keywords if k.arg is None] + n.args
+            if not any(isinstance(v, ast.Name) and v.id == "kwargs" for v in passed):
+                continue
+            called = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", None)
+            if called in FUNCTIONS and called != name and called not in seen:
+                more = _known_keywords(called, seen + (name,))
+                if more is None:
+                    return None
+                out |= more
+            elif called not in FUNCTIONS and any(k.arg is None for k in n.keywords) and called != "dict":
+                return None                  # e.g. scatter(**kwargs)
+    return out
 
 
 def problems(code):
@@ -54,8 +75,9 @@ def problems(code):
                 continue
             par = inspect.signature(f).parameters
             var_kw = any(p.kind == p.VAR_KEYWORD for p in par.values())
+            known = _known_keywords(f.__name__) if var_kw else set()
             for k in n.keywords:
-                if k.arg and k.arg not in par and not (var_kw and k.arg in KNOWN):
+                if k.arg and k.arg not in par and known is not None and k.arg not in known:
                     out.append("line %d: ig.%s has no %s=" % (n.lineno, n.func.attr, k.arg))
     return out
 
@@ -79,6 +101,8 @@ def blocks(text, markdown):
 def test_problems_are_found():
     assert problems("ig.plot_data('a.h5', uselog=0, hardcopy=True)") == []
     assert len(problems("ig.no_such_function()\nig.save_borehole_data(a, b, c, r_data=1)")) == 2
+    # used elsewhere in the package, but not by these functions
+    assert len(problems("ig.save_data_gaussian(D, file_gex='a.gex')\nig.plot_data('a.h5', useLog=0)")) == 2
 
 
 @pytest.mark.parametrize("name", PY)

@@ -111,6 +111,8 @@ for case in cases:
         env['N_PRIOR'] = str(N)
     if NDATA_min is not None:
         env['NDATA_MIN'] = str(NDATA_min)
+    else:
+        env.pop('NDATA_MIN', None)  # not one set in the shell
     if NOISE_INFLATE is not None:
         env['NOISE_INFLATE'] = str(NOISE_INFLATE)
     else:

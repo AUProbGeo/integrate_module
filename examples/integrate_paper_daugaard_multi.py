@@ -169,7 +169,7 @@ if inflateNoise != 0:
     f_data_old_h5 = f_data_h5
     f_data_h5 = 'DAUGAARD_%s_gf%g.h5' % (dataType, gf)
     ig.copy_hdf5_file(f_data_old_h5, f_data_h5)
-    ig.save_data_gaussian(D_obs, D_std=D_std, f_data_h5=f_data_h5, file_gex=file_gex,
+    ig.save_data_gaussian(D_obs, D_std=D_std, f_data_h5=f_data_h5, f_gex=file_gex,
                         label='dB/dt', unit='V/(Am^4)', id=1, showInfo=0, is_log=0)
 
     ig.plot_data(f_data_h5, uselog = 0, hardcopy= hardcopy)
@@ -189,7 +189,7 @@ if useLogData:
     corr_std = 0.02
     lD_std = np.abs((lD_std_up+lD_std_down)/2) + corr_std
     ig.save_data_gaussian(lD_obs, D_std = lD_std, f_data_h5 = f_data_h5, id=1, showInfo=0, is_log=1,
-                        label='dB/dt', unit='log10(V/(Am^4))', file_gex=file_gex)
+                        label='dB/dt', unit='log10(V/(Am^4))', f_gex=file_gex)
 
     
     ig.plot_data(f_data_h5, uselog=True, hardcopy= hardcopy)
@@ -816,7 +816,8 @@ ig.plot_profile(f_post_h5, ii=id_line, gap_threshold=50, xaxis='y')
 
 # %% 
 cmap, clim = ig.get_colormap_and_limits('evidence', custom_clim=[0, 1])
-f_post_h5='post_daugaard_merged_N2000000_Nuse1000000_T1_inflateNoise2.h5'
+# the posterior from the merged prior
+f_post_h5 = next((f for f in f_post_h5_all_list if 'merged' in f), f_post_h5_all_list[-1])
 ele=-20
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
 nd = len(X)

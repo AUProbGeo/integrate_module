@@ -4,7 +4,7 @@
 #
 # 1. Load the DAUGAARD tTEM data
 # 2. Select a profile and show it on an XY map
-# 3. Set up a prior using `geoprior1d` (standard + valley, merged) and compute prior data (log10 space)
+# 3. Set up a generic layered prior and compute prior data (log10 space)
 # 4. Set up the noise model: correlated Gaussian noise in log10 space
 # 5. Invert the data along the profile, plot the profile (resistivity M1, lithology M2)
 #    and collect statistics (temperature, evidence, number of unique accepted models, entropy)
@@ -26,7 +26,6 @@ os.environ["EM_FORWARD_DEVICE"] = "cuda" # "cpu" or "cuda   "
 
 from itertools import product
 import integrate as ig
-from geoprior1d import geoprior1d
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -119,34 +118,8 @@ plt.show()
 # %% [markdown]
 # ## 3. Prior model and prior data
 #
-# Two `geoprior1d` priors (standard and buried-valley) are simulated and merged
-# into one prior file. Prior tTEM data are computed with GA-AEM in log10 space,
-# to match the log-space noise model.
-
-# %%
-# f_xlsx_files = ['daugaard_standard.xlsx', 'daugaard_valley.xlsx']
-# #ig.get_case_data(case=case, filelist=f_xlsx_files)
-
-# # Merge priors once, and reuse the file on later runs.
-# f_prior_merged_h5 = 'daugaard_kasper_prior_N%d.h5' % (N * len(f_xlsx_files))
-# if not os.path.exists(f_prior_merged_h5):
-#     f_prior_h5_list = []
-#     for file_xlsx in f_xlsx_files:
-#         fname = file_xlsx.split('.')[0]
-#         f_prior_h5, flags = geoprior1d(file_xlsx, Nreals=N, dz=1, dmax=90,
-#                                        output_file='%s_prior_N%d.h5' % (fname, N))
-#         f_prior_h5_list.append(f_prior_h5)
-
-#     f_prior_h5 = ig.merge_prior(
-#         f_prior_h5_list,
-#         f_prior_merged_h5=f_prior_merged_h5,
-#         showInfo=1,
-#     )
-    # ig.plot_prior_stats(f_prior_h5, hardcopy=hardcopy)
-    # ig.prior_describe(f_prior_h5)
-# else:
-#     f_prior_h5 = f_prior_merged_h5
-#     print('Using existing prior file: %s' % f_prior_h5)
+# A generic layered prior. Prior tTEM data are computed in log10 space, to match
+# the log-space noise model.
 
 # %% Create prior models (layered) and save to HDF5 file. The prior is used for all noise-model combinations below.
 f_prior_h5 = 'generic_PRIOR_N%d.h5' % N

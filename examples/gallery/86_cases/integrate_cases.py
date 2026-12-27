@@ -110,6 +110,9 @@ t_start = time.time()  # the compute time of the run is written to f_timing at t
 # (``python integrate_cases.py HALD``), is used instead. ``run_all_cases.py`` uses ``CASE``.
 
 # %%
+if 'ipykernel' in sys.modules:
+    sys.argv = sys.argv[:1]  # in Jupyter these are the arguments of the kernel
+
 case = 'DAUGAARD'
 case = os.environ.get('CASE', case)
 if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):

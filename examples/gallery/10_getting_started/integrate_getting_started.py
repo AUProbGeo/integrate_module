@@ -149,15 +149,15 @@ ig.plot_data_xy(f_data_h5, data_channel=15, cmap='jet');
 # First, we generate a sample of the prior model parameters, $\rho(\mathbf{m})$.
 #
 # As an example, we choose a simple layered Earth model.
-# The number of layers follows a chi-squared distribution with 4 degrees of freedom,
+# The number of layers is uniformly distributed between 1 and 5,
 # and the resistivity in each layer is log-uniformly distributed between [1,3000] Ωm.
 #
 # This creates N realizations of 3 types of model parameters:
 #
 # - ``PRIOR:/M1``: 1D resistivity values in 1m thick layers down to 90m depth
 # - ``PRIOR:/M2``: 1D resistivity values in discrete parameter sets where the first
-#   Nlayer parameters are resistivities, and the last Nlayer-1 parameters are
-#   depths to the base of each layer
+#   Nlayer-1 parameters are depths to the base of each layer, and the last Nlayer
+#   parameters are resistivities
 # - ``PRIOR:/M3``: The number of layers in each model realization
 
     # %%

@@ -54,7 +54,7 @@ print("Using posterior in file: %s" % f_post_h5)
 
 # update name, label, unit
 ig.data_set(f_data_h5, id=1, name='dBdT', label='dB/dt', unit='V/Am^4')
-ig.prior_set(f_prior_h5, im=1, name='dBdT', label='Resistivity', unit='V/Am^4')
+ig.prior_set(f_prior_h5, im=1, name='Resistivity', label='Resistivity', unit='Ohm-m')
 
 # %%
 # Plot the geometry and the data

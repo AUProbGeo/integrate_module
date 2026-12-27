@@ -1,8 +1,8 @@
 """
-Daugaard Case Study with three lithology-resistivity prior models.
+Daugaard Case Study with two lithology-resistivity prior models.
 ==================================================================
 
-This notebook contains an example of inversion of the DAUGAARD tTEM data using three different lithology-resistivity prior models
+This notebook contains an example of inversion of the DAUGAARD tTEM data using two different lithology-resistivity prior models
 """
 # %%
 try:
@@ -58,7 +58,7 @@ if inflateNoise != 1:
     f_data_old_h5 = f_data_h5
     f_data_h5 = 'DAUGAARD_AVG_gf%g.h5' % (gf) 
     ig.copy_hdf5_file(f_data_old_h5, f_data_h5)
-    ig.save_data_gaussian(D_obs, D_std=D_std, f_data_h5=f_data_h5, file_gex=file_gex)
+    ig.save_data_gaussian(D_obs, D_std=D_std, f_data_h5=f_data_h5, f_gex=file_gex)
 
     #ig.plot_data(f_data_old_h5)
     #ig.plot_data(f_data_h5)
@@ -76,7 +76,7 @@ f_prior_h5_list.append('daugaard_standard_new_N1000000_dmax90_TX07_20231016_2x4_
 # %%
 # read f_prior_h5, and split it itp two priors with half the data in each
 # first use ig.load_prior_data() and ig.save_prior_data()
-useSubset = True
+useSubset = False  # True: split the first prior in two halves (for testing)
 if useSubset:
     f_prior_h5 = f_prior_h5_list[0]
     # This can probably be done with more elegance!
@@ -191,66 +191,19 @@ if plotPro:
 # %%
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
 
-nd=len(X)
-nev=len(f_post_h5_list)
+# Probability of each prior model, from the evidence. Shape (number of soundings, number of priors)
+EV_P, EV_mode, EV_entropy = ig.compute_hypothesis_probability(f_post_h5_list)
 
-EV_mul = np.zeros((nev,nd))
-
-iev = -1
-for f_post_h5 in f_post_h5_list:
-    iev += 1
-    # Read '/EV' from f_post_h5
-    with h5py.File(f_post_h5, 'r') as f_post:
-        print(f_post_h5)
-        #EV=(f_post['/EV'][:]) 
-        EV_mul[iev]=(f_post['/EV'][:])
-
-#% Normalize EV
-
-EV_P = 0*EV_mul
-E_max = np.max(EV_mul, axis=0)
-
-for iev in range(nev):
-    EV_P[iev] = np.exp(EV_mul[iev]-E_max)
-
-# Use annealing to flaten prob
+# Use annealing to flatten the probabilities
 T_EV = 10
 EV_P = EV_P**(1/T_EV)
-
-EV_P_sum = np.sum(EV_P,axis=0)
-for iev in range(nev):
-    EV_P[iev] = EV_P[iev]/EV_P_sum
-
+EV_P = EV_P/np.sum(EV_P, axis=1, keepdims=True)
 
 # %%
-plt.figure(figsize=(10,6), dpi=600)
-plt.subplot(1,1,1)
-plt.plot(X, Y, '.', markersize=3, color='gray')
-plt.scatter(X, Y, c=EV_P[0], cmap='RdBu_r', s=1, vmin=0, vmax=1, zorder=2)
-plt.tight_layout()
-plt.axis('equal')
-plt.colorbar()
-plt.title('P(In Valley)')
-plt.xlabel('UTMX [m]')
-plt.ylabel('UTMY [m]')
-plt.grid()
-plt.savefig('%s_Pin.png' % (txt), dpi=600)
-plt.show()
-
-# %%
-plt.figure(figsize=(10,6), dpi=600)
-plt.subplot(1,1,1)
-plt.plot(X, Y, '.', markersize=3, color='gray')
-plt.scatter(X, Y, c=EV_P[1], cmap='RdBu_r', s=1, vmin=0, vmax=1, zorder=2)
-plt.tight_layout()
-plt.axis('equal')
-plt.colorbar()
-plt.grid()
-plt.title('P(Out of valleys)')
-plt.xlabel('UTMX [m]')
-plt.ylabel('UTMY [m]')
-plt.savefig('%s_Pout.png' % (txt), dpi=600)
-plt.show()
+for i, name in enumerate(['In valley', 'Out of valleys']):
+    fig, ax, sc = ig.plot_xy(EV_P[:,i], X=X, Y=Y, cmap='RdBu_r', clim=[0,1], s=1, title='P(%s)' % name)
+    fig.savefig('%s_P%s.png' % (txt, ['in','out'][i]), dpi=600)
+    plt.show()
 
 # %%
 plTest=False
@@ -265,9 +218,7 @@ if plTest:
     cmap = mcolors.ListedColormap(colors)
 
     plt.figure(figsize=(10,6), dpi=600)
-    # Get the index of the highest value in each column in EV_P_sum
-    EV_mode = np.argmax(EV_P, axis=0)
-    EV_P_max = np.max(EV_P, axis=0)
+    EV_P_max = np.max(EV_P, axis=1)
     psize = (EV_P_max-0.5)*4+0.001
     plt.subplot(1,1,1)
     plt.plot(X, Y, 'w.', markersize=4, color='lightgray', zorder=1)
@@ -328,26 +279,15 @@ f_post_h5_merged = ig.integrate_rejection(f_prior_data_h5_merged, f_data_h5,
 # %%
 # Plot P(InValley)
 X, Y, LINE, ELEVATION = ig.get_geometry(f_data_h5)
-# load 'M4/P' from f_post_data_h5_merged
+# load 'M3/P' from f_post_h5_merged
 with h5py.File(f_post_h5_merged, 'r') as f_post:
-    M4_P = f_post['/M3/P'][:]
+    M3_P = f_post['/M3/P'][:]
 
 ig.plot_T_EV(f_post_h5_merged, pl='T')  
 
 # %%
-plt.figure(figsize=(10,6), dpi=600)
-plt.subplot(1,1,1)
-plt.plot(X, Y, '.', markersize=3, color='gray')
-plt.scatter(X, Y, c=M4_P[:,0], cmap='RdBu_r', s=1, vmin=0, vmax=1, zorder=2)
-plt.tight_layout()
-plt.axis('equal')
-plt.colorbar()
-plt.grid()
-plt.title('P(In valley) - merged')
-plt.xlabel('UTMX [m]')
-plt.ylabel('UTMY [m]')
-plt.savefig('%s_Pin_merged.png' % (txt_merged), dpi=600)
-
+fig, ax, sc = ig.plot_xy(M3_P[:,0].flatten(), X=X, Y=Y, cmap='RdBu_r', clim=[0,1], s=1, title='P(In valley) - merged')
+fig.savefig('%s_Pin_merged.png' % (txt_merged), dpi=600)
 plt.show()
 
 # %%

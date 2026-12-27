@@ -18,7 +18,7 @@ def build(ip_range=None, nd=ND, **prior_kw):
     ig.save_prior_model("PRIOR.h5", cls, im=2, x=Z, is_discrete=1, class_id=[1, 2, 3],
                         class_name=["clay", "till", "sand"], name="Lithology", showInfo=-1,
                         force_replace=True, **prior_kw)
-    ig.save_prior_data("PRIOR.h5", np.log10(rho), id=1, showInfo=-1, force_replace=True)
+    ig.save_prior_data("PRIOR.h5", np.log10(rho), id=1, showInfo=-1)
     ig.save_data_gaussian(np.log10(rho[:nd]), D_std=np.full((nd, NZ), 0.3), f_data_h5="DATA.h5", id=1,
                           UTMX=np.arange(nd) * 10.0, UTMY=np.arange(nd) % 3 * 10.0, LINE=np.ones(nd),
                           ELEVATION=50.7 + np.arange(nd), showInfo=-1)

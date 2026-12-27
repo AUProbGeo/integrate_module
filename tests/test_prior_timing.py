@@ -34,9 +34,7 @@ def test_prior_model_generator_stamps_all_models(prior_layered):
 
 
 def test_identity_data_copy_and_totals(prior_layered, tmp_path):
-    f_data = str(tmp_path / 'prior_data.h5')
-    f_out, id_ = ig.prior_data_identity(prior_layered, im=1, id=1, doMakePriorCopy=True,
-                                        f_prior_data_h5=f_data, showInfo=-1)
+    f_out, id_ = ig.prior_data_identity(prior_layered, im=1, id=1, doMakePriorCopy=True, showInfo=-1)
     a = _attrs(f_out, '/D%d' % id_)
     assert a['compute_time'] >= 0
     assert str(a['compute_call']).startswith('prior_data_identity@')

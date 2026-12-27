@@ -122,8 +122,8 @@ for f_data_h5 in f_data_all:
     plt.show()
 
 # %%
-# Merge the posterior data into one posterior
-# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+# Merge the posteriors of the first two areas into one posterior
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 # %%
 f_post_merged_h5, f_data_merged_h5  = ig.merge_posterior(f_post_all[0:-2], f_data_all[0:-2], f_post_merged_h5='POST_ESBJERG_MERGED.h5')
@@ -143,7 +143,7 @@ plt.show()
 # f_data = f_data1 + f_data2 + f_data3 + f_data4
 
 f_data = f_data1 + f_data2 + f_data3
-f_data_all_h5 = ig.merge_data(f_data1+f_data2+f_data3, f_gex1, f_data_merged_h5='ESBJERG_ALL.h5')
+f_data_all_h5 = ig.merge_data(f_data1+f_data2+f_data3, f_gex1, f_data_merged_h5='ESBJERG_ALL_MERGED.h5')
 #ig.plot_geometry(f_data_merged_h5, pl='LINE')
 
 # %%

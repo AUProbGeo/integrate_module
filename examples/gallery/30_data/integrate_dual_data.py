@@ -101,47 +101,17 @@ plt.legend()
 # %%
 f_data_dual_h5 = 'DAUGAARD_AVG_dual.h5'
 
-useOldMethod = False
-if useOldMethod:
-    ig.copy_hdf5_file(f_data_h5,f_data_dual_h5)
-    # Delete D1
-    with h5py.File(f_data_dual_h5, 'a') as f:
-        # show groups in f['']
-        if 'D1' in f.keys():
-            del(f['D1'])
-    # Update D1 and D2      
-    with h5py.File(f_data_dual_h5, 'a') as f:
-        # remove 'D1' 
-        #del f['D1']
-        f.create_dataset('D1/d_obs', data=D_obs_low)
-        f.create_dataset('D1/d_std', data=D_std_low)
-        f['D1'].attrs['noise_model'] = 'gaussian'
-        f.create_dataset('D2/d_obs', data=D_obs_high)
-        f.create_dataset('D2/d_std', data=D_std_high)
-        f['D2'].attrs['noise_model'] = 'gaussian'
-else:
-    # Alternatively, use the ig.save_data_gaussian function
-    ig.copy_hdf5_file(f_data_h5,f_data_dual_h5)
-    ig.save_data_gaussian(D_obs_low, D_std = D_std_low, f_data_h5 = f_data_dual_h5, id=1, showInfo=0)
-    ig.save_data_gaussian(D_obs_high, D_std = D_std_high, f_data_h5 = f_data_dual_h5, id=2, showInfo=0)
+ig.copy_hdf5_file(f_data_h5,f_data_dual_h5)
+ig.save_data_gaussian(D_obs_low, D_std = D_std_low, f_data_h5 = f_data_dual_h5, id=1, showInfo=0)
+ig.save_data_gaussian(D_obs_high, D_std = D_std_high, f_data_h5 = f_data_dual_h5, id=2, showInfo=0)
 
 
 
 # %%
 f_prior_data_dual_h5 = 'PRIOR_dual.h5'
 ig.copy_hdf5_file(f_prior_data_h5,f_prior_data_dual_h5)
-if useOldMethod:
-
-    with h5py.File(f_prior_data_dual_h5, 'a') as f:
-        # show groups in f['']
-        if 'D1' in f.keys():
-            del(f['D1'])
-        f.create_dataset('D1', data=D_low)
-        f.create_dataset('D2', data=D_high)
-else:
-    # Alternatively, use the ig.save_data_gaussian function 
-    ig.save_prior_data(f_prior_data_dual_h5, D_low, id=1, force_delete=True)
-    ig.save_prior_data(f_prior_data_dual_h5, D_high, id=2, force_delete=False)
+ig.save_prior_data(f_prior_data_dual_h5, D_low, id=1, force_delete=True)
+ig.save_prior_data(f_prior_data_dual_h5, D_high, id=2, force_delete=False)
 
 
 # %%

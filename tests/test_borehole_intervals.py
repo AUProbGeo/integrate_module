@@ -41,7 +41,7 @@ def test_deep_borehole_does_not_constrain_the_bottom(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     rng = np.random.default_rng(0)
     M = np.repeat(rng.integers(1, 3, (2000, 1)), 10, axis=1)
-    ig.save_prior_model("PRIOR.h5", M, im=2, z=None, x=Z, is_discrete=1, class_id=[1, 2],
+    ig.save_prior_model("PRIOR.h5", M, im=2, x=Z, is_discrete=1, class_id=[1, 2],
                         class_name=["a", "b"], showInfo=-1)
     ig.save_data_gaussian(np.ones((1, 2)), D_std=np.ones((1, 2)), f_data_h5="DATA.h5",
                           UTMX=np.zeros(1), UTMY=np.zeros(1), showInfo=-1)

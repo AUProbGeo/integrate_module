@@ -51,8 +51,8 @@ hardcopy = False
 # 1. Data files
 # -------------
 #
-# All examples below rely on three files from the DAUGAARD case study.
-# Download them once with ``ig.get_case_data()`` (commented out below).
+# All examples below rely on these files from the DAUGAARD case study.
+# Download them once with ``ig.get_case_data()``.
 
 # %%
 f_prior_h5 = 'daugaard_merged_N2000000.h5'
@@ -111,17 +111,10 @@ id_line_B, _, _ = ig.find_points_along_line_segments(
 id_line = id_line_B
 
 # Map showing the selected profile
-plt.figure(figsize=(10, 6))
-plt.scatter(X, Y, c=NON_NAN, s=1, label='All survey points')
-plt.plot(X[id_line], Y[id_line], 'r.', markersize=6,
-         label='Selected profile (id_line)', zorder=2)
-plt.colorbar(label='Non-NaN gate count')
-plt.xlabel('Easting (m)')
-plt.ylabel('Northing (m)')
-plt.title('Survey overview – selected profile highlighted in red')
-plt.axis('equal')
-plt.legend()
-plt.grid(True)
+fig, ax, sc = ig.plot_xy(NON_NAN, X=X, Y=Y, s=1, colorbar_label='Non-NaN gate count',
+                         title='Survey overview – selected profile highlighted in red')
+ax.plot(X[id_line], Y[id_line], 'r.', markersize=6, label='Selected profile (id_line)', zorder=2)
+ax.legend()
 if hardcopy:
     plt.savefig('profile_survey_overview.png', dpi=300)
 plt.show()

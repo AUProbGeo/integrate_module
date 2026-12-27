@@ -59,7 +59,7 @@ thickness = np.diff(z_ref)
 file_gex = ig.get_case_data(case='DAUGAARD', filelist=['TX07_20231016_2x4_RC20-33.gex'])[0]
 
 # Compute the noise free reference data
-D_ref = ig.forward_gaaem(C=1./M_ref, thickness=thickness, file_gex=file_gex)
+D_ref = ig.forward_em(M_ref, thickness=thickness, file_gex=file_gex)
 
 
 # %%
@@ -144,7 +144,6 @@ D_obs = D_ref + D_noise
 # it can represented by be the mean of the standard deviation of the data.
 # This is though an approximation.
 Cd_single = np.diag(np.mean(D_std, axis=0)**2)
-Cd_single = np.diag(D_std[0]**2) 
 
 
 
@@ -212,8 +211,6 @@ if doTest:
     mean_L1 = log_mean_exp(L1)
     mean_L2 = log_mean_exp(L2)
     mean_L3 = log_mean_exp(L3)
-
-    mean_L1 = np.log(np.mean(np.exp(L1)))
 
 
     #print("L1: %f, L2: %f, L3: %f" % (mean_L1, mean_L2, mean_L3))
