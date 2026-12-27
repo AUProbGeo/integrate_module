@@ -176,7 +176,7 @@ For continuous data and the multivariate Gaussian noise model can be chosen by s
      - [Np,Nd1]
      - 
      - *
-     - Standard deviation of observed data (db/dT). Is the size is [1,Nd], the same ``d_std`` is used for all data.
+     - Standard deviation of observed data (db/dT). If the size is [1,Nd], the same ``d_std`` is used for all data.
    * - /D1/Cd
      - [Nd1,Nd1] or [Np,Nd1,Nd1]
      - 

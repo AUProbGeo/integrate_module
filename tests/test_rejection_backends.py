@@ -65,21 +65,7 @@ def test_evidence_identical(case, tkw, tmp_path):
     np.testing.assert_allclose(b["T"], a["T"], equal_nan=True, **T_TOL_F32)
 
 
-# Known places where a backend computes in float32 even with x64 enabled, so
-# EV agrees only to float32 precision (~1e-7 relative).  strict=True: once a
-# cause is fixed, the XPASS fails the run so the entry gets removed.
-KNOWN_X64_ISSUES = {
-    "gauss_fullcd": "JAX backend stores the NumPy full-Cd likelihood in a "
-                    "float32 buffer (integrate_rejection_jax.py, L_np)",
-    "multinomial": "JAX backend stores the NumPy multinomial likelihood in a "
-                   "float32 buffer (integrate_rejection_jax.py, L_np)",
-}
-
-
-def test_evidence_identical_x64(case, tkw, tmp_path, jax_x64, request):
-    if case.name in KNOWN_X64_ISSUES:
-        request.applymarker(pytest.mark.xfail(
-            reason=KNOWN_X64_ISSUES[case.name], strict=True))
+def test_evidence_identical_x64(case, tkw, tmp_path, jax_x64):
     a, b = _both(case, tmp_path, **tkw)
     _assert_same_nan(a["EV"], b["EV"], "EV")
     _assert_same_nan(a["T"], b["T"], "T")

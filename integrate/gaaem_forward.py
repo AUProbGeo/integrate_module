@@ -45,6 +45,7 @@ def forward_gaaem(C=np.array(()),
                     GEX={}, 
                     file_gex=None, 
                     showtime=False, 
+                    is_log=False,
                     **kwargs):
     """
     Perform forward modeling using the GA-AEM method.
@@ -68,11 +69,14 @@ def forward_gaaem(C=np.array(()),
         convention). Default is 0.1. Ignored when a GEX is given: the offsets
         are then taken from the GEX (see :func:`gex_txrx_offset`).
     GEX : dict, optional
-        GEX dictionary. Default is {}.
-    file_gex : str, optional
-        Path to GEX file. Default is None.
+        GEX dictionary, as returned by ``ig.read_gex_workbench`` or ``ig.read_gex``.
+        Used instead of reading ``file_gex``. Default is {}.
+    file_gex : str or dict, optional
+        Path to GEX file, or a GEX dictionary. Default is None.
     showtime : bool, optional
         Flag to display execution time. Default is False.
+    is_log : bool, optional
+        If True, return log10 of the data. Default is False.
     showInfo : int, optional
         Level of verbosity for output.
     doCompress : bool, optional
@@ -81,7 +85,13 @@ def forward_gaaem(C=np.array(()),
     Returns
     -------
     numpy.ndarray
-        Forward modeled data array.
+        Forward modeled data array, shape (nd, n_gates), also for a single model.
+
+    Raises
+    ------
+    ValueError
+        If neither a GEX nor STM files are given, or if ``tx_height`` does not have
+        0, 1 or nd values.
     """
     from gatdaem1d import Earth;
     from gatdaem1d import Geometry;
@@ -108,13 +118,11 @@ def forward_gaaem(C=np.array(()),
         file_gex = ''
     tx_height = np.asarray(tx_height, dtype=float).ravel()
 
-    #print(stmfiles)
-    #print(file_gex)
-
-    if (len(stmfiles)>0) and (file_gex != '') and (len(GEX)==0):
-        # GEX FILE and STM FILES
-        if (showInfo)>1:
-            print('Using submitted GEX file (%s)' % (file_gex))
+    # The system: GEX dict, GEX file and/or STM files. The GEX gives the geometry
+    # (receiver offset, flight height), the STM files the waveform and the gates.
+    if isinstance(file_gex, dict):
+        GEX, file_gex = file_gex, ''
+    if len(GEX)==0 and len(file_gex)>0:
         # Try legacy read_gex first, fallback to read_gex_workbench if needed
         try:
             GEX = ig.read_gex(file_gex)
@@ -122,46 +130,10 @@ def forward_gaaem(C=np.array(()),
             if showInfo > 0:
                 print(f"Legacy read_gex() failed ({type(e).__name__}), trying read_gex_workbench()...")
             GEX = ig.read_gex_workbench(file_gex, showInfo=showInfo)
-    elif (len(stmfiles)>0):
-        # USING STM FILES
-        if (showInfo)>1:
-            print('Using submitted STM files (%s)' % (stmfiles))
-
-    elif (len(stmfiles)==0) and (file_gex != '') and (len(GEX)==0):
-        # ONLY GEX FILE
-        stmfiles, GEX = ig.gex_to_stm(file_gex, **kwargs)
-    elif (len(stmfiles)>0) and (file_gex == '') and (len(GEX)>0):
-        # Using GEX dict and STM FILES
-        a = 1
-    elif (len(GEX)>0) and (len(stmfiles)>1):
-        # using the GEX file in stmfiles
-        print('Using submitted GEX and STM files')
-    elif (len(GEX)>0) and (len(stmfiles)==0):
-        # using GEX file and writing STM files
-        print('Using submitted GEX and writing STM files')
-        stmfiles = ig.write_stm_files(GEX, **kwargs)
-    elif (len(GEX)==0) and (len(stmfiles)>1):
-        if (file_gex == ''):
-            if (showInfo>-1):
-                print('Using STM files without GEX file')
-            #return -1
-        else:
-            print('Converting STM files to GEX')
-            # Try legacy read_gex first, fallback to read_gex_workbench if needed
-            try:
-                GEX = ig.read_gex(file_gex)
-            except (ValueError, KeyError) as e:
-                if showInfo > 0:
-                    print(f"Legacy read_gex() failed ({type(e).__name__}), trying read_gex_workbench()...")
-                GEX = ig.read_gex_workbench(file_gex, showInfo=showInfo)
-    elif (len(GEX)>0) and (len(stmfiles)==0):
-        stmfiles, GEX = ig.gex_to_stm(file_gex, **kwargs)
-    elif (file_gex != ''):
-        a=1
-        #stmfiles, GEX = ig.gex_to_stm(file_gex, **kwargs)
-    else:   
-        print('Error: No GEX or STM files provided')
-        return -1
+    if len(stmfiles)==0:
+        if len(GEX)==0:
+            raise ValueError('forward_gaaem: no GEX (file_gex or GEX) and no STM files (stmfiles) given')
+        stmfiles, GEX = ig.gex_to_stm(file_gex if len(file_gex)>0 else GEX, **kwargs)
 
     if (showInfo>1):
         print('Using STM files : ')
@@ -186,6 +158,9 @@ def forward_gaaem(C=np.array(()),
     if nt != (nl-1):
         raise ValueError('Error: thickness array (nt=%d) does not match the number of layers minus 1(nl=%d)' % (nt,nl))
 
+    if len(tx_height) not in (0, 1, nd):
+        raise ValueError('tx_height length %d != number of soundings %d' % (len(tx_height), nd))
+
     if (showInfo>2):
         print('nd=%s, nl=%d,  nstm=%d' %(nd,nl,nstm))
 
@@ -205,13 +180,6 @@ def forward_gaaem(C=np.array(()),
 
     # Setting up geometry
     if len(GEX)>0:
-        # Try legacy read_gex first, fallback to read_gex_workbench if needed
-        try:
-            GEX = ig.read_gex(file_gex)
-        except (ValueError, KeyError) as e:
-            if showInfo > 0:
-                print(f"Legacy read_gex() failed ({type(e).__name__}), trying read_gex_workbench()...")
-            GEX = ig.read_gex_workbench(file_gex, showInfo=showInfo)
         txrx_dx, txrx_dy, txrx_dz = gex_txrx_offset(GEX)
         if 'TxCoilPosition1' in GEX['General']:
             # Typical for tTEM system
@@ -232,25 +200,14 @@ def forward_gaaem(C=np.array(()),
             G = Geometry(tx_height=float(tx_height[0]), txrx_dx = txrx_dx, txrx_dy = txrx_dy, txrx_dz = txrx_dz)
         if (showInfo>1):
             print('tx_height=%f, txrx_dx=%f, txrx_dy=%f, txrx_dz=%f' % (tx_height[0], txrx_dx, txrx_dy, txrx_dz))
-        
-        # Handle both scalar and array values for NumPy 2.x compatibility
-        no_gates_ch1 = np.atleast_1d(GEX['Channel1']['NoGates'])[0]
-        remove_gates_ch1 = np.atleast_1d(GEX['Channel1']['RemoveInitialGates'])[0]
-        ng0 = no_gates_ch1 - remove_gates_ch1
-        if nstm>1:
-            no_gates_ch2 = np.atleast_1d(GEX['Channel2']['NoGates'])[0]
-            remove_gates_ch2 = np.atleast_1d(GEX['Channel2']['RemoveInitialGates'])[0]
-            ng1 = no_gates_ch2 - remove_gates_ch2
-        else:
-            ng1 = 0
-        ng = int(ng0+ng1)
-    
+
     else:
         if len(tx_height)==0:
             tx_height=np.array([0])
         G = Geometry(tx_height=float(tx_height[0]), txrx_dx = txrx_dx, txrx_dy = txrx_dy, txrx_dz = txrx_dz)
-        # Here we should read the number of gates from the lines in STMFILES that conatin 'NumberOfWindows = 41'
-        ng = 41
+
+    # number of gates, of all moments
+    ng = sum(S_i.nwindows() for S_i in S)
 
     # pinrt txrx_dx, txrx_dy, txrx_dz
     if (showInfo>2):
@@ -320,6 +277,9 @@ def forward_gaaem(C=np.array(()),
     t2=time.time()
     if showtime:
         print("Time = %4.1fms per model and %d model tests" % (1000*(t2-t1)/nd, nd))
+
+    if is_log:
+        D = np.log10(D)
 
     return D
 
@@ -577,6 +537,7 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
                                  Nhank=Nhank,
                                  Nfreq=Nfreq,
                                  parallel=parallel,
+                                 is_log=is_log,
                                  progress_callback=progress_callback, **kwargs)
         else:
             D = ig.forward_gaaem(C=C,
@@ -586,9 +547,8 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
                                  Nhank=Nhank,
                                  Nfreq=Nfreq,
                                  parallel=parallel,
+                                 is_log=is_log,
                                  progress_callback=progress_callback, **kwargs)
-        if is_log:
-            D = np.log10(D)
     else:
 
         # Make sure STM files are only written once!!! (need for multihreading)
@@ -624,7 +584,7 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
         import os
 
         # 3: Compute the chunks in parallel
-        forward_gaaem_chunk_partial = partial(forward_gaaem_chunk, thickness=thickness, stmfiles=stmfiles, file_gex=file_gex, Nhank=Nhank, Nfreq=Nfreq, **kwargs)
+        forward_gaaem_chunk_partial = partial(forward_gaaem_chunk, thickness=thickness, stmfiles=stmfiles, file_gex=file_gex, Nhank=Nhank, Nfreq=Nfreq, is_log=is_log, **kwargs)
 
         # On Windows and macOS, multiprocessing uses 'spawn' which normally
         # re-executes the user's __main__ script in every worker process.
@@ -670,9 +630,6 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
 
   
         D = np.concatenate(D_chunks)
-        
-        if is_log:
-            D = np.log10(D)
 
         if os.name == 'nt':
             # Log handle count after pool is closed

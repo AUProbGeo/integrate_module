@@ -119,14 +119,6 @@ realizations, 10 model parameters, 15 channels, 25 data points.
   - GPU: JAX uses `jax.random`, so only `EV`/`T` are compared exactly and the
     posterior mean is compared within Monte-Carlo error.
 
-### Known issues (strict xfail)
-
-`KNOWN_X64_ISSUES` in `test_rejection_backends.py` lists cases where one
-backend still computes in float32 when JAX x64 mode is on. For these cases
-`EV` agrees only to float32 precision. The xfail is `strict=True`, so once a
-cause is fixed the test reports XPASS and fails, as a reminder to remove the
-entry.
-
 ## Adding tests
 
 **A new synthetic case:** add a builder to `cases.py` and register it:

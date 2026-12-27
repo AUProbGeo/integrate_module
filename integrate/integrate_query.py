@@ -857,7 +857,7 @@ def query_percentile_plot(percentile_values, meta, query_text=None, interpretati
         full control over ``cmap``, ``clim``, ``uselog``, ``colorbar``,
         ``colorbar_label``, ``plotPoints``, ``plotPoints_color``,
         ``plotPoints_marker``, ``s``, etc.
-        ``clim`` defaults to ``[percentile_values.min(), percentile_values.max()]``
+        ``clim`` defaults to the range of ``percentile_values`` (NaN ignored)
         so that all subplots share the same colour scale.
         ``cmap`` defaults to ``'viridis'``.
 
@@ -874,7 +874,7 @@ def query_percentile_plot(percentile_values, meta, query_text=None, interpretati
 
     # Shared colour scale across all subplots unless caller overrides.
     cmap = kwargs.pop('cmap', 'viridis')
-    clim = kwargs.pop('clim', [float(percentile_values.min()), float(percentile_values.max())])
+    clim = kwargs.pop('clim', [float(np.nanmin(percentile_values)), float(np.nanmax(percentile_values))])
 
     ncols = n_pct + (1 if text_panel else 0)
     width_ratios = [4] * n_pct + ([1.5] if text_panel else [])

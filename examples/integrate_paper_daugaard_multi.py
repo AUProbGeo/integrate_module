@@ -765,7 +765,6 @@ if doTestInversion:
                                         autoT=autoT,
                                         T_base = T_base,
                                         ip_range = [ip],
-                                        useRandomData=True,
                                         nr=nr,
                                         showInfo=1)
         i_use, T, EV, EV_post, EV_post_mean, LOGL_mean, N_UNIQUE, ip_range = OUT
@@ -1119,7 +1118,6 @@ if doTestInversion:
                                         autoT=autoT,
                                         T_base = T_base,
                                         ip_range = ip_range,
-                                        # useRandomData=False,
                                         nr=nr,
                                         showInfo=1)
         i_use, T, EV, EV_post, EV_post_mean, LOGL_mean, N_UNIQUE, ip_range_alt = OUT

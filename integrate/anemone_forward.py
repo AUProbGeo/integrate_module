@@ -12,7 +12,7 @@ import os
 
 import numpy as np
 
-from integrate.em_system import (_butter_rows, _polygon_area,  # shared helpers
+from integrate.em_system import (_butter_rows, _polygon_area, bin_heights,  # shared helpers
                                  _rx_coil_filter_by_coil, rx_coil_lowpass)
 
 _IMPORT_HINT = (
@@ -45,8 +45,11 @@ def _load_gex(gex):
             from libaarhusxyz import GEX
             with contextlib.redirect_stdout(io.StringIO()):
                 return GEX(gex)
-        except Exception:
+        except Exception as exc:
+            import warnings
             import integrate as ig
+            warnings.warn("libaarhusxyz could not read %s (%s: %s); using ig.read_gex_workbench"
+                          % (gex, type(exc).__name__, exc), RuntimeWarning, stacklevel=2)
             return _DictGex(ig.read_gex_workbench(gex))
     if isinstance(gex, dict):
         return _DictGex(gex)
@@ -74,7 +77,11 @@ class _DictGex:
         raise KeyError("no gate array in GEX dict")
 
     def gate_times(self, ch):
-        return self._gate_array(ch)
+        # with the time shifts of the channel, as libaarhusxyz.GEX.gate_times
+        chan = self._chan(ch)
+        shift = sum(float(np.atleast_1d(chan.get(key, 0.0))[0])
+                    for key in ("GateTimeShift", "MeaTimeDelay"))
+        return self._gate_array(ch) + shift
 
     def _chan(self, ch):
         return self.gex_dict.get(f"Channel{ch}", {})
@@ -912,7 +919,9 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
         ``forward_anemone.last_rescale_check``.
     altitude_bin_width : float, optional
         Bin width in m (default 1.0) for a varying ``tx_height``: heights are
-        rounded to bins and one anemone setup is made per bin.  ``0``/``None``
+        rounded to bins and one anemone setup is made per bin.  Below
+        ``5 * altitude_bin_width`` the bins are 10 times narrower, see
+        :func:`integrate.em_system.bin_heights`.  ``0``/``None``
         makes one setup per distinct height.  Ignored with
         ``rescale_height=True`` and for a fixed height.
     batch_size : int, optional
@@ -1090,13 +1099,7 @@ def _forward_varying_height(system, M_c, T_c, tx_height, bin_width, scale,
 
     tx_height = np.asarray(tx_height, dtype=float).ravel()
     nd = M_c.shape[0]
-    if bin_width and bin_width > 0:
-        bin_id = np.round(tx_height / bin_width).astype(np.int64)
-        z_of = lambda b: float(b) * bin_width
-    else:
-        uniq = {v: i for i, v in enumerate(np.unique(tx_height))}
-        bin_id = np.array([uniq[v] for v in tx_height], dtype=np.int64)
-        z_of = lambda b: float(np.unique(tx_height)[b])
+    z_bin, bin_id = np.unique(bin_heights(tx_height, bin_width), return_inverse=True)
 
     dev = torch.device(device)
     M_t = torch.as_tensor(M_c, dtype=torch.float64).to(dev)
@@ -1105,9 +1108,9 @@ def _forward_varying_height(system, M_c, T_c, tx_height, bin_width, scale,
     n_used = None
     D = None
     done = 0
-    for b in np.unique(bin_id):
+    for b in range(z_bin.size):
         rows = np.where(bin_id == b)[0]
-        fwr, slices = _build_forward(system, z_of(b), device)
+        fwr, slices = _build_forward(system, float(z_bin[b]), device)
         raw = _run_batched(fwr, M_t[rows], T_t[rows], batch_size, torch, progress=progress)
         cols = [(sc * raw[:, s]) for s, sc in zip(slices, scale)]
         block = np.concatenate(cols, axis=1)

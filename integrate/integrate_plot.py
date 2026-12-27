@@ -1487,6 +1487,76 @@ def _profile_mesh(xaxis, ii, X, Y, ELEVATION, z):
     return x, Xc, Zc
 
 
+def _profile_selection(ii, i1, i2, nd, xaxis, X, Y, i_plot_realization=None):
+    """
+    Soundings of a profile, in the order they are plotted.
+
+    ``ii`` (or, if empty, soundings ``i1`` to ``i2``) without indices outside the survey,
+    sorted along the x-axis for ``xaxis`` 'x', 'y' and 'id'. ``i_plot_realization`` with one
+    prior index per entry of ``ii`` is filtered and sorted in the same way; with one per
+    sounding of the survey (or None) it is returned unchanged, see _profile_realization.
+
+    Returns ``(ii, i_plot_realization)``.
+    """
+    if len(ii) == 0:
+        ii = np.arange(*_index_range(i1, i2, nd))
+    ii = np.asarray(ii)
+    keep = np.where((ii >= 0) & (ii < nd))[0]
+    if xaxis == 'x':
+        keep = keep[np.argsort(X[ii[keep]])]
+    elif xaxis == 'y':
+        keep = keep[np.argsort(Y[ii[keep]])]
+    elif xaxis == 'id':
+        keep = keep[np.argsort(ii[keep])]
+    # For 'index' the order is kept
+
+    if i_plot_realization is not None:
+        i_real = np.asarray(i_plot_realization)
+        if i_real.ndim > 0 and i_real.size == len(ii) and i_real.size != nd:
+            i_plot_realization = i_real.ravel()[keep]
+    return ii[keep], i_plot_realization
+
+
+def _profile_gap_alpha(x, gap_threshold, nz, showInfo=0):
+    """
+    Mask (nz, len(x)) of a profile: 0 for the columns drawn across a gap, else 1.
+
+    Column i of the profile extends from sounding i to sounding i+1 (see _profile_mesh),
+    so only column i spans a gap between these that is wider than ``gap_threshold``.
+    Returns None if ``gap_threshold`` is None or there is only one sounding.
+    """
+    if gap_threshold is None or len(x) < 2:
+        return None
+    large_gaps = np.diff(x) > gap_threshold
+    if showInfo > 0:
+        print('Gap transparency: %d gaps larger than %g' % (np.sum(large_gaps), gap_threshold))
+    gap_alpha = np.ones((nz, len(x)))
+    gap_alpha[:, :-1][:, large_gaps] = 0.0
+    return gap_alpha
+
+
+def _data_std(group):
+    """
+    Standard deviation of the data in an open HDF5 group (``/D1``), same shape as ``d_obs``.
+
+    From ``d_std``, else from the diagonal of ``Cd`` ([Nd,Nd], or [Np,Nd,Nd] with one
+    covariance per sounding). NaN if the group has neither.
+    """
+    shape = group['d_obs'].shape
+    if 'd_std' in group:
+        d_std = group['d_std'][:]
+    elif 'Cd' in group:
+        d_std = np.sqrt(np.diagonal(group['Cd'][:], axis1=-2, axis2=-1))
+    else:
+        d_std = np.nan
+    return np.broadcast_to(d_std, shape)
+
+
+def _data_keys(f_data):
+    """Names of the data sets ('D1', 'D2', ...) in an open data file, in order of their id."""
+    return sorted((key for key in f_data.keys() if re.fullmatch(r'D\d+', key)), key=lambda key: int(key[1:]))
+
+
 def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=None, seed=None,
                          plot_prior=False, i_use_key='i_use', i_realization=None):
     """
@@ -1500,8 +1570,8 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
     If ``i_realization`` is an int, that column is used for all locations, i.e. one
     full realization (column k of ``/i_use_3d`` is 3D realization k).
     If ``i_plot_realization`` is given, it is used instead of ``i_use_key``: an array of
-    prior row indices, one per location, either of length ``len(ii)`` or of length ``nd``
-    (all soundings, subset by ``ii``).
+    prior row indices, one per location, either of length ``nd`` (all soundings, subset
+    by ``ii``) or of length ``len(ii)``.
     If ``plot_prior`` is True, the indices are replaced by random prior indices of the same
     shape, so the panel shows prior (not posterior) realizations.
 
@@ -1541,11 +1611,9 @@ def _profile_realization(f_post_h5, f_prior_h5, Mstr, ii, i_plot_realization=Non
             raise ValueError("i_plot_realization must be an array with one prior index per "
                              "location (length %d or %d), not a scalar" % (n_loc, nd))
         idx = idx.ravel().astype(int)
-        if len(idx) == n_loc:
-            pass
-        elif len(idx) == nd:
+        if len(idx) == nd:
             idx = idx[ii]
-        else:
+        elif len(idx) != n_loc:
             raise ValueError("i_plot_realization has length %d; expected %d (locations in "
                              "profile) or %d (all soundings)" % (len(idx), n_loc, nd))
 
@@ -2047,78 +2115,11 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         return 1
 
     nd = LINE.shape[0]
-    # Index selection logic - use specific indices if provided, otherwise use range
-    if len(ii)==0:
-        ii = np.arange(*_index_range(i1, i2, nd))
-    else:
-        # Ensure ii indices are within bounds
-        ii = np.array(ii)
-        ii = ii[ii < nd]  # Remove indices >= nd
-        ii = ii[ii >= 0]  # Remove negative indices
-
-    # Sort indices based on chosen x-axis to ensure monotonic ordering
-    if xaxis == 'x':
-        # Sort by X coordinates
-        x_vals = X[ii]
-        sort_order = np.argsort(x_vals)
-        ii = ii[sort_order]
-    elif xaxis == 'y':
-        # Sort by Y coordinates
-        y_vals = Y[ii]
-        sort_order = np.argsort(y_vals)
-        ii = ii[sort_order]
-    elif xaxis == 'id':
-        # Sort by data index (sort ii directly)
-        ii = np.sort(ii)
-    # For 'index', no additional sorting needed (will be sequential 0,1,2,3...)
+    ii, i_plot_realization = _profile_selection(ii, i1, i2, nd, xaxis, X, Y, i_plot_realization)
 
     x_axis_values, DDc, ZZc = _profile_mesh(xaxis, ii, X, Y, ELEVATION, z)
 
-    # Gap detection and transparency
-    gap_alpha = None
-    if gap_threshold is not None and len(x_axis_values) > 1:
-        showInfo = kwargs.get('showInfo', 0)
-        if showInfo > 0:
-            print(f"Gap transparency: threshold={gap_threshold}, x_values={x_axis_values}")
-
-        # Calculate distances between consecutive x-axis points
-        x_diffs = np.diff(x_axis_values)
-
-        # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-        gap_alpha = np.ones((DDc.shape[0]-1, DDc.shape[1]-1))  # Shape: (nz, n_selected)
-
-        # Find positions where gaps exceed threshold
-        large_gaps = x_diffs > gap_threshold
-
-        if np.any(large_gaps):
-            gap_count = np.sum(large_gaps)
-            if showInfo > 0:
-                print(f"Found {gap_count} large gaps (>{gap_threshold})")
-
-            # For each large gap, make cells that fall within the gap region transparent
-            for i, is_large_gap in enumerate(large_gaps):
-                if is_large_gap:
-                    # Gap exists between x_axis_values[i] and x_axis_values[i+1]
-                    gap_start = x_axis_values[i]
-                    gap_end = x_axis_values[i+1]
-
-                    if showInfo > 0:
-                        print(f"Gap {i}: from {gap_start:.1f} to {gap_end:.1f} (width: {x_diffs[i]:.1f})")
-
-                    # Find which cells in the DDc grid fall within this gap
-                    # DDc contains the corner coordinates of each cell
-                    for col in range(gap_alpha.shape[1]):
-                        # Get the x-coordinate range for this column
-                        cell_x_start = DDc[0, col]
-                        cell_x_end = DDc[0, col + 1]
-
-                        # Check if this cell overlaps with the gap region
-                        # Cell overlaps if: cell_start < gap_end AND cell_end > gap_start
-                        if cell_x_start < gap_end and cell_x_end > gap_start:
-                            # This cell is within or overlaps the gap region
-                            gap_alpha[:, col] = 0.0
-                            if showInfo > 1:  # More verbose debugging
-                                print(f"  Made column {col} transparent (cell range: {cell_x_start:.1f}-{cell_x_end:.1f})")
+    gap_alpha = _profile_gap_alpha(x_axis_values, gap_threshold, len(z), showInfo)
 
     # ii is a numpy array from i1 to i2
     # ii = np.arange(i1,i2)
@@ -2681,7 +2682,11 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             Std_normalized = (Std - lo) / (hi - lo) if hi > lo else np.zeros_like(Std)
         else:
             # Default: normalise in the same log10(std) space shown in the 'std' panel
-            _log_std = LogStd if LogStd is not None else np.log10(np.where(Std > 0, Std, np.nan))
+            # (files without LogStd: its first-order approximation from Std and Mean)
+            if LogStd is not None:
+                _log_std = LogStd
+            else:
+                _log_std = Std / (np.where(Mean > 0, Mean, np.nan) * np.log(10))
             lo = kwargs.get('logstd_min', 0.5)
             hi = kwargs.get('logstd_max', 1.0)
             Std_normalized = (_log_std - lo) / (hi - lo) if hi > lo else np.zeros_like(_log_std)
@@ -2701,78 +2706,11 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     nd = LINE.shape[0]
     
     if nm>=1:
-        # Index selection logic - use specific indices if provided, otherwise use range
-        if len(ii)==0:
-            ii = np.arange(*_index_range(i1, i2, nd))
-        else:
-            # Ensure ii indices are within bounds
-            ii = np.array(ii)
-            ii = ii[ii < nd]  # Remove indices >= nd
-            ii = ii[ii >= 0]  # Remove negative indices
-
-        # Sort indices based on chosen x-axis to ensure monotonic ordering
-        if xaxis == 'x':
-            # Sort by X coordinates
-            x_vals = X[ii]
-            sort_order = np.argsort(x_vals)
-            ii = ii[sort_order]
-        elif xaxis == 'y':
-            # Sort by Y coordinates
-            y_vals = Y[ii]
-            sort_order = np.argsort(y_vals)
-            ii = ii[sort_order]
-        elif xaxis == 'id':
-            # Sort by data index (sort ii directly)
-            ii = np.sort(ii)
-        # For 'index', no additional sorting needed ('index' will be sequential)
+        ii, i_plot_realization = _profile_selection(ii, i1, i2, nd, xaxis, X, Y, i_plot_realization)
 
         x_axis_values, DDc, ZZc = _profile_mesh(xaxis, ii, X, Y, ELEVATION, z)
 
-        # Gap detection and transparency
-        gap_alpha = None
-        if gap_threshold is not None and len(x_axis_values) > 1:
-            showInfo = kwargs.get('showInfo', 0)
-            if showInfo > 0:
-                print(f"Gap transparency: threshold={gap_threshold}, x_values={x_axis_values}")
-
-            # Calculate distances between consecutive x-axis points
-            x_diffs = np.diff(x_axis_values)
-
-            # Create alpha mask for gaps: 1.0 for normal spacing, 0.0 for large gaps
-            gap_alpha = np.ones((DDc.shape[0]-1, DDc.shape[1]-1))  # Shape: (nz, n_selected)
-
-            # Find positions where gaps exceed threshold
-            large_gaps = x_diffs > gap_threshold
-
-            if np.any(large_gaps):
-                gap_count = np.sum(large_gaps)
-                if showInfo > 0:
-                    print(f"Found {gap_count} large gaps (>{gap_threshold})")
-
-                # For each large gap, make cells that fall within the gap region transparent
-                for i, is_large_gap in enumerate(large_gaps):
-                    if is_large_gap:
-                        # Gap exists between x_axis_values[i] and x_axis_values[i+1]
-                        gap_start = x_axis_values[i]
-                        gap_end = x_axis_values[i+1]
-
-                        if showInfo > 0:
-                            print(f"Gap {i}: from {gap_start:.1f} to {gap_end:.1f} (width: {x_diffs[i]:.1f})")
-
-                        # Find which cells in the DDc grid fall within this gap
-                        # DDc contains the corner coordinates of each cell
-                        for col in range(gap_alpha.shape[1]):
-                            # Get the x-coordinate range for this column
-                            cell_x_start = DDc[0, col]
-                            cell_x_end = DDc[0, col + 1]
-
-                            # Check if this cell overlaps with the gap region
-                            # Cell overlaps if: cell_start < gap_end AND cell_end > gap_start
-                            if cell_x_start < gap_end and cell_x_end > gap_start:
-                                # This cell is within or overlaps the gap region
-                                gap_alpha[:, col] = 0.0
-                                if showInfo > 1:  # More verbose debugging
-                                    print(f"  Made column {col} transparent (cell range: {cell_x_start:.1f}-{cell_x_end:.1f})")
+        gap_alpha = _profile_gap_alpha(x_axis_values, gap_threshold, len(z), showInfo)
 
     # Create a figure with 3 subplots (always create all to maintain consistent sizing)
     fig, ax = plt.subplots(3,1,figsize=(20,10), gridspec_kw={'height_ratios': [3, 3, 1]})
@@ -2907,9 +2845,12 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             im3 = ax[isp].pcolormesh(DDc, ZZc, std_data,
                         cmap=std_cmap,
                         shading='auto')
-            im3.set_clim(0,1)
-            std_label = 'LogStd' if LogStd is not None else 'log₁₀ Std'
-            ax[isp].set_title('LogStd %s' % name)
+            if LogStd is not None:
+                im3.set_clim(0,1)
+                std_label = 'LogStd'
+            else:
+                std_label = 'Std'     # file without LogStd: colour limits from the data
+            ax[isp].set_title('%s %s' % (std_label, name))
             ax[isp].set_ylabel('Elevation (m)')
             fig.colorbar(im3, ax=ax[isp], label=std_label)
 
@@ -3159,11 +3100,6 @@ def plot_data_xy(f_data_h5, Dkey='D1', data_key='d_obs', data_channel=0, uselog=
     
     ax.set_title(title)
     
-    # Sanitise values for log scale (must be positive finite)
-    if uselog:
-        plot_data = plot_data.copy()
-        plot_data[~np.isfinite(plot_data) | (plot_data <= 0)] = 1e-12
-
     # X/Y in km for this function
     clim_kw = list(clim) if len(clim) == 2 else None
     fig, ax, _ = plot_xy(
@@ -3300,12 +3236,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
         if id is not None:
             Dkeys = ['D%d' % id]
         elif len(Dkey)==0:
-            Dkeys = []
-            for key in f_data.keys():
-                if key[0]=='D':
-                    if showInfo>0:
-                        print("plot_data: Found data set %s" % key)
-                    Dkeys.append(key)
+            Dkeys = _data_keys(f_data)
             if showInfo>0:
                 print("plot_data: Using data set(s) %s" % Dkeys)
         elif isinstance(Dkey, str):
@@ -3321,16 +3252,15 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
             lab_obs = _data_axis_label(f_data, Dkey, '%s_obs' % Dkey)
             lab_std = _data_axis_label(f_data, Dkey, '%s_std' % Dkey)
 
-            # Force plot type for discrete/multinomial data
+            # An image needs more than one channel
             cur_plType = plType
-            if noise_model == 'multinomial' or Dkey.upper() in ['D2', 'D3', 'D4', 'D5']:
+            if noise_model == 'gaussian' and f_data['/%s/d_obs' % Dkey].shape[1] < 2:
                 cur_plType = 'plot'
 
             if noise_model == 'gaussian':
                 noise_model = 'Gaussian'
                 d_obs = f_data['/%s' % Dkey]['d_obs'][:]
-                d_std = f_data['/%s' % Dkey]['d_std'][:]
-
+                d_std = _data_std(f_data[Dkey])
 
                 ndata,ns = f_data['/%s' % Dkey]['d_obs'].shape
                 # set i_plot_cur as an array from 0 to ndata
@@ -3447,6 +3377,9 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
                 if kwargs['hardcopy']:
                     # strip the filename from f_data_h5
                     plt.savefig('%s_%s_%s.png' % (os.path.splitext(f_data_h5)[0],Dkey,cur_plType), bbox_inches='tight')
+            elif noise_model == 'multinomial':
+                print("plot_data: %s holds class probabilities (multinomial), not plotted. "
+                      "See plot_discrete_data_entropy" % Dkey)
             else:
                 print("plot_data: Unknown noise model: %s" % noise_model)
 
@@ -3659,8 +3592,8 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
     ylim : tuple or list, optional
         Y-axis limits as (ymin, ymax). If None, uses automatic scaling (default is None).
     Dkey : list or str, optional
-        Explicit data key specification. If empty, automatically detects
-        available datasets (default is []).
+        Data set(s) to plot, e.g. 'D1' or ['D1', 'D3']. Used instead of ``id``
+        if given (default is []).
     showInfo : int, optional
         Level of debug output (0=none, >0=verbose).
     is_log : bool, optional
@@ -3716,66 +3649,42 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
         except:
             CHI2 = None
 
-    # if id is a list of integers, then loop over them and call
-    # plot_data_prior_post for each id
-    if isinstance(id, list):
-        for i in id:
-            plot_data_prior_post(f_post_h5, i_plot=i_plot, nr=nr, id=i, ylim=ylim, **kwargs)
+    # Data set(s) to plot: Dkey, else id, else all in the data file
+    if isinstance(Dkey, str):
+        Dkeys = [Dkey] if len(Dkey)>0 else []
+    else:
+        Dkeys = list(Dkey)
+    if len(Dkeys)==0:
+        ids = list(np.atleast_1d(id))
+        if ids != [0]:
+            Dkeys = ['D%d' % i for i in ids]
+        else:
+            with h5py.File(f_data_h5,'r') as f_data:
+                Dkeys = _data_keys(f_data)
+    if showInfo>0:
+        print("plot_data_prior_post: Using data set(s) %s" % Dkeys)
+    if len(Dkeys)!=1:
+        for key in Dkeys:
+            plot_data_prior_post(f_post_h5, i_plot=i_plot, nr=nr, ylim=ylim, Dkey=key, **kwargs)
         return
-
-    if id==0:
-        # get number of data sets in f_post_h5
-        nd = 0
-        id_plot = []
-        with h5py.File(f_data_h5,'r') as f_data:
-            for key in f_data.keys():
-                if key[0]=='D':
-                    if showInfo>0:
-                        print("plot_data_prior_post: Found data set %s" % key)
-                    nd += 1
-                    id_plot.append(nd)
-
-        #print(id_plot)
-        plot_data_prior_post(f_post_h5, i_plot=i_plot, nr=nr, id=id_plot, ylim=ylim, **kwargs)
-        return
-
-    if id>0:
-        Dkey = 'D%d' % id
+    Dkey = Dkeys[0]
 
     with h5py.File(f_post_h5,'r') as f_post, h5py.File(f_data_h5,'r') as f_data, h5py.File(f_prior_h5,'r') as f_prior:
 
         cols=['gray','black','red']
         cols=['wheat','black','red']
 
-        if len(Dkey)==0:
-            nd = 0
-            Dkeys = []
-            for key in f_data.keys():
-                if key[0]=='D':
-                    if showInfo>0:
-                        print("plot_data_prior_post: Found data set %s" % key)
-                    Dkeys.append(key)
-                nd += 1
-            Dkey=Dkeys[0]
-            if showInfo>0:
-                print("plot_data_prior_post: Using data set %s" % Dkey)
+        # the prior data this data set is compared to
+        Dkey_prior = Dkey
+        if 'id_prior' in f_data[Dkey]:
+            Dkey_prior = 'D%d' % np.ravel(f_data[Dkey]['id_prior'][()])[0]
 
         noise_model = f_data['/%s' % Dkey].attrs['noise_model']
         data_label = _data_axis_label(f_data, Dkey, '%s_obs' % Dkey)
         if noise_model == 'gaussian':
             noise_model = 'Gaussian'
             d_obs = f_data['/%s' % Dkey]['d_obs'][:]
-            try:
-                d_std = f_data['/%s' % Dkey]['d_std'][:]
-            except:
-                if 'Cd' in f_data['/%s' % Dkey].keys():
-                    # if 'Cd' is 3 dim then take the diagonal
-                    if len(f_data['/%s' % Dkey]['Cd'].shape)==3:
-                        d_std = np.sqrt(np.diag(f_data['/%s' % Dkey]['Cd'][i_plot]))
-                    else:
-                        d_std = np.sqrt(f_data['/%s' % Dkey]['Cd'])
-                else:
-                    d_std = np.zeros(d_obs.shape)
+            d_std = _data_std(f_data[Dkey])
 
             ns, ndata = d_obs.shape
             if i_plot>-1:
@@ -3786,17 +3695,17 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
                 nr = len(i_use)
                 d_post = np.zeros((nr,ndata))
                 for i in range(nr):
-                    d_post[i]=f_prior[Dkey][i_use[i],:]
+                    d_post[i]=f_prior[Dkey_prior][i_use[i],:]
             else:
                 # random data points, and no posterior
                 i_d = np.random.choice(ns, min(nr, ns), replace=False)
 
             # random prior realizations
-            N = f_prior[Dkey].shape[0]
+            N = f_prior[Dkey_prior].shape[0]
             i_prior_plot = np.random.randint(0,N,nr)
             d_prior = np.zeros((nr,ndata))
             for i in range(nr):
-                d_prior[i]=f_prior[Dkey][i_prior_plot[i],:]
+                d_prior[i]=f_prior[Dkey_prior][i_prior_plot[i],:]
 
             fig, ax = plt.subplots(1,1,figsize=(7,7))
             if ndata>1:
@@ -3806,11 +3715,8 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
                 if i_plot>-1:
                     plot(d_post.T,'-',linewidth=.2, label='d_post', color=cols[1])
                     plot(d_obs[i_plot,:],'.',markersize=6, label='d_obs', color=cols[2])
-                    try:
-                        plot(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                        plot(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
-                    except:
-                        pass
+                    plot(d_obs[i_plot,:]-2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
+                    plot(d_obs[i_plot,:]+2*d_std[i_plot,:],'-',linewidth=1, label='d_obs', color=cols[2])
                 else:
                     plot(d_obs[i_d,:].T,'-',linewidth=1, label='d_obs', color=cols[2])
                     plot(d_obs[i_d,:].T,'*',linewidth=1, label='d_obs', color=cols[2])
@@ -4329,9 +4235,11 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
         # DISCRETE
 
         class_id = _class_id
-        if class_id is None:
-            print('No class_id found')
         class_name = _class_name
+        if class_id is None:
+            class_id = np.unique(M)
+        if class_name is None or len(class_name) != len(class_id):
+            class_name = ['%g' % c for c in class_id]
         n_class = len(class_name)
 
         show_histogram = (Nm > 1)
@@ -4343,7 +4251,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
         ax_left, ax_middle, ax_right = _ax.get('hist'), _ax.get('stats'), _ax.get('reals')
 
         if ax_left is not None:
-            m1 = ax_left.hist(M.flatten(), bins=np.arange(0.5, n_class+1.5, 1), orientation='horizontal')
+            ax_left.barh(np.arange(n_class)+1, [np.sum(M == c) for c in class_id], height=1)
             ax_left.set_ylabel(label, **fs_kw)
             ax_left.set_xlabel('Counts', **fs_kw)
             ax_left.set_yticks(np.arange(n_class)+1)
@@ -4409,7 +4317,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
                                 shading='auto')
                 m2.set_clim(clim[0]-.5,clim[1]+.5)
                 cbar1 = fig.colorbar(m2, ax=ax_right, label='%s : %s' %(Mkey[1::],label))
-                cbar1.set_ticks(np.arange(n_class)+1)
+                cbar1.set_ticks(class_id)
                 cbar1.set_ticklabels(class_name)
                 cbar1.ax.invert_yaxis()
                 if fontsize is not None:
@@ -4825,9 +4733,11 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         # DISCRETE
 
         class_id = _ps_class_id
-        if class_id is None:
-            print('plot_post_stats: No class_id found')
         class_name = _ps_class_name
+        if class_id is None:
+            class_id = np.unique(M_all)
+        if class_name is None or len(class_name) != len(class_id):
+            class_name = ['%g' % c for c in class_id]
         n_class = len(class_name)
 
         import matplotlib.gridspec as gridspec
@@ -4845,7 +4755,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
             idx_middle, idx_right = 0, 1
 
         if show_histogram:
-            m1 = ax_left.hist(M_all.flatten(), bins=np.arange(0.5, n_class + 1.5, 1), orientation='horizontal')
+            ax_left.barh(np.arange(n_class) + 1, [np.sum(M_all == c) for c in class_id], height=1)
             ax_left.set_ylabel(label, **fs_kw)
             ax_left.set_xlabel('Counts', **fs_kw)
             ax_left.set_yticks(np.arange(n_class) + 1)
@@ -4915,7 +4825,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
                                  shading='auto')
             m2.set_clim(clim[0] - .5, clim[1] + .5)
             cbar1 = fig.colorbar(m2, ax=ax_right, label='%s : %s' % (Mkey[1::], label))
-            cbar1.set_ticks(np.arange(n_class) + 1)
+            cbar1.set_ticks(class_id)
             cbar1.set_ticklabels(class_name)
             cbar1.ax.invert_yaxis()
             if fontsize is not None:

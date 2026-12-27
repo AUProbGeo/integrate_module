@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from integrate.em_system import chain_response, compress_model, gex_to_em_system
+from integrate.em_system import bin_heights, chain_response, compress_model, gex_to_em_system
 
 _IMPORT_HINT = (
     "SimPEG backend requires 'simpeg' (>= 0.22): "
@@ -334,7 +334,8 @@ def forward_simpeg(M=np.array(()), thickness=np.array(()), file_gex=None, GEX=No
         for ground systems (tTEM), else 40 m.
     altitude_bin_width : float
         Varying ``tx_height`` is rounded to bins of this width (m) so that one
-        SimPEG geometry serves many soundings; ``<= 0`` uses exact heights.
+        SimPEG geometry serves many soundings, 10 times narrower at low heights
+        (see :func:`integrate.em_system.bin_heights`); ``<= 0`` uses exact heights.
     is_log : bool
         Return ``log10`` of the data.
     doCompress : bool
@@ -388,7 +389,7 @@ def forward_simpeg(M=np.array(()), thickness=np.array(()), file_gex=None, GEX=No
         raise ValueError(f"tx_height length {tx_height.size} != number of soundings {nd}")
     varying = tx_height.size > 1 and not np.allclose(tx_height, tx_height[0])
     if varying and altitude_bin_width and altitude_bin_width > 0:
-        tx_binned = np.round(tx_height / altitude_bin_width) * altitude_bin_width
+        tx_binned = bin_heights(tx_height, altitude_bin_width)
         # a bin must keep the receiver (tx_height - rx_dz) at or above ground
         tx_binned = np.maximum(tx_binned, max(0.0, system["rx_dz"]))
     else:

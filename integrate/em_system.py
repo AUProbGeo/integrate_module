@@ -36,12 +36,40 @@ import hashlib
 import numpy as np
 
 __all__ = ["gex_to_em_system", "lowpass_response", "chain_response", "compress_model",
-           "rx_coil_lowpass"]
+           "rx_coil_lowpass", "bin_heights"]
 
 
 # --------------------------------------------------------------------------- #
 # small helpers (also imported by anemone_forward)
 # --------------------------------------------------------------------------- #
+def bin_heights(height, bin_width):
+    """Round flight heights [m] to bins, so that models can share one setup.
+
+    The bins are ``bin_width`` wide, but ``bin_width / 10`` for heights below
+    ``5 * bin_width``: near the ground a given height error changes the response
+    more, and with 1 m bins all heights below 0.5 m would become 0.
+
+    Parameters
+    ----------
+    height : array_like
+        Heights [m].
+    bin_width : float or None
+        Bin width [m]. With 0 or None the heights are returned unchanged.
+
+    Returns
+    -------
+    numpy.ndarray
+        The binned heights.
+    """
+    height = np.asarray(height, dtype=float)
+    if not bin_width or bin_width <= 0:
+        return height.copy()
+    fine = bin_width / 10
+    return np.where(height < 5 * bin_width,
+                    np.round(height / fine) * fine,
+                    np.round(height / bin_width) * bin_width)
+
+
 def _butter_rows(arr):
     """Normalise an RxCoilLPFilter value to a list of (first value, fcut) rows."""
     a = np.atleast_2d(np.asarray(arr, dtype=float))

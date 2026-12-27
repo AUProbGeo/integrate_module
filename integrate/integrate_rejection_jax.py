@@ -367,7 +367,7 @@ def integrate_rejection_range_jax(
     Nbatch        : int or None       — data points per JAX batch. If None
                     (default), it is guessed from the free device memory (see
                     _auto_Nbatch), at most 64. If set, it is used as given.
-    **kwargs      : use_N_best, showInfo, console_progress, useRandomData,
+    **kwargs      : use_N_best, showInfo, console_progress,
                     normalize_likelihood (bool, default True — include the
                     full Gaussian normalization constant; inert for
                     P_acc/T/EV weighting, CHI2 is de-normalized back out), …
@@ -391,6 +391,7 @@ def integrate_rejection_range_jax(
         _temper_sample_stats,
         _combined_chi2,
         _count_data,
+        _check_noise_models,
     )
 
     _, likelihood_gauss_diag_batch = _get_jax_kernels()
@@ -401,7 +402,6 @@ def integrate_rejection_range_jax(
     showInfo = kwargs.get('showInfo', 0)
     console_progress = kwargs.get('console_progress', True)
     disableTqdm = not console_progress if showInfo >= 0 else True
-    useRandomData = kwargs.get('useRandomData', True)
     # If True, Gaussian likelihoods include the full normalization constant.
     # Inert for P_acc/T/EV weighting (constant shift); CHI2 is de-normalized
     # back out below so it stays a pure misfit statistic. See
@@ -415,7 +415,7 @@ def integrate_rejection_range_jax(
 
     if len(id_use) == 0:
         Ndt = len(DATA['d_obs'])
-        id_use = np.arange(Ndt)
+        id_use = DATA.get('id_arr', np.arange(1, Ndt + 1))
     Ndt = len(id_use)
 
     # Temperature per data type (per_type_T) or for the summed likelihood (legacy)
@@ -424,6 +424,16 @@ def integrate_rejection_range_jax(
 
     noise_model = DATA['noise_model']
     i_use_data = DATA['i_use']
+    _check_noise_models(noise_model, id_use)
+
+    N = D[0].shape[0]
+    if not N_use or N_use > N:
+        N_use = N
+    if N_use < N:
+        D = [D_i[:N_use] for D_i in D]
+        N = N_use
+    # Index in the prior of each row of D
+    idx = np.arange(N) if len(idx) == 0 else np.asarray(idx)
 
     # Convert the class ids of multinomial prior data to row indices of d_obs
     # (same as the NumPy backend; the list is copied to keep the caller's D)
@@ -437,12 +447,8 @@ def integrate_rejection_range_jax(
         else:
             class_id_list.append([])
 
-    N = D[0].shape[0]
-    if N_use is None:
-        N_use = N
-    N_use = min(N_use, N)
-    if len(idx) == 0:
-        idx = np.arange(N_use)
+    # Floating point type of the likelihoods: float64 only if JAX has x64 enabled
+    L_dtype = jnp.result_type(float)
 
     # Pre-allocate output arrays
     i_use_all = np.zeros((nump, nr), dtype=np.int32)
@@ -477,7 +483,7 @@ def integrate_rejection_range_jax(
 
     if _on_gpu:
         # GPU path: transfer shared scalars and idx to device once.
-        idx_jax = jnp.asarray(idx) if useRandomData else jnp.arange(N, dtype=jnp.int32)
+        idx_jax = jnp.asarray(idx)
         N_above_jax   = jnp.array(T_N_above,     dtype=jnp.int32)
         P_acc_lev_jax = jnp.array(T_P_acc_level, dtype=jnp.float32)
         if not per_type_T:
@@ -507,7 +513,7 @@ def integrate_rejection_range_jax(
         # evaluated and kept (e.g. a borehole only affects nearby soundings), so
         # memory scales with Nact (active types), not Ndt. An inactive type
         # contributes L=0 and CHI2=NaN, exactly as if it was evaluated.
-        L_combined = jnp.zeros((bsz, N), dtype=jnp.float32)  # (bsz, N)
+        L_combined = jnp.zeros((bsz, N), dtype=L_dtype)  # (bsz, N)
         L_raw_list = []                                    # Nact × (bsz, N), de-normalized, for CHI2
         i_active_types = []                                # data type index of each L_raw_list entry
         n_data_per_type = np.zeros((bsz, Ndt), dtype=np.float32)
@@ -521,13 +527,12 @@ def integrate_rejection_range_jax(
             active = np.array([i_use_data[i][ip] for ip in ip_batch]).ravel()  # (bsz,)
             if not np.any(active):
                 continue
-            if noise_model[i] in ('gaussian', 'multinomial'):
-                active_mat[:, i] = active > 0
+            active_mat[:, i] = active > 0
 
             if noise_model[i] == 'gaussian':
                 if DATA['Cd'][i] is not None:
                     # Full-covariance fallback — NumPy, converted once per batch
-                    L_np = np.zeros((bsz, N), dtype=np.float32)
+                    L_np = np.zeros((bsz, N), dtype=L_dtype)
                     for b, ip in enumerate(ip_batch):
                         if active[b]:
                             Cd = (DATA['Cd'][i][ip]
@@ -536,7 +541,7 @@ def integrate_rejection_range_jax(
                             n_data_per_type[b, i] = _count_data(
                                 'gaussian', DATA['d_obs'][i][ip], Cd=Cd)
                             L_np[b], log_norm_const_b[b, i] = likelihood_gaussian_full(
-                                D[i], DATA['d_obs'][i][ip], Cd, N_app=use_N_best,
+                                D[i], DATA['d_obs'][i][ip], Cd,
                                 normalize=normalize_likelihood, return_norm_const=True,
                             )
                     L_i = jnp.asarray(L_np)
@@ -558,7 +563,7 @@ def integrate_rejection_range_jax(
                         # misfit in the kernel), as in likelihood_gaussian_full
                         valid_b = ~(np.isnan(d_obs_batch) | np.isnan(d_std_batch))
                         lnc_batch = -0.5 * np.sum(
-                            np.where(valid_b, np.log(2*np.pi*d_std_batch**2), 0.0),
+                            np.where(valid_b, np.log(2*np.pi*d_std_batch.astype(np.float64)**2), 0.0),
                             axis=1,
                         ) * active
                         log_norm_const_b[:, i] = lnc_batch
@@ -570,7 +575,7 @@ def integrate_rejection_range_jax(
 
             elif noise_model[i] == 'multinomial':
                 # Multinomial fallback — NumPy, converted once per batch
-                L_np = np.zeros((bsz, N), dtype=np.float32)
+                L_np = np.zeros((bsz, N), dtype=L_dtype)
                 for b, ip in enumerate(ip_batch):
                     if active[b]:
                         d_obs_ip = DATA['d_obs'][i][ip]
@@ -581,10 +586,6 @@ def integrate_rejection_range_jax(
                             class_is_idx=class_is_idx,
                         )
                 L_i = jnp.asarray(L_np)
-
-            else:
-                # Unknown noise model: contributes nothing
-                continue
 
             # Combine. De-normalized per-type likelihoods are used only for CHI2
             # (a pure misfit statistic); L_combined (used for P_acc/T/EV) stays
@@ -601,7 +602,7 @@ def integrate_rejection_range_jax(
             rng_key, batch_key = jax.random.split(rng_key)
             keys = jax.random.split(batch_key, bsz)               # (bsz, 2)
             n_data_jax = jnp.asarray(n_data_per_type[:, i_active_types])  # (bsz, Nact)
-            lnc_jax = jnp.asarray(log_norm_const_b[:, i_active_types], dtype=jnp.float32)  # (bsz, Nact)
+            lnc_jax = jnp.asarray(log_norm_const_b[:, i_active_types], dtype=L_dtype)  # (bsz, Nact)
             active_jax = jnp.asarray(active_mat[:, i_active_types])        # (bsz, Nact)
             if per_type_T:
                 # temperature options of the active types in this batch
@@ -614,10 +615,16 @@ def integrate_rejection_range_jax(
                 if len(L_raw_list) > 0:
                     L_raw_b = jnp.stack([L_raw[b] for L_raw in L_raw_list])
                 else:
-                    L_raw_b = jnp.zeros((0, N), dtype=jnp.float32)
+                    L_raw_b = jnp.zeros((0, N), dtype=L_dtype)
+                L_b = L_combined[b]
+                if 0 < use_N_best < N:
+                    # as _drop_all_but_N_best
+                    drop = jnp.ones(N, dtype=bool).at[jax.lax.top_k(L_b, use_N_best)[1]].set(False)
+                    L_b = jnp.where(drop, -jnp.inf, L_b)
+                    L_raw_b = jnp.where(drop, -jnp.inf, L_raw_b)
                 i_use_b, T_b, EV_b, CHI2_b, N_UNIQUE_b, T_types_b, EV_types_b = postprocess_single(
                     keys[b],
-                    L_combined[b],
+                    L_b,
                     L_raw_b,
                     n_data_jax[b],
                     lnc_jax[b],
@@ -654,10 +661,9 @@ def integrate_rejection_range_jax(
                 i_use, T, T_types, EV, EV_types, CHI2_current = _temper_sample_stats(
                     L_combined_np[b], L_types_b, active_mat[b], n_data_per_type[b],
                     log_norm_const_b[b], False,
-                    autoT_arr, T_base_arr, per_type_T, T_N_above, T_P_acc_level, nr)
+                    autoT_arr, T_base_arr, per_type_T, T_N_above, T_P_acc_level, nr, use_N_best)
 
-                if useRandomData:
-                    i_use = idx[i_use]
+                i_use = idx[i_use]
 
                 i_use_all[j]    = i_use
                 T_all[j]        = T

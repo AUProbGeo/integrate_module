@@ -146,8 +146,8 @@ Varying flight height and GPU memory (anemone only)
 
 With a varying flight height (``im_height`` pointing to a height model
 ``M<im_height>``), anemone needs one setup per flight height. The heights are
-rounded to bins of ``altitude_bin_width`` (default 1 m) and one setup, about
-1 s each, is made per bin. Setups are cached and reused by later calls.
+rounded to bins of ``altitude_bin_width`` (default 1 m; ten times narrower below
+5 m) and one setup, about 1 s each, is made per bin. Setups are cached and reused by later calls.
 
 On a GPU each setup takes some tens of MB (about 50 MB for a dual-moment
 SkyTEM system), so a wide height range (e.g. 12-148 m, ~135 bins) can fill a

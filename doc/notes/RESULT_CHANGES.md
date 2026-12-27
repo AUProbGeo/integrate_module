@@ -1,0 +1,67 @@
+# Fixes that change results (after 1.0.6)
+
+Bugs fixed on the branch `cleanup` that change numbers, files or figures, or that turn a wrong result into an
+error. The IDs refer to `CLAUDE_FINDINGS.md`. Each fix has a regression test.
+
+A default inversion (`use_N_best=0`, Gaussian or multinomial data written by this library) gives the same posterior
+as before.
+
+## Inversion
+
+| ID | Before | Now |
+|---|---|---|
+| S1 | `use_N_best` ranked realizations on the unweighted misfit, separately for each data type, and could drop the best one. | The N realizations with the largest likelihood of all data types combined are kept. |
+| new | With `autoT=1` and `use_N_best` <= `T_N_above` (default 10) the temperature became about 1e14, and all prior realizations were accepted. | The temperature is estimated from the N best. |
+| S2 | `use_N_best` was ignored with `backend='jax'`. | Works as with NumPy, on CPU and GPU. |
+| S4 | `use_N_best` equal to the prior size or larger raised an error. | All realizations are used. |
+| S3 | A data type without `noise_model`, or with an unknown one, was ignored. The "posterior" was then random prior realizations. | `ValueError`. |
+| S5 | `integrate_rejection_range(useRandomData=False)` returned row numbers instead of prior indices. | `i_use` always refers to the prior; `useRandomData` has no effect. |
+| S8-S10 | `integrate_rejection_range`: `N_use` < N or a list `idx` failed; default data ids started at 0. | Both work; default ids are those of the data (1, 2, ...). |
+| S11 | JAX in 64-bit mode still used float32 for full covariance and multinomial data. | float64. |
+| H30 | One `d_std` row for all soundings (`[1, Nd]`, as documented) failed. | Works. |
+| S15 | `compute_hypothesis_probability` returned mode 0 for soundings without evidence. | Mode -1. |
+
+## Statistics
+
+| ID | Before | Now |
+|---|---|---|
+| A2 | `entropy` was NaN if a probability was 0. | 0 log 0 = 0, so a certain outcome has entropy 0. |
+| A3 | `posterior_cumulative_thickness` gave values for soundings that were not inverted. | NaN. |
+
+## Forward modelling
+
+| ID | Before | Now |
+|---|---|---|
+| F1 | anemone with a GEX *dictionary* (or if libaarhusxyz could not read the file) left out `GateTimeShift` and `MeaTimeDelay`, about 1 microsecond for tTEM. | Same gate times as from the file; a warning if the fallback reader is used. |
+| F2 | anemone and SimPEG rounded a varying flight height to 1 m, so heights below 0.5 m became 0 (errors up to 9 %). | 0.1 m bins below 5 m (`altitude_bin_width / 10` below `5 * altitude_bin_width`). More setups, so a slower first call, when heights below 5 m vary. |
+| F3 | `forward_em(is_log=True, method='ga-aem')` returned linear data. | log10, as the other backends. |
+| F4 | GA-AEM returned `(1, n_gates)` for one model in `forward_em`. | `(n_gates,)`, as the other backends. |
+| F5-F8 | GA-AEM: a GEX dictionary failed, STM files without GEX needed 41 gates, no system returned -1, a wrong number of heights was accepted. | The first two work, the last two raise `ValueError`. |
+
+## Files
+
+| ID | Before | Now |
+|---|---|---|
+| A1 | `/M2` of `prior_model_smooth` and `prior_model_blocky` held the layer tops from the surface, i.e. each interface one layer too high. | The interface depths, as in `prior_model_layered`. `/M1`, used for the forward model, is unchanged. |
+| A41 | `/M2` of `prior_model_sharp` had NaN between depths and resistivities. | NaN only at the end, as in `prior_model_layered`. |
+| A4 | `prior_set(cmap=array)` stored a (4, N) array transposed. | Stored as given; (N, 4) is still accepted. |
+| H1 | `merge_posterior` kept only the last prior, also if the priors differed. | `ValueError` if the model parameters differ; the first prior is used if only the data differ. |
+| H2 | `merge_posterior` wrote only `i_use`, `T` and `EV`. | Also CHI2, N_UNIQUE, the posterior statistics, geometry and settings. |
+| H3 | `merge_prior` dropped the depths `x` if the numbers of layers differed. | From the file with most layers; a warning if the depths do not agree. |
+| H4 | `load_data(ii=...)` returned the covariances of all soundings, and needed sorted `ii`. | Those of `ii`, in any order. |
+| H7 | A 1-D `i_use` was stored as (N,) by `save_data_multinomial`. | (N, 1). |
+| H9 | `xyz_to_h5` wrote negative `d_std` for negative data. | Positive. Inversion results are not affected. |
+
+## Figures
+
+| ID | Before | Now |
+|---|---|---|
+| P1 | `plot_profile(i_plot_realization=...)` could draw realizations at the wrong soundings with `xaxis='x'` or `'y'`. | Sorted with the soundings. |
+| P2 | `plot_data_xy(uselog=True)` drew missing data as 1e-12, which also set the colour scale. | Left out. |
+| P3 | `gap_threshold` also hid the sounding after each gap. | Only the column drawn across the gap is hidden. |
+| P4 | `plot_data_prior_post` ignored `Dkey` and failed for ids such as 1 and 3. It did not use `id_prior`. | All three work. |
+| P5, P6 | Error bars were wrong or missing for data with a covariance; `plot_data` failed. | Standard deviations from the diagonal of `Cd`. |
+| P7 | `plot_data` always drew D2-D5 as lines. | `plType` is used, except for data with one channel. |
+| P8 | Without `/M1/LogStd` (old files) `Std` was shown as `LogStd`. | Labelled `Std`, with its own colour scale. |
+| P9 | `plot_prior_stats` and `plot_post_stats` assumed class ids 1..n in histograms and colour bars. | Any class ids. |
+| Q2 | One sounding that was not inverted saturated `query_percentile_plot`. | NaN is ignored. |

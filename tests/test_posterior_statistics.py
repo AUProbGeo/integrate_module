@@ -70,3 +70,13 @@ def test_synthetic_wedge_has_a_wedge():
     np.testing.assert_array_equal(lith, expected)
     np.testing.assert_array_equal(M, np.array([0, 100, 200, 120])[lith])
     np.testing.assert_allclose(depths[:, 2], z2[:, 0])
+
+
+def test_cumulative_thickness_of_soundings_not_inverted(tmp_path):
+    f_post_h5 = _post(tmp_path, np.array([[4, 4], [2, 2]]), M1=(LITHOLOGY, KW))
+    with h5py.File(f_post_h5, "a") as f:
+        f["T"], f["EV"] = np.array([1.0, np.nan]), np.array([-1.0, np.nan])
+    mean, median, std = ig.posterior_cumulative_thickness(f_post_h5, im=1, icat=[1])[:3]
+    np.testing.assert_allclose(mean, [40, np.nan])
+    np.testing.assert_allclose(median, [40, np.nan])
+    np.testing.assert_allclose(std, [0, np.nan])

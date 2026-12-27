@@ -134,8 +134,9 @@ def integrate_rejection(f_prior_h5='prior.h5',
         Enable parallel processing if environment supports it.
         Default is True.
     use_N_best : int, optional
-        Use only the N best-fitting samples (0=disabled).
-        Default is 0.
+        Use only the N realizations with the largest likelihood of all data types
+        combined (0=disabled); the likelihood of the others is set to zero, also in
+        the evidence EV. Default is 0.
     T_N_above : int, optional
         Number of top samples used by ``logl_T_est`` to estimate the annealing
         temperature. Passed as ``N_above`` to :func:`logl_T_est`.
@@ -309,6 +310,8 @@ def integrate_rejection(f_prior_h5='prior.h5',
     # Load the observed data from the h5 files
     DATA = ig.load_data(f_data_h5, id_arr=id_use, showInfo=showInfo)
 
+    _check_noise_models(DATA['noise_model'], id_use)
+
     # Load the prior data from the h5 files
     id_data_prior = DATA['id_prior']
     if id_prior is not None:
@@ -440,6 +443,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
             autoT=autoT,
             T_base=T_base,
             nr=nr,
+            use_N_best=use_N_best,
             T_N_above=_T_N_above,
             T_P_acc_level=_T_P_acc_level,
             progress_callback=progress_callback,
@@ -1106,6 +1110,38 @@ def _logmeanexp(L):
     return max_L + np.log(np.nansum(np.exp(L - max_L)) / L.size)
 
 
+def _check_noise_models(noise_model, id_use):
+    """Raise ValueError if a data type has no, or an unknown, noise model."""
+    for id_, name in zip(id_use, noise_model):
+        if name not in ('gaussian', 'multinomial'):
+            raise ValueError(
+                "Data type D%s has noise_model=%r, expected 'gaussian' or 'multinomial'. "
+                "It is the attribute 'noise_model' of /D%s in the data file, as written by "
+                "save_data_gaussian and save_data_multinomial." % (id_, name, id_))
+
+
+def _drop_all_but_N_best(L_sum, L_types, use_N_best):
+    """
+    Set all but the ``use_N_best`` largest values of ``L_sum`` to -inf (zero likelihood).
+
+    The same realizations are dropped from each array in ``L_types`` (entries may be
+    None). Returns new arrays; the input is not changed.
+    """
+    N = L_sum.shape[0]
+    if use_N_best <= 0 or use_N_best >= N:
+        return L_sum, L_types
+    # NaN counts as zero likelihood
+    order = np.argpartition(np.where(np.isnan(L_sum), -np.inf, L_sum), N - use_N_best)
+    drop = order[:N - use_N_best]
+
+    def _drop(L):
+        L = np.array(L)
+        L[drop] = -np.inf
+        return L
+
+    return _drop(L_sum), [None if L is None else _drop(L) for L in L_types]
+
+
 def _count_data(noise_model, d_obs, d_std=None, Cd=None):
     """
     Number of data used in the likelihood of one data type at one data point.
@@ -1142,7 +1178,7 @@ def _combined_chi2(chi2_types, n_types):
 
 
 def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_types_normalized,
-                         autoT_arr, T_base_arr, per_type_T, N_above, P_acc_lev, nr):
+                         autoT_arr, T_base_arr, per_type_T, N_above, P_acc_lev, nr, use_N_best=0):
     """
     Annealing temperature, posterior sampling and statistics for one data point.
 
@@ -1176,6 +1212,9 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
     N_above, P_acc_lev : passed to logl_T_est.
     nr : int
         Number of posterior samples.
+    use_N_best : int
+        If > 0, only the realizations with the ``use_N_best`` largest ``L_sum`` are
+        used; the likelihood of the others is set to zero.
 
     Returns
     -------
@@ -1197,6 +1236,7 @@ def _temper_sample_stats(L_sum, L_types, active, n_per_type, lnc_per_type, L_typ
     Ndt = len(active)
     N = L_sum.shape[0]
     T_types = np.full(Ndt, np.nan)
+    L_sum, L_types = _drop_all_but_N_best(L_sum, L_types, use_N_best)
 
     if per_type_T:
         L_T = np.zeros(N)
@@ -1403,7 +1443,7 @@ def integrate_rejection_range(D,
         (nump,) combined reduced chi-squared. Default is False (8 elements,
         as before).
     **kwargs : dict
-        Additional arguments including useRandomData, showInfo, use_N_best, and
+        Additional arguments including showInfo, use_N_best, and
         normalize_likelihood (bool, default True; use the full normalized
         Gaussian log-pdf. Inert for P_acc/T; CHI2 is de-normalized back out;
         EV becomes a properly comparable evidence across data points/hypotheses).
@@ -1443,7 +1483,6 @@ def integrate_rejection_range(D,
 
     # get optional arguments
     use_N_best = kwargs.get('use_N_best', 0)
-    #print("use_N_best=%d" % use_N_best)
     showInfo = kwargs.get('showInfo', 0)
     console_progress = kwargs.get('console_progress', True)
     if (showInfo<0):
@@ -1451,9 +1490,6 @@ def integrate_rejection_range(D,
     else:
         disableTqdm=not console_progress
     
-    useRandomData = kwargs.get('useRandomData', True)
-    #useRandomData = kwargs.get('useRandomData', False)
-
     # If True, Gaussian likelihoods include the full normalization constant
     # (-0.5*(n*log(2*pi) + log|Cov|)). This is inert for P_acc/T (a constant
     # shift cancels in L - max(L)), but makes EV a properly comparable
@@ -1481,7 +1517,7 @@ def integrate_rejection_range(D,
     if len(id_use)==0:
         # Get nmumber of data points from
         Ndt=len(DATA['d_obs'])
-        id_use = np.arange(Ndt)
+        id_use = DATA.get('id_arr', np.arange(1, Ndt+1))
     Ndt = len(id_use)
 
     # Temperature per data type (per_type_T) or for the summed likelihood (legacy)
@@ -1501,16 +1537,16 @@ def integrate_rejection_range(D,
     
     # Get the lookup sample size
     N = D[0].shape[0]
-    if N_use is None:
+    if not N_use or N_use > N:
         N_use = N
+    if N_use < N:
+        D = [D_i[:N_use] for D_i in D]
 
-    if N_use>N:
-        N_use = N
-
-    if len(idx)==0:
-        idx = np.arange(N_use)
+    # Index in the prior of each row of D
+    idx = np.arange(N_use) if len(idx)==0 else np.asarray(idx)
     
     noise_model = DATA['noise_model']
+    _check_noise_models(noise_model, id_use)
     i_use_data = DATA['i_use']
     
     if showInfo>1:
@@ -1603,7 +1639,7 @@ def integrate_rejection_range(D,
                             Cd = DATA['Cd'][i][:]
 
                         L_single, log_norm_const_per_type[i] = likelihood_gaussian_full(
-                            D[i_prior], d_obs, Cd, N_app = use_N_best,
+                            D[i_prior], d_obs, Cd,
                             normalize=normalize_likelihood, return_norm_const=True)
 
                     elif DATA['d_std'][i] is not None:
@@ -1612,7 +1648,7 @@ def integrate_rejection_range(D,
                         #print(d_std)
                         #print(D[i_prior][0])
                         L_single, log_norm_const_per_type[i] = likelihood_gaussian_diagonal(
-                            D[i_prior], d_obs, d_std, use_N_best,
+                            D[i_prior], d_obs, d_std,
                             normalize=normalize_likelihood, return_norm_const=True)
                         #print(L_single[0:3])
                     else:
@@ -1640,10 +1676,6 @@ def integrate_rejection_range(D,
                     active[i] = True
                     t.append(time.time()-t0)
 
-                else: 
-                    # noise model not regcognized
-                    # L_single = -1
-                    pass
             else:
                 L[i] = np.zeros(N)
                     
@@ -1662,11 +1694,10 @@ def integrate_rejection_range(D,
         t0=time.time()
         i_use, T, T_types, EV, EV_types, CHI2_current = _temper_sample_stats(
             L, L_single, active, n_data_per_type, log_norm_const_per_type, True,
-            autoT_arr, T_base_arr, per_type_T, T_N_above, T_P_acc_level, nr)
+            autoT_arr, T_base_arr, per_type_T, T_N_above, T_P_acc_level, nr, use_N_best)
 
-        if useRandomData:
-            # get the correct index of the subset used
-            i_use = idx[i_use]
+        # from row of D to index in the prior
+        i_use = idx[i_use]
 
         t.append(time.time()-t0)
 
@@ -1974,9 +2005,11 @@ def select_subset_for_inversion(dd, N_app):
     Parameters
     ----------
     dd : numpy.ndarray
-        A 2D array of data from which to select the subset.
+        A 2D array (n_samples, n_data) of residuals, divided by the noise standard
+        deviation if the data have different noise levels.
     N_app : int
-        The number of indices to select based on the smallest sums.
+        The number of indices to select based on the smallest sums. All are
+        selected if it is n_samples or more.
 
     Returns
     -------
@@ -1989,6 +2022,9 @@ def select_subset_for_inversion(dd, N_app):
     avoiding expensive absolute value operations. Uses `np.argpartition` 
     for efficient selection of the smallest sums.
     """
+    N = dd.shape[0]
+    if N_app >= N:
+        return np.arange(N)
     norms = np.sum(dd**2, axis=1)
     idx = np.argpartition(norms, N_app)[:N_app]
     return idx
@@ -2011,8 +2047,8 @@ def likelihood_gaussian_diagonal(D, d_obs, d_std, N_app=0, normalize=False,
     d_std : ndarray, shape (n_features)
         Standard deviation array containing measurement uncertainties.
     N_app : int, optional
-        Number of data points to use for approximation. If 0, uses all data.
-        Default is 0.
+        Keep only the ``N_app`` samples (rows of D) with the largest likelihood.
+        If 0 (default), all samples are kept.
     normalize : bool, optional
         If True, include the Gaussian normalization constant
         -0.5*sum(log(2*pi*d_std**2)) in the returned log-likelihood, giving
@@ -2036,8 +2072,8 @@ def likelihood_gaussian_diagonal(D, d_obs, d_std, N_app=0, normalize=False,
     The function assumes independent Gaussian errors with diagonal covariance matrix.
     The log-likelihood is computed using vectorized operations for efficiency.
 
-    When N_app > 0, only the N_app samples with smallest residuals are evaluated,
-    and the remaining samples are assigned a very low likelihood (-1e15).
+    When N_app > 0, all but the N_app samples with the largest likelihood are
+    assigned a very low log-likelihood (-1e15).
 
     This implementation is already well-optimized. Micro-optimizations like pre-computing
     inverse variance do not improve performance with modern NumPy.
@@ -2066,18 +2102,19 @@ def likelihood_gaussian_diagonal(D, d_obs, d_std, N_app=0, normalize=False,
         # disk) and would force float32 regardless of d_obs's dtype
         dd, s = D[:, ok] - d_obs[ok], d_std[ok]
 
+    # Vectorized computation, in place on the (fresh) residual array
+    dd /= s
     if N_app > 0:
-       L = np.ones(D.shape[0])*-1e+15
-       idx = select_subset_for_inversion(dd, N_app)
-       L_small = likelihood_gaussian_diagonal(D[idx], d_obs, d_std, 0, normalize, log_norm_const)
-       L[idx]=L_small
-
-    else:
-        # Vectorized computation, in place on the (fresh) residual array
-        dd /= s
-        np.square(dd, out=dd)
-        L = -0.5 * dd.sum(axis=1) + log_norm_const
-        L[np.isnan(L)] = -np.inf
+        # select on the weighted residual, i.e. on the likelihood
+        idx = select_subset_for_inversion(dd, N_app)
+        dd = dd[idx]
+    np.square(dd, out=dd)
+    L = -0.5 * dd.sum(axis=1) + log_norm_const
+    L[np.isnan(L)] = -np.inf
+    if N_app > 0:
+        L_small = L
+        L = np.ones(D.shape[0])*-1e+15
+        L[idx] = L_small
 
     if return_norm_const:
         return L, log_norm_const
@@ -2164,8 +2201,8 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
     Cd : ndarray, shape (n_features, n_features)
         Full covariance matrix of observed data uncertainties.
     N_app : int, optional
-        Number of data points to use for approximation. If 0, uses all data.
-        Default is 0.
+        Keep only the ``N_app`` samples (rows of D) with the largest likelihood.
+        If 0 (default), all samples are kept.
     checkNaN : bool, optional
         If True, channels with NaN in d_obs or on the diagonal of Cd are left
         out. Default is True.
@@ -2199,9 +2236,8 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
     When checkNaN=True, only non-NaN data points are used in the likelihood calculation.
 
     The vectorized implementation uses einsum for efficient matrix operations.
-    When N_app > 0, only the N_app samples with smallest residuals are evaluated.
-
-    TODO: Check that this works when D has NaN values and determine why they occur.
+    When N_app > 0, all but the N_app samples with the largest likelihood are
+    assigned a very low log-likelihood (-1e15).
     """
 
     if checkNaN:
@@ -2231,23 +2267,6 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
     else:
         log_norm_const = 0.0
 
-    if N_app > 0:
-        L = np.ones(D.shape[0])*-1e+15
-        idx = select_subset_for_inversion(dd, N_app)
-        if useVectorized:
-            #print('Using vectorized likelihood calculation -approximation')
-            L_small = -.5 * np.einsum('ij,ij->i', dd[idx] @ iCd, dd[idx]) + log_norm_const
-        else:
-            L_small = np.zeros(idx.shape[0])
-            for i in range(idx.shape[0]):
-                L_small[i] = -.5 * (dd[idx[i]].T @ iCd @ dd[idx[i]]) + log_norm_const
-        L_small[np.isnan(L_small)] = -np.inf
-        L[idx] = L_small
-
-        if return_norm_const:
-            return L, log_norm_const
-        return L
-
     if useVectorized:
         # vectorized
         #print('Using vectorized likelihood calculation')
@@ -2258,6 +2277,9 @@ def likelihood_gaussian_full(D, d_obs, Cd, N_app=0, checkNaN=True, useVectorized
         for i in range(D.shape[0]):
             L[i] = -.5 * (dd[i].T @ iCd @ dd[i]) + log_norm_const
     L[np.isnan(L)] = -np.inf
+
+    if 0 < N_app < L.size:
+        L[np.argpartition(L, L.size - N_app)[:L.size - N_app]] = -1e+15
 
     if return_norm_const:
         return L, log_norm_const
@@ -2680,7 +2702,9 @@ def compute_hypothesis_probability(f_post_h5_list, **kwargs):
         Each row sums to 1.0 (within numerical precision).
     mode : ndarray, shape (n_data_points,)
         Index of the most probable hypothesis for each data point.
-        Values are 0-based indices in range [0, n_hypotheses-1].
+        Values are 0-based indices in range [0, n_hypotheses-1], and -1 where a
+        hypothesis has no evidence (EV is NaN, e.g. a sounding that was not
+        inverted). P and entropy are NaN there.
     entropy_values : ndarray, shape (n_data_points,)
         Entropy (uncertainty measure) for each data point.
         Values are in range [0, log_base(n_hypotheses)], where base=n_hypotheses.
@@ -2792,7 +2816,8 @@ def compute_hypothesis_probability(f_post_h5_list, **kwargs):
     P = np.exp(EV_all - log_sum)
 
     # Compute mode (most probable hypothesis index for each data point)
-    mode = np.argmax(P, axis=1)
+    missing = np.isnan(P).any(axis=1)
+    mode = np.where(missing, -1, np.argmax(P, axis=1))
 
     # Compute entropy for each data point using the entropy function from integrate
     entropy_values = ig.entropy(P, base=n_hypotheses)
@@ -2807,7 +2832,7 @@ def compute_hypothesis_probability(f_post_h5_list, **kwargs):
 
         # Print mode and entropy statistics
         print(f"\nMode and entropy statistics:")
-        mode_counts = np.bincount(mode, minlength=n_hypotheses)
+        mode_counts = np.bincount(mode[~missing], minlength=n_hypotheses)
         print(f"  - Mode distribution:")
         for i in range(n_hypotheses):
             percentage = (mode_counts[i] / n_data_points) * 100

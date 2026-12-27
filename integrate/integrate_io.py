@@ -994,18 +994,30 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
             print('Using data types: %s' % str(id_arr))
         noise_model = [f_data[f'/D{id}'].attrs.get('noise_model', 'none') for id in id_arr]
         
-        # Load data with selective indexing if ii is provided
-        if ii is not None:
-            d_obs = [f_data[f'/D{id}/d_obs'][ii] for id in id_arr]
-            d_std = [f_data[f'/D{id}/d_std'][ii] if 'd_std' in f_data[f'/D{id}'] else None for id in id_arr]
-            i_use = [f_data[f'/D{id}/i_use'][ii] if 'i_use' in f_data[f'/D{id}'] else None for id in id_arr]
-        else:
-            d_obs = [f_data[f'/D{id}/d_obs'][:] for id in id_arr]
-            d_std = [f_data[f'/D{id}/d_std'][:] if 'd_std' in f_data[f'/D{id}'] else None for id in id_arr]
-            i_use = [f_data[f'/D{id}/i_use'][:] if 'i_use' in f_data[f'/D{id}'] else None for id in id_arr]
-        
-        # Full covariance matrices and id_prior are typically not indexed by data points
-        Cd = [f_data[f'/D{id}/Cd'][:] if 'Cd' in f_data[f'/D{id}'] else None for id in id_arr]
+        # Load the data of the soundings ii (default: all)
+        def read(id, name):
+            group = f_data[f'/D{id}']
+            if name not in group:
+                return None
+            dset = group[name]
+            if name == 'Cd' and dset.ndim < 3:
+                return dset[:]                    # one covariance for all soundings
+            n = group['d_obs'].shape[0]
+            if name == 'd_std' and dset.shape[0] == 1 and n > 1:
+                n_out = n if ii is None else len(np.arange(n)[ii])
+                return np.repeat(dset[:], n_out, axis=0)    # one d_std for all soundings
+            if ii is None:
+                return dset[:]
+            if ii.ndim == 0:
+                return dset[int(ii)]
+            # h5py needs increasing indices without duplicates
+            u, inverse = np.unique(np.arange(n)[ii], return_inverse=True)
+            return dset[u][inverse]
+
+        d_obs = [read(id, 'd_obs') for id in id_arr]
+        d_std = [read(id, 'd_std') for id in id_arr]
+        i_use = [read(id, 'i_use') for id in id_arr]
+        Cd = [read(id, 'Cd') for id in id_arr]
         id_prior = [f_data[f'/D{id}/id_prior'][()] if 'id_prior' in f_data[f'/D{id}'] and f_data[f'/D{id}/id_prior'].shape == () else f_data[f'/D{id}/id_prior'][:] if 'id_prior' in f_data[f'/D{id}'] else None for id in id_arr]
 
     for i in range(len(id_arr)):
@@ -1649,7 +1661,7 @@ def gex_to_stm(file_gex, **kwargs):
         stm_files = _write_stm_files_any_moment(GEX, file_gex=file_gex, **kwargs)
     else:
         GEX = file_gex
-        stm_files = _write_stm_files_any_moment(GEX, file_gex=GEX['filename'], **kwargs)
+        stm_files = _write_stm_files_any_moment(GEX, file_gex=GEX.get('filename', ''), **kwargs)
 
     return stm_files, GEX
 
@@ -4342,7 +4354,7 @@ def xyz_to_h5(file_xyz, file_gex, f_data_h5=None,i_lm_skip=None, i_hm_skip=None,
         # --- LM data (channel 1) ---
         lm_obs = ld['dbdt_ch1gt'].values[ch1_pos, i_lm_start:i_lm_end].astype(float)
         lm_rel = ld['dbdt_std_ch1gt'].values[ch1_pos, i_lm_start:i_lm_end].astype(float)
-        lm_std = lm_rel * lm_obs  # relative → absolute
+        lm_std = lm_rel * np.abs(lm_obs)  # relative → absolute
 
         # --- HM data (channel 2, dual-channel systems only) ---
         if n_channels >= 2:
@@ -4355,7 +4367,7 @@ def xyz_to_h5(file_xyz, file_gex, f_data_h5=None,i_lm_skip=None, i_hm_skip=None,
             raw_obs = ld['dbdt_ch2gt'].values[:, i_hm_start:i_hm_end].astype(float)
             raw_rel = ld['dbdt_std_ch2gt'].values[:, i_hm_start:i_hm_end].astype(float)
             hm_obs[has_ch2] = raw_obs[ch2_valid]
-            hm_std[has_ch2] = raw_rel[ch2_valid] * raw_obs[ch2_valid]
+            hm_std[has_ch2] = raw_rel[ch2_valid] * np.abs(raw_obs[ch2_valid])
             d_obs = np.hstack([lm_obs, hm_obs])
             d_std = np.hstack([lm_std, hm_std])
         else:
@@ -4536,8 +4548,8 @@ def save_data_multinomial(D_obs, i_use=None, id=[],  id_prior=None, f_data_h5='d
 
     if i_use is None:
         i_use = np.ones((ns,1))
-    if np.ndim(D_obs)==1:
-        i_use = np.atleast_2d(i_use).T
+    if np.ndim(i_use)==1:
+        i_use = np.asarray(i_use)[:, np.newaxis]
     
     if id_prior is None:
         id_prior = id
@@ -5025,7 +5037,8 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
     Raises
     ------
     ValueError
-        If f_data_h5_files and f_post_h5_files have different lengths.
+        If f_data_h5_files and f_post_h5_files have different lengths, or if the
+        posteriors use priors with different models (without ``ip_range_list``).
     FileNotFoundError
         If any input files do not exist or cannot be accessed.
 
@@ -5043,7 +5056,11 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
     
     If f_post_merged_h5 is not provided, the output uses the format
     ``'POST_merged_N{N}.h5'`` and the data file uses ``'DATA_merged_N{N}.h5'``.
-    Posterior files must have compatible structure for merging.
+    Everything with one row per sounding that is in all posterior files, with the
+    same number of columns, is merged. All posteriors must use the same prior, or
+    copies of one prior that differ only in the data (e.g. one per system); the
+    merged posterior refers to the first of these, so posterior *data* recomputed
+    from it are only correct for the soundings of the first posterior.
 
     With ``ip_range_list`` the data file is not merged (it is returned as
     is). Sounding ``ip_range_list[k]`` of the merged posterior is taken from
@@ -5100,44 +5117,105 @@ def merge_posterior(f_post_h5_files, f_data_h5_files, f_post_merged_h5='', showI
         print('Merging %d posterior files to %s' % (nf, f_post_merged_h5))
         print('Merging %d data files to %s' % (nf, f_data_merged_h5))
 
+    f_prior_h5_files = []
+    paths = None      # datasets with one row per sounding, in all posteriors
+    attrs = None      # attributes that are the same in all posteriors
+    for f_post_h5, f_data_h5 in zip(f_post_h5_files, f_data_h5_files):
+        with h5py.File(f_post_h5, 'r') as f, h5py.File(f_data_h5, 'r') as f_data:
+            n_data = f_data['UTMX'].shape[0]
+            if f['i_use'].shape[0] != n_data:
+                raise ValueError('merge_posterior: %s has %d soundings, but %s has %d'
+                                 % (f_post_h5, f['i_use'].shape[0], f_data_h5, n_data))
+            f_prior_h5_files.append(f.attrs['f5_prior'])
+            shapes = {key: f[key].shape[1:] for key in _POST_SOUNDING_KEYS if key in f}
+            shapes.update({path: f[path].shape[1:] for path in _posterior_stat_paths(f)})
+            settings = {name: f.attrs[name] for name in _POST_SETTINGS if name in f.attrs}
+        if paths is None:
+            paths, attrs = shapes, settings
+        if shapes['i_use'] != paths['i_use']:
+            raise ValueError('merge_posterior: %s has %d posterior samples per sounding, %s has %d'
+                             % (f_post_h5, shapes['i_use'][0], f_post_h5_files[0], paths['i_use'][0]))
+        paths = {path: shape for path, shape in paths.items() if shapes.get(path) == shape}
+        attrs = {name: value for name, value in attrs.items()
+                 if name in settings and np.array_equal(value, settings[name])}
+
+    # The sample indices of all posteriors must refer to the same realizations
+    if len(set(f_prior_h5_files)) > 1:
+        differ = _prior_models_that_differ(f_prior_h5_files)
+        if len(differ) > 0:
+            raise ValueError('merge_posterior: the posteriors use priors with different models (%s differ): %s. '
+                             'Invert all data with the same prior models, or invert one merged data file '
+                             'and use ip_range_list.' % (', '.join(sorted(differ)), ', '.join(f_prior_h5_files)))
+
+    # Columns of CHI2_all, T_all, EV_all are the data types in id_use
+    if 'id_use' not in attrs:
+        paths = {path: shape for path, shape in paths.items() if not path.endswith('_all')}
+
     f_data_merged_h5 = ig.merge_data(f_data_h5_files, f_data_merged_h5=f_data_merged_h5)
 
-
-    for i in range(len(f_post_h5_files)):
-        #  get 'i_sample' from the merged file
-        f_post_h5 = f_post_h5_files[i]
-        with h5py.File(f_post_h5, 'r') as f:
-            i_use_s = f['i_use'][:]
-            with h5py.File(f_data_h5_files[i], 'r') as f_data:
-                n_data = f_data['UTMX'].shape[0]
-            if i_use_s.shape[0] != n_data:
-                raise ValueError('merge_posterior: %s has %d soundings, but %s has %d'
-                                 % (f_post_h5, i_use_s.shape[0], f_data_h5_files[i], n_data))
-            T_s = f['T'][:]
-            EV_s = f['EV'][:]
-            f_prior_h5 = f['/'].attrs['f5_prior']
-            f_data_h5 = f['/'].attrs['f5_data']
-            if i == 0:
-                i_use = i_use_s
-                T = T_s
-                EV = EV_s 
-            else:
-                i_use = np.concatenate((i_use,i_use_s))
-                T = np.concatenate((T,T_s))
-                EV = np.concatenate((EV,EV_s))
-
-    # Write the merged data to             
-    with h5py.File(f_post_merged_h5, 'w') as f:
-        write_hdf5_dataset(f, 'i_use', i_use)
-        write_hdf5_dataset(f, 'T', T)
-        write_hdf5_dataset(f, 'EV', EV)
-        f.attrs['f5_prior'] = f_prior_h5
-        f.attrs['f5_data'] = f_data_merged_h5
-        # ALSOE WRITE AN ATTRIBUET 'f5_data_mul' to the merged file
-        #f.attrs['f5_data_files'] = f_data_h5_files
-
+    # Write the merged data
+    with h5py.File(f_post_merged_h5, 'w') as f_out:
+        for path in paths:
+            data = []
+            for f_post_h5 in f_post_h5_files:
+                with h5py.File(f_post_h5, 'r') as f:
+                    data.append(f[path][:])
+            write_hdf5_dataset(f_out, path, np.concatenate(data))
+        with h5py.File(f_data_merged_h5, 'r') as f_data:
+            for key in ['UTMX', 'UTMY', 'LINE', 'ELEVATION']:
+                if key in f_data:
+                    f_data.copy(key, f_out)
+        for name, value in attrs.items():
+            f_out.attrs[name] = value
+        f_out.attrs['f5_prior'] = f_prior_h5_files[0]
+        f_out.attrs['f5_data'] = f_data_merged_h5
+        if len(set(f_prior_h5_files)) > 1:
+            f_out.attrs['shared_prior'] = 1
+            f_out.attrs['f5_prior_files'] = [str(f_prior) for f_prior in f_prior_h5_files]
 
     return f_post_merged_h5, f_data_merged_h5
+
+
+# Datasets of integrate_rejection with one row per sounding, and its settings
+_POST_SOUNDING_KEYS = ('i_use', 'T', 'T_all', 'EV', 'EV_all', 'EV_post', 'EV_post_mean',
+                       'CHI2', 'CHI2_all', 'N_UNIQUE')
+_POST_SETTINGS = ('id_use', 'autoT', 'T_base', 'per_type_T')
+
+
+def _posterior_stat_paths(f_post):
+    """Paths of the posterior statistics ('M1/Median', ...) in an open posterior file."""
+    return ['%s/%s' % (name, stat) for name, group in f_post.items()
+            if name.startswith('M') and isinstance(group, h5py.Group)
+            for stat, dset in group.items() if isinstance(dset, h5py.Dataset)]
+
+
+def _prior_models_that_differ(f_prior_h5_files):
+    """
+    Names (set of str) of the model parameters that are not the same in all prior files.
+
+    The first and last 50 realizations are compared with those of the first file. Raises
+    ValueError if the files have different numbers of realizations.
+    """
+    # contiguous rows: scattered rows are slow to read from datasets chunked by column
+    def read_check(dset):
+        return np.concatenate((dset[:50], dset[max(50, dset.shape[0] - 50):]))
+
+    def read_models(f_prior_h5):
+        with h5py.File(f_prior_h5, 'r') as f:
+            return f['M1'].shape[0], {name: read_check(dset) for name, dset in f.items()
+                                      if name.startswith('M') and isinstance(dset, h5py.Dataset)}
+
+    n_real, M_check = read_models(f_prior_h5_files[0])
+    differ = set()
+    for f_prior_h5 in f_prior_h5_files[1:]:
+        n, M = read_models(f_prior_h5)
+        if n != n_real:
+            raise ValueError('The priors must have the same number of realizations: '
+                             '%s has %d, %s has %d' % (f_prior_h5_files[0], n_real, f_prior_h5, n))
+        differ |= set(M) ^ set(M_check)
+        differ |= {name for name in set(M) & set(M_check)
+                   if not np.array_equal(M_check[name], M[name], equal_nan=True)}
+    return differ
 
 
 def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
@@ -5164,9 +5242,6 @@ def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
     if len(f_post_merged_h5) == 0:
         f_post_merged_h5 = 'POST_merged_N%d.h5' % nf
 
-    # per-sounding datasets written by integrate_rejection
-    keys = ['i_use', 'T', 'T_all', 'EV', 'EV_all', 'EV_post', 'EV_post_mean',
-            'CHI2', 'CHI2_all', 'N_UNIQUE']
     f_prior_h5_files = []
     for f_post_h5 in f_post_h5_files:
         with h5py.File(f_post_h5, 'r') as f:
@@ -5187,25 +5262,7 @@ def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
             print('Using the prior of the first posterior for all posteriors: %s' % f_prior_h5)
             if len(f_prior_merged_h5) > 0:
                 print('shared_prior=True: no merged prior is made, %s is not used' % f_prior_merged_h5)
-        # Compare the first and last realizations of each model parameter with
-        # the first prior (contiguous rows: scattered rows are slow to read
-        # from compressed datasets chunked by column)
-        def read_check(dset):
-            return np.concatenate((dset[:50], dset[max(50, dset.shape[0] - 50):]))
-
-        with h5py.File(f_prior_h5, 'r') as f:
-            n_real = f['M1'].shape[0]
-            M_check = {name: read_check(dset) for name, dset in f.items()
-                       if name.startswith('M') and isinstance(dset, h5py.Dataset)}
-        im_differ = set()
-        for f_prior_h5_i in f_prior_h5_files[1:]:
-            with h5py.File(f_prior_h5_i, 'r') as f:
-                if f['M1'].shape[0] != n_real:
-                    raise ValueError('shared_prior=True needs the same number of realizations in all priors: '
-                                     '%s has %d, %s has %d' % (f_prior_h5, n_real, f_prior_h5_i, f['M1'].shape[0]))
-                for name, m in M_check.items():
-                    if name not in f or not np.array_equal(m, read_check(f[name]), equal_nan=True):
-                        im_differ.add(name)
+        im_differ = _prior_models_that_differ(f_prior_h5_files)
         if len(im_differ) > 0:
             print('shared_prior=True: %s differ between the priors. Posterior data, and statistics of these, '
                   'recomputed from the prior %s are only correct for the soundings of the first posterior'
@@ -5230,9 +5287,7 @@ def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
     stat_paths = None
     for f_post_h5 in f_post_h5_files:
         with h5py.File(f_post_h5, 'r') as f:
-            paths = ['%s/%s' % (name, stat) for name, group in f.items()
-                     if name.startswith('M') and isinstance(group, h5py.Group)
-                     for stat, dset in group.items() if isinstance(dset, h5py.Dataset)]
+            paths = _posterior_stat_paths(f)
         stat_paths = paths if stat_paths is None else [p for p in stat_paths if p in paths]
 
     # Model parameters of the (merged) prior: the source-file parameter added
@@ -5252,7 +5307,7 @@ def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
     for k, f_post_h5 in enumerate(f_post_h5_files):
         ip = np.asarray(ip_range_list[k], dtype=np.int64)
         with h5py.File(f_post_h5, 'r') as f:
-            for key in keys:
+            for key in _POST_SOUNDING_KEYS:
                 if key not in f:
                     continue
                 data = f[key][:]
@@ -5298,7 +5353,7 @@ def _merge_posterior_ip_range(f_post_h5_files, f_data_h5_files, ip_range_list,
         f.attrs['f5_data'] = f_data_h5
         # data types and temperature settings (columns of T_all/EV_all/CHI2_all)
         with h5py.File(f_post_h5_files[0], 'r') as f0:
-            for name in ('id_use', 'autoT', 'T_base', 'per_type_T'):
+            for name in _POST_SETTINGS:
                 if name in f0.attrs:
                     f.attrs[name] = f0.attrs[name]
         if shared_prior and len(set(f_prior_h5_files)) > 1:
@@ -5628,6 +5683,26 @@ def merge_prior(f_prior_h5_files, f_prior_merged_h5='', shuffle=True, showInfo=0
 
                     if is_common:
                         common_attrs[key][attr_name] = attr_value
+
+        # Depths (x, z) of a model parameter with different numbers of layers: take
+        # them from the file with most layers
+        for key in keys:
+            if not key.startswith('M'):
+                continue
+            for attr_name in ('x', 'z'):
+                values = []
+                for i, f_path in enumerate(f_prior_h5_files):
+                    if n_cols_file[key][i] is not None:
+                        with h5py.File(f_path, 'r') as f:
+                            if attr_name in f[key].attrs:
+                                values.append(np.asarray(f[key].attrs[attr_name]))
+                longest = [v for v in values if v.size == n_cols[key]]
+                if attr_name in common_attrs[key] or len(longest) == 0:
+                    continue
+                common_attrs[key][attr_name] = longest[0]
+                if any(not np.allclose(v.ravel(), longest[0].ravel()[:v.size]) for v in values):
+                    print("merge_prior: Warning: /%s has different depths ('%s') in the files; "
+                          "those of the file with most layers are used" % (key, attr_name))
 
         # Now copy the common attributes to the merged file
         for key, attrs in common_attrs.items():

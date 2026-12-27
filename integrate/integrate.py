@@ -320,7 +320,8 @@ def prior_set(f_prior_h5, im=1, **kwargs):
         Whether the parameter is discrete (1) or continuous (0).
     cmap : str or array-like, optional
         Colormap. Either a matplotlib colormap name (colors are sampled to match
-        the number of classes) or an RGBA array of shape (4, N).
+        the number of classes) or an RGBA array of shape (4, N), one color per
+        column. An array of shape (N, 4) is transposed, unless N is 4.
 
     Examples
     --------
@@ -412,10 +413,15 @@ def prior_set(f_prior_h5, im=1, **kwargs):
                     n_colors = len(ds.attrs['class_name'])
                 else:
                     n_colors = 10
-                rgba = matplotlib.colormaps[cmap_val](np.linspace(0, 1, n_colors))
+                rgba = matplotlib.colormaps[cmap_val](np.linspace(0, 1, n_colors)).T
             else:
                 rgba = np.array(cmap_val)
-            _set_attr(ds, 'cmap', rgba.T)  # stored as (4, N)
+                if rgba.ndim != 2 or 4 not in rgba.shape:
+                    raise ValueError('cmap must be a colormap name or an RGBA array of shape (4, N), '
+                                     'got shape %s' % (rgba.shape,))
+                if rgba.shape[0] != 4:
+                    rgba = rgba.T   # (N, 4), one color per row
+            _set_attr(ds, 'cmap', rgba)  # stored as (4, N)
             print('prior_set: %s/cmap updated' % Mstr)
 
 
@@ -1228,7 +1234,8 @@ def forward_em(M, thickness, file_gex=None, method=None, **kwargs):
     Returns
     -------
     numpy.ndarray
-        Forward-modelled data, same shape/units/gate-layout for both methods.
+        Forward-modelled data, ``(n_gates,)`` for a single model ``(nl,)``, else
+        ``(nd, n_gates)``. Same shape, units and gate layout for all methods.
 
     Raises
     ------
@@ -1245,7 +1252,8 @@ def forward_em(M, thickness, file_gex=None, method=None, **kwargs):
     if method == 'ga-aem':
         from integrate.gaaem_forward import forward_gaaem
         C = 1.0 / np.asarray(M, dtype=float)
-        return forward_gaaem(C=C, thickness=thickness, file_gex=file_gex, **kwargs)
+        D = forward_gaaem(C=C, thickness=thickness, file_gex=file_gex, **kwargs)
+        return D[0] if C.ndim == 1 else D
     if method == 'anemone':
         from integrate.anemone_forward import forward_anemone
         kwargs['device'] = _em_device(kwargs.get('device'))
@@ -2323,11 +2331,11 @@ def prior_model_smooth(N=100000, regularization='L2',
                            0, nlayers - 1)
         M_rho = rho_native[:, layer_of]
 
-        # /M2: native formulation, same encoding as prior_model_workbench ->
-        # [layer-top depths (nlayers-1), rho (nlayers)]
+        # /M2: native formulation -> [interface depths (nlayers-1), rho (nlayers)].
+        # The interfaces are the tops of all layers but the first.
         nm_sparse = nlayers + nlayers - 1
         M_rho_sparse = np.ones((N, nm_sparse), dtype=np.float32) * np.nan
-        M_rho_sparse[:, :nlayers - 1] = z_native[:-1]
+        M_rho_sparse[:, :nlayers - 1] = z_native[1:]
         M_rho_sparse[:, nlayers - 1:] = rho_native
 
         NLAY = np.full((N, 1), nlayers, dtype=np.float32)
@@ -2360,9 +2368,10 @@ def prior_model_smooth(N=100000, regularization='L2',
             for j in range(k):
                 M_rho[i, z >= bnd[j]] = seg_rho[j + 1]
 
-            # /M2: native formulation -> [k interface depths, k+1 resistivities]
+            # /M2: native formulation -> [k interface depths, k+1 resistivities],
+            # padded with NaN at the end
             M_rho_sparse[i, :k] = bnd
-            M_rho_sparse[i, Lmax - 1:Lmax - 1 + k + 1] = seg_rho
+            M_rho_sparse[i, k:2 * k + 1] = seg_rho
             NLAY[i, 0] = k + 1
 
         if len(f_prior_h5) < 1:
@@ -2467,7 +2476,8 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
     Returns
     -------
     tuple
-        A tuple containing the following elements:
+        A tuple containing the following elements. The thicknesses are NaN for
+        soundings that were not inverted.
         
         thick_mean : ndarray
             Array of mean cumulative thickness.
@@ -2523,10 +2533,13 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
     with h5py.File(f_post_h5,'r') as f_post:
         #P=f_post[Mstr+'/P'][:]
         i_use = f_post['/i_use'][:]
+        # soundings without a posterior: their rows of /i_use are random
+        skip = ig.integrate_io._not_inverted(f_post)
 
     ns,nr=i_use.shape
 
     if usePrior:
+        skip[:] = False
         for i in range(ns):
             i_use[i,:]=np.arange(nr)
         
@@ -2535,14 +2548,14 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
         M_prior = f_prior[Mstr][:]
     nz = M_prior.shape[1]
 
-    thick_mean = np.zeros((ns))
-    thick_median = np.zeros((ns))
-    thick_std = np.zeros((ns))
+    thick_mean = np.full(ns, np.nan)
+    thick_median = np.full(ns, np.nan)
+    thick_std = np.full(ns, np.nan)
 
 
     thick = np.diff(z)
 
-    for i in range(ns):
+    for i in np.where(~skip)[0]:
 
         jj = i_use[i,:].astype(int)   # i_use is 0-based
         m_sample = M_prior[jj,:]
@@ -3044,7 +3057,7 @@ def entropy(P, base = None):
     Notes
     -----
     - Input probabilities are assumed to be normalized (sum to 1)
-    - Zero probabilities are handled by numpy's log function
+    - Zero probabilities contribute 0 (the limit of p*log(p) for p -> 0)
     - For 2D input, entropy is calculated row-wise
 
     Examples
@@ -3060,7 +3073,9 @@ def entropy(P, base = None):
     P = np.atleast_2d(P)
     if base is None:
         base = P.shape[1]
-    H = -np.sum(P*np.log(P)/np.log(base), axis=1)
+    # 0*log(0) = 0; NaN in P gives NaN
+    logP = np.log(np.where(P == 0, 1, P))
+    H = -np.sum(P*logP/np.log(base), axis=1)
     return H
 
 
