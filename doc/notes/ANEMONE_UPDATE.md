@@ -13,7 +13,7 @@ xfail is removed (checklist step 4), so
 `test_dual_moment_matches_single_moments[boxcar]` fails on those installs.
 
 When the release is out: remove the `[tool.uv.sources]` entry, raise the pin
-(step 3), then do steps 2 and 5-7.
+(step 3), then do steps 2 and 5-8.
 
 Checked against anemone-core main (60ad16a), DAUGAARD line 150 vs AarhusInv,
 median |rel diff|: `'boxcar'` 0.24 % (LM) / 0.20 % (HM), `'centre'` 0.77 % /
@@ -30,7 +30,7 @@ AarhusInv instead of 0.2 %. The default `gate_integration='centre'` is not
 affected.
 
 Until it is released: **do not use `gate_integration='boxcar'`** with
-`forward_anemone` / `prior_data_anemone`.
+anemone-core 0.1.1 from PyPI. The GitHub version that uv installs has the fix.
 
 ## Checklist for a new anemone-core release
 
@@ -47,10 +47,8 @@ Until it is released: **do not use `gate_integration='boxcar'`** with
    ```bash
    pytest tests/test_anemone_core.py -v
    ```
-   With anemone#2 in the release, `test_dual_moment_matches_single_moments[boxcar]`
-   reports `XPASS(strict)` (a failure). That means the bug is fixed: remove the
-   `pytest.param("boxcar", marks=pytest.mark.xfail(...))` wrapper in that
-   test so `"boxcar"` is a plain parameter.
+   `test_dual_moment_matches_single_moments[boxcar]` must pass: it fails without
+   anemone#2. (The xfail marker it had is already removed.)
 5. Consider making `gate_integration='boxcar'` the default in
    `forward_anemone`, `prior_data_anemone` and `gex_to_anemone_system`
    (`integrate/anemone_forward.py`). GA-AEM (`AreaUnderCurve`) and AarhusInv

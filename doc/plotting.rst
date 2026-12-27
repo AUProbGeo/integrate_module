@@ -26,9 +26,11 @@ resistivity) or discrete (for example lithology class):
    * - Model type
      - Panels
    * - Continuous
-     - ``'value'`` (median/mean), ``'std'``, ``'stats'``
+     - ``'value'`` (the harmonic mean; ``'median'`` or ``'mean'`` select another
+       statistic), ``'std'``, ``'stats'`` (temperature and CHI2)
    * - Discrete
-     - ``'mode'``, ``'entropy'``, ``'stats'``
+     - ``'mode'``, ``'entropy'``, ``'stats'``. ``'prob'`` replaces the mode with the
+       probability of the class(es) in ``prob_class``
    * - Both
      - ``'realization'`` (see below)
 
@@ -37,7 +39,7 @@ panels. For example, to show only the median resistivity:
 
 .. code-block:: python
 
-    ig.plot_profile(f_post_h5, im=1, panels=['value'])
+    ig.plot_profile(f_post_h5, im=1, panels=['median'])
 
 Plot all models in the file with ``im=0``. Each model is plotted in turn; an
 error for one model is printed and the others are still plotted.
@@ -86,7 +88,11 @@ Selecting data points
 
 - ``i1`` and ``i2`` give the first and last data point (1-based, inclusive).
   ``i2=1e+9`` means "to the end".
-- ``ii`` is an explicit array of indices. It overrides ``i1`` and ``i2``.
+- ``ii`` is an explicit array of 0-based indices. It overrides ``i1`` and ``i2``.
+
+``i1`` and ``i2`` are 0-based, and ``i2`` is not included, in
+:func:`integrate.integrate_plot.plot_geometry` and
+:func:`integrate.integrate_plot.plot_cumulative_probability_profile`.
 
 X-axis
 ------
@@ -106,10 +112,11 @@ Gaps and transparency
 ---------------------
 
 - ``gap_threshold`` (float): where the distance between consecutive data
-  points exceeds this value, the region is drawn transparent. ``None``
-  (default) applies no gap handling.
+  points exceeds this value, the region is drawn transparent. It is in the units
+  of ``xaxis``, so use it with ``xaxis='x'`` or ``'y'``. ``None`` (default) applies
+  no gap handling.
 - ``alpha`` (0.0 to 1.0): applies uncertainty-based transparency to the main
-  panel (median/mean for continuous models, mode for discrete models).
+  panel (the statistic for continuous models, the mode for discrete models).
 
 .. code-block:: python
 
@@ -144,8 +151,8 @@ Functions
 
 - :func:`integrate.integrate_plot.plot_profile` dispatches on model type.
 - :func:`integrate.integrate_plot.plot_profile_continuous` and
-  :func:`integrate.integrate_plot.plot_profile_discrete` take the same
-  arguments and expose the full set of panel options.
+  :func:`integrate.integrate_plot.plot_profile_discrete` list all
+  options, some of which apply to one model type only.
 
 Examples
 --------

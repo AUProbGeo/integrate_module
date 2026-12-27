@@ -8,9 +8,9 @@ Overview
 
 The INTEGRATE query tool evaluates geological queries against a posterior
 ensemble, returning either a **probability** or a set of **percentiles** for
-each survey data point.
+each survey data point, or the **total volume or area** over a set of data points.
 
-Two query types are supported:
+Two query types give one answer per data point:
 
 **Probability queries** answer *"what fraction of realizations satisfy condition X?"*
 
@@ -23,7 +23,7 @@ Two query types are supported:
 * *P5/P50/P95 of cumulative Sand+Grus thickness within 0–30 m*
 * *Median thickness of Sand above the water table*
 
-Both query types can be written by hand as Python dicts / JSON files, or
+Queries can be written by hand as Python dicts / JSON files, or
 translated automatically from plain English using an LLM via
 :func:`integrate.integrate_query.query_from_text`.
 
@@ -70,8 +70,9 @@ Query Dict Format
 Top-level structure
 ~~~~~~~~~~~~~~~~~~~
 
-A query dict has a single key ``"constraints"`` whose value is a list of
-constraint objects.  All constraints are combined with logical **AND**: a
+A probability query has the key ``"constraints"`` whose value is a list of
+constraint objects. (A percentile query has ``"metric"`` instead, and a volume
+query ``"query_type": "volume"``, see below.)  All constraints are combined with logical **AND**: a
 realization is accepted only when it satisfies every constraint simultaneously.
 
 .. code-block:: python
@@ -191,6 +192,7 @@ SCALAR models  *(depth range = 0)*
     Store a **single value** per realization — no depth profile (e.g. a water
     table depth).  Use ``value_comparison`` and ``value_threshold`` only.
     **Omit all thickness and depth fields** — they have no meaning here.
+    A scalar model with classes (e.g. a scenario number) takes ``classes`` instead.
 
 Cross-model depth bounds
     ``depth_max_im`` and ``depth_min_im`` accept the ``im`` index of a SCALAR
@@ -232,6 +234,24 @@ to :func:`integrate.integrate_query.query_probability`.
 ``thickness_mode``, ``depth_min``, ``depth_max``, ``depth_max_im``,
 ``depth_min_im``.  For SCALAR models, only ``im`` is needed (no thickness
 fields).
+
+
+Volume Query Format
+~~~~~~~~~~~~~~~~~~~
+
+With ``"query_type": "volume"``, :func:`integrate.integrate_query.query` passes the
+query to :func:`integrate.integrate_query.query_volume`, which sums it over the
+soundings. The query then has a ``"metric"`` (volume), ``"constraints"`` (area where
+they hold), or both (the metric where the constraints hold), and optionally
+``"percentiles"``. See :ref:`query_volume`.
+
+.. code-block:: python
+
+    query = {
+        "query_type": "volume",
+        "metric": {"im": 2, "classes": [5], "thickness_mode": "cumulative"},
+        "percentiles": [5, 50, 95]
+    }
 
 **Gating a metric with constraints**
 
@@ -571,6 +591,7 @@ within 0–30 m depth.*
 
 .. code-block:: python
 
+    import numpy as np
     import integrate as ig
 
     query = {
@@ -589,7 +610,7 @@ within 0–30 m depth.*
     }
 
     P, meta = ig.query(f_post_h5, query)
-    print(f"Mean P = {P.mean():.3f}")
+    print(f"Mean P = {np.nanmean(P):.3f}")
     ig.query_plot(P, meta)
 
 To match **any** clay type (multiple class IDs), list them all:
@@ -748,7 +769,7 @@ Example 6: Percentile Query — Thickness Distribution
 
     # Access individual percentile maps
     p50 = pct_values[:, 1]   # median cumulative thickness
-    print(f"Median Sand+Grus thickness — spatial mean: {p50.mean():.1f} m")
+    print(f"Median Sand+Grus thickness — spatial mean: {np.nanmean(p50):.1f} m")
 
 
 Example 7: Percentile Query — Cross-Model Depth Bound
@@ -827,7 +848,7 @@ Generating a Description from an Existing Query
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 :func:`integrate.integrate_query.title_from_json` uses an LLM to produce a short plain-English
-sentence describing what an existing query dict computes.  This is useful for
+title describing what an existing query dict computes.  This is useful for
 automatically labelling figures or log output without writing titles by hand.
 
 .. code-block:: python
@@ -878,7 +899,7 @@ Translating Plain English to a Query Dict
 translate a plain-English geological question into a valid query dict.  The
 LLM receives a structured system prompt that describes:
 
-* both query types (probability and percentile) and when to use each
+* the query types (probability, percentile and volume) and when to use each
 * the constraint and metric field schemas
 * the available prior models for the specific prior file (names, types, depth
   ranges, class IDs)
@@ -994,6 +1015,7 @@ Full Workflow
 .. code-block:: python
 
     import os, json
+    import numpy as np
     import integrate as ig, h5py
 
     with h5py.File(f_post_h5, 'r') as f:
@@ -1013,7 +1035,7 @@ Full Workflow
 
     # 3. Execute
     P, meta = ig.query(f_post_h5, query_dict)
-    print(f"Mean P = {P.mean():.3f}")
+    print(f"Mean P = {np.nanmean(P):.3f}")
 
     # 4. Visualise
     ig.query_plot(P, meta,
@@ -1027,6 +1049,9 @@ Full Workflow
 
 Pass ``verbose=True`` to :func:`integrate.integrate_query.query_from_text` to print the full system
 prompt and raw LLM response — useful for debugging unexpected translations.
+``context`` adds your own vocabulary or defaults (a string or a text file),
+``system_prompt`` replaces the whole prompt, and ``max_tokens`` limits the length of
+the answer.
 
 
 Supported Models
@@ -1123,7 +1148,7 @@ Quick Reference
         hull_ratio=0.10, showInfo=1,
     )
     # meta keys: 'V_real', 'mean', 'percentiles', 'method', 'i_use_key', 'unit',
-    #            'mask', 'cell_area', 'area_m2', 'n_sounding', 'N_real'
+    #            'mask', 'cell_area', 'area_m2', 'n_sounding', 'n_not_inverted', 'N_real'
 
     cell_area, cells, boundary = ig.sounding_cell_area(X, Y, hull_ratio=0.10, polygon=None)
 

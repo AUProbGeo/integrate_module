@@ -75,15 +75,17 @@ See :doc:`prior_data`.
      - Values
      - Effect
    * - ``EM_FORWARD_METHOD``
-     - ``anemone``, ``ga-aem``, ``simpeg``
+     - ``anemone``, ``ga-aem`` (or ``gaaem``), ``simpeg``
      - Forward method used by ``prior_data_em()`` / ``forward_em()`` when
        ``method`` is not given. If unset, the first installed of anemone,
-       ga-aem, simpeg is used.
+       ga-aem, simpeg is used. If the chosen one is not installed, a
+       ``RuntimeWarning`` is issued and the first installed one is used.
    * - ``EM_FORWARD_DEVICE``
      - ``cpu``, ``cuda``, ``mps``
      - Torch device used by the ``anemone`` forward method when ``device``
        is not given. If unset, a GPU is used when one is available, otherwise
-       the CPU. Ignored by the other methods.
+       the CPU. Ignored by the other methods, and if ``forward_anemone()`` or
+       ``prior_data_anemone()`` is called directly.
 
 
 Rejection sampling and JAX / GPU

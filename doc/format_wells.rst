@@ -352,7 +352,7 @@ processing in a single call per borehole:
         id_prior, id_out = ig.save_borehole_data(
             f_prior_data_h5, f_data_h5, BH,
             im_prior=im_prior, range_data=range_data, range_xyz=range_xyz,
-            parallel=False, showInfo=1)
+            showInfo=1)
         id_borehole_list.append(id_out)
 
     # 3. Run joint inversion (tTEM + boreholes)
@@ -391,7 +391,6 @@ the same as the key being absent, and the default is used instead.
         f_data_h5,           # Path to observed-data HDF5 file
         BH,                  # Borehole dictionary (may include range_data / range_xyz)
         im_prior=2,          # Model parameter index (e.g. 2 → /M2)
-        parallel=False,      # Parallel mode extraction
         range_data=2,        # Data-misfit scale, dimensionless (overrides BH['range_data'])
         range_xyz=300,       # Distance scale [m] (overrides BH['range_xyz'])
         range_data_nan_freq=0.8, # NaN-freq threshold for gate selection (overrides BH['range_data_nan_freq'])
@@ -557,25 +556,8 @@ When multiple boreholes have overlapping influence zones (range_xyz), the invers
 Performance Considerations
 --------------------------
 
-Parallel Processing
-~~~~~~~~~~~~~~~~~~~
-
-For large prior ensembles (N > 100,000), enable parallel processing in ``save_borehole_data``:
-
-.. code-block:: python
-
-    id_prior, id_out = ig.save_borehole_data(
-        f_prior_data_h5, f_data_h5, BH,
-        parallel=True   # Parallel mode class extraction
-    )
-
-**Speedup (mode_probability method):**
-
-* 1 core: baseline
-* 4 cores: ~3-4× faster
-* 8 cores: ~6-8× faster
-
-Memory usage scales with number of processes.
+The classes are extracted with vectorized operations in one process. The arguments
+``parallel`` and ``Ncpu`` are accepted, but have no effect.
 
 Optimization Tips
 ~~~~~~~~~~~~~~~~~
@@ -614,7 +596,7 @@ Key code section:
         id_prior, id_out = ig.save_borehole_data(
             f_prior_data_h5, f_data_h5, BH,
             im_prior=im_prior, range_data=range_data, range_xyz=range_xyz,
-            parallel=parallel, showInfo=1)
+            showInfo=1)
         id_borehole_list.append(id_out)
 
     f_post_h5 = ig.integrate_rejection(

@@ -15,5 +15,7 @@ Modules (documentation)
    modules/gaaem_forward
    modules/anemone_forward
    modules/simpeg_forward
+   modules/em_system
+   modules/sr2_gex
    modules/integrate_rejection_jax
    modules/gex

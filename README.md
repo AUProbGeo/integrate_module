@@ -14,11 +14,19 @@ This repository contains the INTEGRATE Python module for localized probabilistic
 
 Assuming you already have Python 3.11+ installed:
 
-    pip install integrate_module
+    uv pip install integrate_module
+    # or: pip install integrate_module
 
 On Windows, this will also install the Python wrapper for GA-AEM (1D EM forward modeling - GPL v2 code): [ga-aem-forward-win](https://pypi.org/project/ga-aem-forward-win/)
 
-On Linux/macOS, you will need to install GA-AEM manually.
+GA-AEM is optional: the default EM forward backend, anemone, is installed with INTEGRATE. To use
+GA-AEM on Linux/macOS, install it manually (see below).
+
+**Use the GitHub version of anemone.** The release on PyPI (`anemone-core` 0.1.1) gives wrong data for
+dual-moment systems (LM + HM) with `gate_integration='boxcar'` (the default, `'centre'`, is not affected).
+`uv sync` from source installs the right version. After any other installation, replace it:
+
+    uv pip install --upgrade "anemone-core @ git+https://github.com/hydrogeophysicsgroup/anemone"
 
 ### Using uv (recommended, from PyPI)
 
@@ -98,7 +106,7 @@ To also install the packages needed to build the Sphinx documentation, use the `
 
 Create a Conda environment (called integrate) and install the required modules: 
 
-    conda create --name integrate python=3.13 numpy pandas matplotlib scipy tqdm requests h5py psutil
+    conda create --name integrate python=3.13
     conda activate integrate
     pip install integrate_module
     
@@ -107,7 +115,7 @@ Create a Conda environment (called integrate) and install the required modules:
 
 Create a Conda environment (called integrate) and install the required modules: 
 
-    conda create --name integrate python=3.12 numpy pandas matplotlib scipy tqdm requests h5py psutil
+    conda create --name integrate python=3.13
     conda activate integrate
     pip install -e .
 
@@ -193,13 +201,13 @@ The `main` branch is the most stable, with less frequent updates but larger chan
 
 The `develop` branch contains the current development code and may be updated frequently. Some functions and examples may be broken.
 
-An extra set of tests and examples are located in the `experimental` submodule repository: https://github.com/cultpenguin/integrate_module_experimental/.
-Please ask the developers for access to this branch if needed. To clone the main repository with the experimental branch, use:
+To get the source code:
 
-    git clone --recurse-submodules git@github.com:AUProbGeo/integrate_module.git
+    git clone https://github.com/AUProbGeo/integrate_module.git
 
-You may need to run the following command to update the submodules:
+An extra set of tests and examples is in the `experimental` submodule, a private repository
+(https://github.com/cultpenguin/integrate_module_experimental/). It is not needed to use INTEGRATE.
+Please ask the developers for access if needed. With access, get it with:
 
-    cd experimental
-    git submodule update --init --recursive
+    git submodule update --init experimental
 

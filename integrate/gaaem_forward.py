@@ -26,7 +26,7 @@ def gex_txrx_offset(GEX):
     (``RX_height = TX_height + txrx_dz``), so the GEX z offset is negated.
     Ground systems (tTEM) give the Rx position relative to ``TxCoilPosition1``,
     airborne systems (SkyTEM) relative to the Tx frame.  Validated against
-    AarhusInv on SkyTEM (see ISSUE_rx_z_sign.md).
+    AarhusInv on SkyTEM.
     """
     G = GEX['General']
     rx = np.atleast_1d(np.asarray(G['RxCoilPosition1'], dtype=float))
@@ -326,7 +326,8 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
         List of STM files for system configuration. If not provided, will be
         generated from file_gex.
     N : int, optional
-        Number of soundings to consider. Default is 0 (use all).
+        Number of prior realizations to copy and compute. Only used when
+        ``doMakePriorCopy=True``. Default is 0 (use all).
     doMakePriorCopy : bool, optional
         Flag indicating whether to make a copy of the prior file. Default is True.
     f_prior_data_h5 : str, optional

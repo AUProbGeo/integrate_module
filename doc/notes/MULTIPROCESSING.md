@@ -87,7 +87,10 @@ After the Pool exits (guaranteed by `try/finally`), `__spec__` is restored:
 _main_module.__spec__ = None
 ```
 
-### Complete pattern used in both Pool-creating functions
+### Complete pattern
+
+Used in `prior_data_gaaem` and `integrate_posterior_main`. `forward_simpeg` does not have it: from
+a plain script without a `__main__` guard on Windows, call it with `Ncpu=1`.
 
 ```python
 import sys
@@ -114,9 +117,9 @@ patch when running as a plain script. When the user runs `python -m mypackage`,
 
 ## Spawn context choices
 
-Both Pool-creating functions use explicit contexts rather than the global default:
+The three functions that create a pool use explicit contexts rather than the global default:
 
-### `prior_data_gaaem` (`integrate/integrate.py`)
+### `prior_data_gaaem` (`integrate/gaaem_forward.py`)
 
 ```python
 is_spawn = os.name == 'nt' or (os.name == 'posix' and os.uname().sysname == 'Darwin')
@@ -146,6 +149,10 @@ else:
 Large prior arrays (`D`) are passed to workers via **shared memory**
 (`multiprocessing.shared_memory`), so spawn overhead is minimal — no large
 array serialization occurs.
+
+### `forward_simpeg` (`integrate/simpeg_forward.py`)
+
+Fork on Linux and macOS, spawn on Windows.
 
 ---
 

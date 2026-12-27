@@ -397,7 +397,7 @@ def query_probability(f_post_h5, query_dict, i_use_key='i_use'):
         Probability [0, 1] for each data location. NaN at locations that were not
         inverted (e.g. outside ``ip_range``), when ``i_use_key='i_use'``.
     meta : dict
-        Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_query'.
+        Keys: 'X', 'Y', 'N_data', 'N_post', 'i_use', 'i_use_query', 'i_use_key'.
 
     Examples
     --------
@@ -852,7 +852,7 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
 def query_percentile_plot(percentile_values, meta, query_text=None, interpretation=None,
                           text_panel=False, hardcopy=False, **kwargs):
     """
-    Plot one probability map per requested percentile as side-by-side subplots.
+    Plot one map per requested percentile as side-by-side subplots.
 
     Parameters
     ----------
@@ -1132,8 +1132,10 @@ def _build_llm_system_prompt(f_prior_h5, context=None):
         if is_scalar:
             kind = 'SCALAR-DISCRETE' if info['is_discrete'] else 'SCALAR'
             lines = [f"  Model im={im}: {name} ({kind}) — single value per realization, no depth profile"]
-            lines.append("    Use only 'value_comparison' and 'value_threshold'. Do NOT include any thickness fields.")
-            if info['is_discrete'] and info['class_id'] is not None and info['class_name'] is not None:
+            has_classes = info['is_discrete'] and info['class_id'] is not None and info['class_name'] is not None
+            fields = "'classes'" if has_classes else "'value_comparison' and 'value_threshold'"
+            lines.append("    Use only %s. Do NOT include any thickness fields." % fields)
+            if has_classes:
                 lines.append("    Classes (use these integer IDs in the 'classes' field):")
                 ids = info['class_id'].flatten()
                 names = info['class_name'].flatten()
@@ -1270,6 +1272,7 @@ A constraint list contains one or more constraint objects combined with logical 
 These store a single value per realization, not a depth profile. For scalar models:
 - Omit ALL thickness fields (`thickness_mode`, `thickness_comparison`, `thickness_threshold`, `depth_min`, `depth_max`).
 - Use only `im`, `value_comparison`, `value_threshold`, and optionally `negate`.
+  For SCALAR-DISCRETE models use `classes` instead of `value_comparison` and `value_threshold`.
 
 ## Available Prior Models
 
@@ -1332,7 +1335,7 @@ Query: "Probability that resistivity is below 100 ohm-m for at least 25 m within
       "value_comparison": "<",
       "value_threshold": 100.0,
       "thickness_mode": "cumulative",
-      "thickness_comparison": ">",
+      "thickness_comparison": ">=",
       "thickness_threshold": 25.0,
       "depth_min": 0.0,
       "depth_max": 50.0,
@@ -1364,7 +1367,7 @@ Query: "Probability that clay > 5 m within 0–20 m AND resistivity > 500 ohm-m 
       "value_comparison": ">",
       "value_threshold": 500.0,
       "thickness_mode": "cumulative",
-      "thickness_comparison": ">",
+      "thickness_comparison": ">=",
       "thickness_threshold": 1.0,
       "depth_min": 20.0,
       "depth_max": 60.0,
@@ -2299,10 +2302,8 @@ def find_coherent_area(X, Y, P, p_min, X_center=None, Y_center=None, max_area_m2
         (per-sounding clipped cell polygons), ``cell_area`` ((N,) float),
         ``boundary`` (concave survey outline Polygon), ``good`` ((N,) bool
         edge-filter keep mask) and ``mask`` ((N,) bool) -- ``mask[i] = i in idx``.
-        For several regions of interest share this scaffold across calls, or
-        pass ``vor``/``neighbors``/``cells``/``cell_area``/``boundary``/``good``
-        into :func:`grow_connected_region` to grow extra regions without
-        recomputing the geometry.
+        To grow extra regions without recomputing the geometry, pass ``neighbors``
+        and ``cell_area`` to :func:`grow_connected_region` (see the example).
 
     Examples
     --------

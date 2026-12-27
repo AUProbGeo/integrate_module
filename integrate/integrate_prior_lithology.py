@@ -15,6 +15,7 @@ Sources of the lithology-resistivity relations
 Barfod, A.A.S., Møller, I., Christiansen, A.V., 2016. Compiling a national
 resistivity atlas of Denmark based on airborne and ground-based transient
 electromagnetic data. Journal of Applied Geophysics 134, 199-209.
+
     Meltwater sand/gravel and clay till. Fig. 8b (one 10x10 km cell): sand
     median 90 Ohm-m, IQR(log10) 0.31; clay till median 30 Ohm-m, IQR 0.23.
     Regional medians (text, Figs. 9-10): sand W/N Jutland ~100-500, Funen and
@@ -23,6 +24,7 @@ electromagnetic data. Journal of Applied Geophysics 134, 199-209.
 
 Poulsen, L.H., Wittrup, C., Klitten, K., Larsen, F., 2006. Saltvandsgrænsen
 i kalkmagasinerne i Nordøstsjælland, delrapport 3. GEUS Rapport 2006/18.
+
     Chalk. Danian limestone 100-200 Ohm-m in the TEM models, 67-100 Ohm-m in
     borehole logs; writing chalk with fresh pore water ~60 Ohm-m, < 40 Ohm-m
     when the pore water becomes saline.

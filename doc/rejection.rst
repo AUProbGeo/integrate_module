@@ -28,7 +28,7 @@ estimation, one posterior file per prior file)::
 
     f_post_h5 = ig.integrate_rejection('prior.h5', 'data.h5')
 
-A more complete call, matching the options available on the command line::
+A more complete call::
 
     f_post_h5 = ig.integrate_rejection(
         f_prior_h5='prior.h5',
@@ -187,7 +187,11 @@ Common options::
      - ``-v``
      - Print configuration and full tracebacks on error
 
-Run ``integrate_rejection --help`` for the authoritative, up-to-date list.
+Run ``integrate_rejection --help`` for the authoritative, up-to-date list;
+``--version`` prints the version.
+
+The defaults differ from those of the Python function: ``--auto-temp`` is off
+(``autoT=1``), ``--nr`` is 400 (``nr=1000``) and ``--samples`` is 1e8 (``N_use=1e11``).
 
 Backends: ``numpy`` (default) vs. ``jax`` (experimental)
 -----------------------------------------------------------

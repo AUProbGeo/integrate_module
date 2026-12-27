@@ -7,7 +7,8 @@ An INTEGRATE inversion has five stages. Each stage reads and writes HDF5 files
 
 1. **Prior models** (``/M1``, ``/M2``, ...): generate realizations with
    ``prior_model_layered``, ``prior_model_smooth``, ``prior_model_blocky`` or
-   ``prior_model_sharp``. See :doc:`prior`.
+   ``prior_model_sharp`` (resistivity), or ``prior_model_layered_lithology``
+   (lithology and resistivity). See :doc:`prior`.
 2. **Prior data** (``/D<id>``): forward-model the prior with ``prior_data_em``,
    or use identity or borehole data. See :doc:`prior_data`.
 3. **Observed data**: store the data and its uncertainty in ``DATA.h5``. See
@@ -16,7 +17,8 @@ An INTEGRATE inversion has five stages. Each stage reads and writes HDF5 files
    (``Ndata_min``), and with a larger noise level (``noise_inflate``).
    ``id_use`` selects the data types these apply to, e.g. only the EM data.
 4. **Rejection sampling and posterior statistics**: ``integrate_rejection``
-   writes ``POST.h5``, then ``integrate_posterior_stats`` adds statistics. See
+   writes ``POST.h5`` and adds the posterior statistics
+   (``integrate_posterior_stats``; skip it with ``updatePostStat=False``). See
    :doc:`rejection`.
 5. **Plots**: see :doc:`plotting`.
 

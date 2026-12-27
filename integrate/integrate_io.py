@@ -290,7 +290,8 @@ def load_prior(f_prior_h5, N_use=0, idx = [], Randomize=False, ii=None):
         Specific indices to load. If empty, uses N_use or loads all samples
         (default is []).
     Randomize : bool, optional
-        Whether to randomize the order of loaded samples (default is False).
+        With N_use, load a random subset instead of the first N_use samples. The samples
+        are loaded in file order; the order is not randomized (default is False).
     ii : array-like, optional
         Array of indices specifying which models and data to load. If provided,
         only len(ii) models and data will be loaded from 'M1', 'M2', ... and 
@@ -428,7 +429,8 @@ def save_prior_model(f_prior_h5, M_new,
         automatically assigns the next available ID (default is None).
     force_replace : bool, optional
         Whether to overwrite existing model data with the same identifier.
-        If False, raises error when key exists (default is False).
+        If False and the model exists, a message is printed, nothing is written and
+        False is returned (default is False).
     delete_if_exist : bool, optional
         Whether to delete the entire HDF5 file before saving. Use with
         caution as this removes all existing data (default is False).
@@ -452,7 +454,7 @@ def save_prior_model(f_prior_h5, M_new,
     Returns
     -------
     im : int
-        The model identifier used for saving the data.
+        The model identifier used for saving the data (False if nothing was written).
 
     Notes
     -----
@@ -463,17 +465,12 @@ def save_prior_model(f_prior_h5, M_new,
     - Integer arrays are stored as int32 when the values fit
 
     Compression settings (based on performance tests with N=50000):
-    - compression=None: Fastest (baseline), but 3.6x larger files
-    - compression='gzip', compression_opts=1: OPTIMAL - 78% faster than level 9, only 2% larger (NEW DEFAULT)
+    - compression=False: no compression. Fastest, but 3.6x larger files
+    - compression='gzip', compression_opts=1: default - 78% faster than level 9, only 2% larger
     - compression='gzip', compression_opts=4: 71% faster than level 9, only 0.5% larger
     - compression='gzip', compression_opts=9: Maximum compression, very slow (diminishing returns)
 
-    **Recommendation**: The new default (gzip level 1) provides the best balance:
-    - 3.5x file size reduction vs no compression
-    - 78% faster write than the old default (level 9)
-    - Only 2% larger files than maximum compression
-
-    For temporary files or rapid iteration, use compression=None.
+    For temporary files or rapid iteration, use compression=False.
     For maximum compression (archival), use compression_opts=9.
 
     The function ensures 2D array format with shape (N_samples, N_parameters)
@@ -682,7 +679,8 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
         automatically assigns the next available ID (default is None).
     force_delete : bool, optional
         Whether to delete existing data with the same identifier before
-        saving. If False, raises error when key exists (default is False).
+        saving. If False and the data exist, a message is printed, nothing is written
+        and False is returned (default is False).
     compression : str, bool or None, optional
         Compression filter: 'gzip', 'lzf', or False/'none' for no compression.
         Default None uses :func:`get_hdf5_settings` (env var
@@ -706,7 +704,7 @@ def save_prior_data(f_prior_h5, D_new, id=None, force_delete=False,
     Returns
     -------
     id : int
-        The data identifier used for saving the data.
+        The data identifier used for saving the data (False if nothing was written).
 
     Notes
     -----
@@ -1084,7 +1082,9 @@ def write_stm_files(GEX, **kwargs):
         Additional configuration parameters:
         - Nhank : int, number of Hankel transform coefficients (default 280)
         - Nfreq : int, number of frequencies for transform (default 12)
-        - Ndig : int, number of digital filters (default 7)
+        - DigitFreq : float, digitising frequency of the waveform in Hz (default 4e6)
+        - stm_dir : str, output folder, created if needed (default: the current folder)
+        - file_gex : str, name of the GEX file, used in the file names
         - showInfo : int, verbosity level (0=silent, >0=verbose)
         - WindowWeightingScheme : str, weighting scheme ('AreaUnderCurve', 'BoxCar')
         - NumAbsHM : int, number of abscissae for high moment (default Nhank)
@@ -2288,7 +2288,7 @@ def get_number_of_data(f_data_h5, id=None, count_nan=False):
     numpy.ndarray
         2D array of shape (Ndataset, Ndatapoints) where:
         - Ndataset: number of datasets
-        - Ndatapoints: maximum number of data locations across all datasets
+        - Ndatapoints: maximum number of data locations across all datasets (others padded with 0)
         - Values: number of valid data channels per location (or total if count_nan=True)
 
     Raises
@@ -2297,8 +2297,6 @@ def get_number_of_data(f_data_h5, id=None, count_nan=False):
         If the specified HDF5 file does not exist.
     IOError
         If the HDF5 file cannot be opened or read.
-    KeyError
-        If the specified dataset ID does not exist in the file.
 
     Examples
     --------
@@ -2320,7 +2318,7 @@ def get_number_of_data(f_data_h5, id=None, count_nan=False):
     - With count_nan=True, returns total data channels: d_obs.shape[1] for each location
 
     The returned 2D array allows easy comparison across datasets and locations.
-    Missing datasets are filled with zeros in the output array.
+    Ids that are not in the file are left out, so the array then has fewer rows than ids.
     """
     import h5py
     import numpy as np
@@ -5628,11 +5626,12 @@ def read_usf(file_path: str) -> Dict[str, Any]:
     -------
     Dict[str, Any]
         Dictionary containing parsed USF file contents with keys:
-        - 'sweeps' : list of dict, measurement sweep data with timing and values
-        - 'header' : dict, file header information and metadata
-        - 'parameters' : dict, system and acquisition parameters
-        - 'dummy_value' : float, placeholder value for missing data
-        - Additional keys for file-specific parameters and settings
+        - 'SWEEP' : list of dict (one per sweep): header values and data columns
+        - 'd_obs', 'd_rel_err', 'time' : ndarray, columns VOLTAGE, ERROR_BAR and TIME of all sweeps
+        - 'id' : ndarray, the sweep number (1, 2, ...) of each value in 'd_obs'
+        - 'dummy' : float, placeholder value for missing data (None if not given)
+        - 'file_name', 'file_path' : str
+        - The variables in the file header, under their own names
 
     Notes
     -----

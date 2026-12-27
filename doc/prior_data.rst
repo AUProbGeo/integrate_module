@@ -21,7 +21,9 @@ compared. Three functions cover the ways ``/D<id>`` gets created:
   ``/D<id>`` unchanged (identity mapping), used e.g. to compare/condition
   directly on model values rather than forward-modelled data.
 
-All three add a new ``/D<id>`` dataset to the prior HDF5 file. What they return:
+``prior_data_em`` writes ``/D<id>`` to a new copy of the prior file by default
+(``doMakePriorCopy=False`` adds it to the prior file itself); the two others add
+it to the prior file. What they return:
 
 * :func:`integrate.integrate.prior_data_em` returns the path of the prior-data HDF5 file
   (``f_prior_data_h5``). The id is the ``id`` you passed.
@@ -79,7 +81,7 @@ The backend is resolved in this order:
 
 A backend counts as installed if its package imports: ``torch`` and
 ``anemone`` for anemone; ``gatdaem1d`` including its compiled library for
-ga-aem (a broken GA-AEM install counts as unavailable); ``simpeg`` >= 0.22 for
+ga-aem (a broken GA-AEM install counts as unavailable); ``simpeg`` >= 0.25 for
 simpeg. Call with ``showInfo=1`` to see which backend was used -- an
 auto-selected one is reported as e.g.
 ``Using EM forward method: anemone (auto-selected)``.
@@ -147,7 +149,8 @@ Varying flight height and GPU memory (anemone only)
 With a varying flight height (``im_height`` pointing to a height model
 ``M<im_height>``), anemone needs one setup per flight height. The heights are
 rounded to bins of ``altitude_bin_width`` (default 1 m; ten times narrower below
-5 m) and one setup, about 1 s each, is made per bin. Setups are cached and reused by later calls.
+5 m) and one setup, some seconds each (2.4 s for ``centre`` and 7.7 s for
+``boxcar`` for a dual-moment SkyTEM system on a GPU), is made per bin. Setups are cached and reused by later calls.
 
 On a GPU each setup takes some tens of MB (about 50 MB for a dual-moment
 SkyTEM system), so a wide height range (e.g. 12-148 m, ~135 bins) can fill a
@@ -245,7 +248,7 @@ results, check that the warning does not appear, or set ``method`` explicitly.
 
 .. code-block:: python
 
-    P_obs, id_prior = ig.prior_data_borehole(f_prior_h5, im_prior=2, BH=BH, parallel=True)
+    P_obs, id_prior = ig.prior_data_borehole(f_prior_h5, im_prior=2, BH=BH)
 
 ``prior_data_borehole`` dispatches on ``BH['method']`` (default
 ``'mode_probability'``):
@@ -285,8 +288,8 @@ Key behaviour:
 * ``id=0`` (default) auto-assigns the next free ``/D<id>`` slot in the file.
 * ``doMakePriorCopy=True`` writes to a *new* HDF5 file (name derived from
   ``f_prior_h5``, ``im`` and ``id``) instead of modifying ``f_prior_h5`` in
-  place; ``N`` optionally truncates to the first ``N`` realizations in that
-  copy.
+  place; with ``N``, that copy holds a random
+  subset of ``N`` realizations.
 * If ``/D<id>`` already exists, it is deleted and overwritten by default
   (``forceDeleteExisting=True``); pass ``forceDeleteExisting=False`` to leave
   it untouched and return early instead.

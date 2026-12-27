@@ -154,7 +154,7 @@ Each layer is a lithology, and its resistivity is drawn from a log-normal
 lithology-resistivity relation. The prior is written to an Excel file in the
 GeoPrior1D format [GEOPRIOR1D]_, and the realizations are generated with
 ``geoprior1d``. The Excel file is kept next to the prior file
-(``<f_prior_h5>.xlsx``), so the prior can be opened and edited in the
+(``PRIOR.h5`` gives ``PRIOR.xlsx``), so the prior can be opened and edited in the
 GeoPrior1D app.
 
 ``lith_prior`` selects the stratigraphy, top to bottom:

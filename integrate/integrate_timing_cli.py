@@ -207,7 +207,7 @@ INTEGRATE Timing Benchmark Tool
 
 This tool benchmarks the performance of the complete INTEGRATE workflow including:
 1. Prior model generation (layered geological models)
-2. Forward modeling using GA-AEM electromagnetic simulation  
+2. EM forward modeling (GA-AEM by default, see --forward)
 3. Rejection sampling for Bayesian inversion
 4. Posterior statistics computation
 
@@ -230,11 +230,11 @@ Custom CPU configurations:
 
 Combined options:
   integrate_timing time small --Ncpu 32 --Nmin 50000    # 50k models on 32 CPUs
+  integrate_timing time medium --N 25000 --cpu-scale linear  # 25k models, all CPU counts
 
 Forward / rejection backends:
   integrate_timing time small --forward anemone --device cuda --backend jax
   integrate_timing time small --forward simpeg --backend numpy
-  integrate_timing time medium --N 25000 --cpu-scale linear  # 25k models, all CPU counts
 
 Plotting results:
   integrate_timing plot timing_results.npz       # Plot specific results file
@@ -247,7 +247,7 @@ PARAMETER PRIORITY:
 BENCHMARK SIZES:
 - small:  ~1,000 models, quick test
 - medium: 1,000-100,000 models, balanced test  
-- large:  10,000-1,000,000 models, comprehensive test
+- large:  1,000-1,000,000 models, comprehensive test
 
 Results are saved as .npz files and automatically plotted with performance analysis.
         """
@@ -262,7 +262,7 @@ Results are saved as .npz files and automatically plotted with performance analy
     
     # Plot command
     plot_parser = subparsers.add_parser('plot', help='Plot timing results from benchmark files')
-    plot_parser.add_argument('file', nargs='?', default='time', 
+    plot_parser.add_argument('file', nargs='?', default=None,
                            help='NPZ file containing timing results to plot')
     plot_parser.add_argument('--all', action='store_true',
                            help='Plot all NPZ timing files in the current directory')
@@ -275,7 +275,7 @@ Results are saved as .npz files and automatically plotted with performance analy
     time_parser = subparsers.add_parser('time', help='Run performance benchmark of INTEGRATE workflow')
     time_parser.add_argument('size', choices=['small', 'medium', 'large'], 
                             default='medium', nargs='?', 
-                            help='Benchmark size: small (~1k models, quick), medium (1k-100k models), large (10k-1M models)')
+                            help='Benchmark size: small (~1k models, quick), medium (1k-100k models), large (1k-1M models)')
     time_parser.add_argument('--cpu-scale', choices=['linear', 'log'], 
                             default='log', 
                             help='CPU scaling method: linear tests [1,2,3,...,Ncpu], log tests [1,2,4,8,...,Ncpu] (default: log)')
@@ -306,7 +306,7 @@ Results are saved as .npz files and automatically plotted with performance analy
         print("  small  - Quick test with minimal resources")
         print("  medium - Balanced benchmark (default)")
         print("  large  - Comprehensive benchmark (may take hours)")
-        print("\nExample: integrate_timing -time medium")
+        print("\nExample: integrate_timing time medium")
         sys.exit(0)
         
     # Parse arguments

@@ -109,8 +109,8 @@ def rx_coil_lowpass(G, coil=1):
 
     This reading is inferred from comparisons with the HGG Workbench
     (AarhusInv) forward response (tTEM ``0.87 420E+3``, SkyTEM
-    ``0.99 204.2E+3``), where it removes a 3-15 % bias at the early gates;
-    see ``ISSUE_rx_coil_filter.md``.  It replaces the earlier reading of
+    ``0.99 204.2E+3``), where it removes a 3-15 % bias at the early gates.
+    It replaces the earlier reading of
     every ``RxCoilLPFilter*`` entry as ``(order, fcut)``.
     """
     rows = _rx_coil_filter_by_coil(G)

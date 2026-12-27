@@ -3,8 +3,9 @@
 The test suite uses [pytest](https://docs.pytest.org). Configuration lives in
 `[tool.pytest.ini_options]` in `pyproject.toml`.
 
-The first tests check that `ig.integrate_rejection` gives the **same results**
-with the `numpy` and `jax` backends.
+The tests use synthetic cases only: no network, no downloaded case data. The backend
+tests check that `ig.integrate_rejection` gives the **same results** with the `numpy` and
+`jax` backends.
 
 ## Running the tests
 
@@ -13,7 +14,7 @@ Install pytest (part of the `dev` extra) once:
 ```bash
 ./uv_sync.sh                       # full dev environment incl. jax-cuda, anemone, ga-aem
 # or, to only add the dev extra without touching anything else:
-uv sync --inexact --extra dev      # or: pip install -e ".[dev]"
+uv sync --inexact --extra dev
 ```
 
 Do **not** run plain `uv sync --extra dev`: `uv sync` removes every package
@@ -50,7 +51,7 @@ pytest -x -l
 
 Using `uv` without activating the venv: `uv run pytest -v`.
 
-The default CPU run takes a few seconds.
+The default CPU run takes one to two minutes.
 
 ## Layout
 
@@ -60,6 +61,10 @@ The default CPU run takes a few seconds.
 | `cases.py` | Small synthetic prior/data cases (the `CASES` registry) |
 | `test_rejection_backends.py` | numpy vs JAX backend of `integrate_rejection` |
 | `test_likelihood_kernels.py` | JAX kernels vs their NumPy counterparts (unit level) |
+| `test_examples_and_docs.py` | The `ig.*` calls and links in the git-tracked examples and docs |
+| `plot_case.py` | A small data set for the plotting tests |
+
+Each other `test_<area>.py` covers one area, described in its first lines.
 
 ### Environment defaults (`conftest.py`)
 

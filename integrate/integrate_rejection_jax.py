@@ -85,8 +85,8 @@ def _check_jax():
     if not _JAX_AVAILABLE:
         raise ImportError(
             "JAX is required for backend='jax'.\n"
-            "Install with:  pip install jax          (CPU)\n"
-            "           or: pip install jax[cuda12]  (GPU)"
+            "Install with:  uv pip install jax                (CPU)\n"
+            "           or: uv pip install 'jax[cuda13]'      (GPU)"
         )
 
 

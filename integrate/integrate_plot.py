@@ -138,7 +138,7 @@ def get_colormap_and_limits(cmap_type='default', custom_clim=None):
 
         - 'default': Red-white-blue-black colormap for general use
         - 'resistivity': Log-scale colormap optimized for resistivity data
-        - 'entropy': Grayscale colormap for uncertainty visualization
+        - 'entropy': White-black-red colormap for uncertainty visualization
         - 'discrete_data_entropy': Black-red-white colormap where 0 (informative)
           is black and 1 (uninformative) is white
         - 'discrete': Categorical colormap for discrete classifications
@@ -657,8 +657,8 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
           with ``seed``), as in :func:`plot_profile` (default is False).
         - **txt** (str): Additional text appended to the automatic filename
           used with ``hardcopy=True``, e.g. ``txt='_3D'`` (default is '').
-        - **plotPoints** (bool): If True, overlay small black dots at each
-          data point location (default is False). Useful for showing data
+        - **plotPoints** (bool): If True, draw small grey dots at each
+          data point location, below the values (default is False). Useful for showing data
           coverage.
         - **showInfo** (int): Debug output level (0=none, 1=basic, 2=verbose,
           default is 0).
@@ -1044,8 +1044,6 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     i2 : float, optional
         Last data point to plot (1-based, included). If larger than data size,
         uses all available data (default is 1e+9).
-    s : int, optional
-        Size of scatter plot markers in points (default is 5).
     T_min : int, optional
         Minimum temperature value for color scale normalization (default is 1).
     T_max : int, optional
@@ -1236,8 +1234,9 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
     i1 : int, optional
         Starting index for data points to plot (0-based indexing, default is 0).
     i2 : int, optional
-        Ending index for data points to plot. If 0, uses all available data
-        (default is 0).
+        Ending index for data points to plot, not included. If 0, uses all available
+        data (default is 0). Unlike here, ``i1`` and ``i2`` are 1-based in the plots of
+        posterior results, such as :func:`plot_profile`.
     ii : numpy.ndarray, optional
         Specific array of indices to plot. If provided, overrides i1 and i2
         (default is empty array).
@@ -1254,12 +1253,10 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
         Matplotlib axes object to plot on. If None, creates new figures
         (default is None).
     **kwargs : dict
-        Additional keyword arguments passed to matplotlib scatter function.
-    s : int, optional
-        Size of scatter plot markers in points (default is 1).
-    cmap : str or matplotlib.colors.Colormap, optional
-        Colormap to use for color-coding the scatter plots (default is 'jet').
-        Can be any valid matplotlib colormap name or colormap object.
+        Additional keyword arguments; others are ignored:
+
+        - s : int, marker size (default is 1)
+        - cmap : str or matplotlib.colors.Colormap (default is 'jet')
 
     Returns
     -------
@@ -1775,7 +1772,10 @@ def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index',
         - 'x' : X coordinate (easting)
         - 'y' : Y coordinate (northing)
     gap_threshold : float, optional
-        Threshold for making large gaps transparent. If the distance between consecutive data points exceeds this value, the region becomes transparent. If None, no gap transparency is applied (default is None).
+        Threshold for making large gaps transparent, in the units of ``xaxis``. If the
+        distance between consecutive data points exceeds this value, the region becomes
+        transparent. Use it with ``xaxis='x'`` or ``'y'``: with 'index' the distance is always 1.
+        If None, no gap transparency is applied (default is None).
     panels : list of str or None, optional
         Controls which panels to display. Options depend on model type:
 
@@ -1790,7 +1790,7 @@ def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index',
     **kwargs : dict
         Additional plotting arguments passed to discrete/continuous plotting functions.
         Both model types support 'alpha' (float, 0.0-1.0) to apply uncertainty-based
-        transparency to the main profile panel (median/mean for continuous, mode for discrete).
+        transparency to the main profile panel (first panel for continuous, mode for discrete).
         For the 'realization' panel, ``i_use_key`` (dataset with the prior indices, default
         'i_use', e.g. 'i_use_3d') and ``i_realization`` (int: use that column for all
         locations, i.e. one full realization; None: a random column per location) select
@@ -1822,9 +1822,9 @@ def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index',
 
     >>> plot_profile(f_post_h5, im=0)
 
-    Plot only median resistivity for model 1:
+    Plot only the median resistivity for model 1:
 
-    >>> plot_profile(f_post_h5, im=1, panels=['value'])
+    >>> plot_profile(f_post_h5, im=1, panels=['median'])
 
     Plot mode and stats for discrete model 2:
 
@@ -1917,7 +1917,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
     Create vertical profile plots for discrete categorical model parameters.
 
     Generates a 3-panel plot showing discrete model parameter distributions
-    with depth, including mode, entropy, and temperature/evidence curves.
+    with depth, including mode, entropy, and temperature and CHI2.
     Designed for geological unit classification results.
 
     Parameters
@@ -1941,14 +1941,18 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         - 'x' : X coordinate (easting)
         - 'y' : Y coordinate (northing)
     gap_threshold : float, optional
-        Threshold for making large gaps transparent. If the distance between consecutive data points exceeds this value, regions after the gaps become completely transparent to indicate missing data. If None, no gap transparency is applied (default is None).
+        Threshold for making large gaps transparent, in the units of ``xaxis``. If the
+        distance between consecutive data points exceeds this value, the gap becomes
+        completely transparent to indicate missing data. Use it with ``xaxis='x'`` or
+        ``'y'``: with 'index' the distance is always 1.
+        If None, no gap transparency is applied (default is None).
     panels : list of str or None, optional
         Controls which panels to display. Each panel maintains consistent size regardless of which are shown.
         Options:
         - None (default): Show all panels ['mode', 'entropy', 'stats']
         - ['mode']: Only mode (most probable class)
         - ['entropy']: Only entropy (uncertainty)
-        - ['stats']: Only temperature and log-likelihood
+        - ['stats']: Only temperature and reduced chi-squared (CHI2)
         - ['realization']: One posterior realization per location instead of mode (see ``i_plot_realization``, ``seed``, ``plot_prior``)
         - ['prob']: Posterior probability of the class(es) in ``prob_class`` instead of mode
         - Any combination of the above (e.g., ['mode', 'stats'])
@@ -2041,7 +2045,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
     -----
     The plot structure uses 3 subplots: ax[0] shows the mode (most probable class,
     optionally with entropy-based transparency), ax[1] shows entropy (0=certain,
-    1=maximum uncertainty), and ax[2] shows temperature and evidence curves.
+    1=maximum uncertainty), and ax[2] shows temperature and CHI2.
 
     Class names and colors are automatically retrieved from prior file attributes.
     Depth coordinates are computed relative to surface elevation.
@@ -2404,8 +2408,8 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     """
     Create vertical profile plots for continuous model parameters.
 
-    Generates a 4-panel plot showing continuous parameter distributions with depth,
-    including mean/median values, standard deviation, and temperature/evidence curves.
+    Generates a 3-panel plot showing continuous parameter distributions with depth:
+    a statistic (the harmonic mean by default), its uncertainty, and temperature and CHI2.
     Supports transparency based on uncertainty for better visualization.
 
     Parameters
@@ -2422,21 +2426,25 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     im : int, optional
         Model index to plot (e.g., 1 for M1, 2 for M2, default is 1).
     xaxis : str, optional
-        X-axis type for plotting (default is 'id').
+        X-axis type for plotting (default is 'index').
         Options:
         - 'index' : Sequential indices (0, 1, 2, ...)
         - 'id' : Data point ID from the file
         - 'x' : X coordinate (easting)
         - 'y' : Y coordinate (northing)
     gap_threshold : float, optional
-        Threshold for making large gaps transparent. If the distance between consecutive data points exceeds this value, regions after the gaps become completely transparent to indicate missing data. If None, no gap transparency is applied (default is None).
+        Threshold for making large gaps transparent, in the units of ``xaxis``. If the
+        distance between consecutive data points exceeds this value, the gap becomes
+        completely transparent to indicate missing data. Use it with ``xaxis='x'`` or
+        ``'y'``: with 'index' the distance is always 1.
+        If None, no gap transparency is applied (default is None).
     panels : list of str or None, optional
         Controls which panels to display. Each panel maintains consistent size regardless of which are shown.
         Options:
         - None (default): Show all panels ['value', 'std', 'stats']
-        - ['value']: Only median/mean resistivity
-        - ['std']: Only standard deviation
-        - ['stats']: Only temperature and log-likelihood
+        - ['value']: Only the statistic given by ``key`` (default the harmonic mean)
+        - ['std']: Only the uncertainty (``LogStd``)
+        - ['stats']: Only temperature and reduced chi-squared (CHI2)
         - ['realization']: One posterior realization per location instead of a statistic (see ``i_plot_realization``, ``seed``, ``plot_prior``)
         - Any combination of the above (e.g., ['value', 'stats'])
         Accepted panel names: 'value', 'median', 'mean', 'harmonicmean', 'realization', 'std', 'uncertainty', 'stats', 'temperature', 't'
@@ -2463,7 +2471,8 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     hardcopy : bool, optional
         Save plot as PNG file (default False).
     cmap : str or colormap, optional
-        Color scheme for plotting (default ``'jet'``).
+        Color scheme for plotting (default: the colormap of the model in the prior file,
+        else that for resistivity).
     key : str, optional
         Statistic to plot in the value panel: ``'Mean'``, ``'Median'``, or ``'HarmonicMean'`` (default ``'HarmonicMean'``).
     alpha : float, optional
@@ -2481,16 +2490,15 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     clim : list, optional
         Color scale limits ``[min, max]``.
     logstd_min : float, optional
-        Lower bound for transparency normalization, in the log10(Std) space shown in
-        the 'std' panel; cells at or below render fully opaque (default ``0.5``).
+        Lower bound for transparency normalization, in units of ``LogStd`` (the standard
+        deviation of log10 of the values), as shown in the 'std' panel; cells at or below render fully opaque (default ``0.5``).
     logstd_max : float, optional
-        Upper bound for transparency normalization, in log10(Std) space; cells at or
-        above render with maximum transparency (default ``1.0``).
-        This log10(Std) normalization is the default. Example: ``logstd_max=2.5`` →
-        fully transparent above std=316.
+        Upper bound for transparency normalization, in units of ``LogStd``; cells at or
+        above render with maximum transparency (default ``1.0``: a standard deviation of
+        a factor of 10).
     std_min : float, optional
         If given (with or instead of ``std_max``), normalization switches to linear
-        ``Std`` space instead of log10(Std); values below render fully opaque.
+        ``Std`` space instead of ``LogStd``; values below render fully opaque.
         Default in that mode is ``np.nanmin(Std)``.
     std_max : float, optional
         Linear-space upper bound; values above render with maximum transparency.
@@ -2536,7 +2544,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     The plot structure uses 3 subplots: ax[0] shows mean or median values
     (or a line plot with confidence bounds for single-parameter models), ax[1]
     shows standard deviation or KL divergence (hidden for single-parameter models),
-    and ax[2] shows temperature and evidence curves.
+    and ax[2] shows temperature and CHI2.
 
     Transparency can be applied based on uncertainty levels when alpha > 0.
     Depth coordinates are computed relative to surface elevation.
@@ -3185,8 +3193,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
     
     .. note::
         The function automatically handles different data formats and creates appropriate
-        visualizations based on data dimensions and type. Supports saving plots to file
-        (the default; use hardcopy=False to turn it off).
+        visualizations based on data dimensions and type.
 
     :raises: None
     """
@@ -3572,12 +3579,14 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
     showInfo : int, optional
         Level of debug output (0=none, >0=verbose).
     is_log : bool, optional
-        Use linear instead of logarithmic y-axis (default False).
+        The data are already log10 values: plot them on a linear y-axis (default False).
     hardcopy : bool, optional
         Save plot as PNG file (default False).
     title : str, optional
         Custom title for the plot. If not provided, uses default format
         ``'Data set {Dkey}, Observation # {i_plot+1}'``.
+    fontsize : int or float, optional
+        Font size of all text. If None, matplotlib's current default is used (default None).
 
     Returns
     -------
@@ -3764,9 +3773,9 @@ def find_points_along_line_segments(X, Y, Xl, Yl, ID=None, tolerance=None, metho
     Y : array-like
         Y coordinates of points
     Xl : array-like
-        X coordinates defining line segment endpoints (length = number of segments)
+        X coordinates of the points that define the line (length = number of segments + 1)
     Yl : array-like
-        Y coordinates defining line segment endpoints (length = number of segments)
+        Y coordinates of the points that define the line (length = number of segments + 1)
     ID : array-like, optional
         Not used (only its length is checked)
     tolerance : float, optional
@@ -3786,10 +3795,9 @@ def find_points_along_line_segments(X, Y, Xl, Yl, ID=None, tolerance=None, metho
 
     Notes:
     ------
-    For 3 line segments, len(Xl) = len(Yl) = 3, defining segments:
+    For 2 line segments, len(Xl) = len(Yl) = 3, defining segments:
     - Segment 0: from (Xl[0], Yl[0]) to (Xl[1], Yl[1])
     - Segment 1: from (Xl[1], Yl[1]) to (Xl[2], Yl[2])
-    - etc.
 
     Examples:
     ---------
@@ -4202,8 +4210,14 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
         given; a single string is accepted. Panels not available for the
         parameter (e.g. ``'stats'`` for a scalar) are silently skipped.
         Default is all three.
+    im : int, optional
+        Model number: im=1 is the same as Mkey='M1' (default None).
     hardcopy : bool, optional
         Save plots as PNG files (default False).
+    title : str, optional
+        Figure title (default None: built from the model name).
+    fontsize : int or float, optional
+        Font size of all text. If None, matplotlib's current default is used (default None).
 
     Returns
     -------
@@ -4342,8 +4356,14 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
     showInfo : int, optional
         Verbosity level for diagnostic output. If > 0, prints data range and
         auto-selected scale choice (default is 0).
+    im : int, optional
+        Model number: im=1 is the same as Mkey='M1' (default None).
     hardcopy : bool, optional
         Save plots as PNG files (default False).
+    title : str, optional
+        Figure title (default None: built from the model name and the data point).
+    fontsize : int or float, optional
+        Font size of all text. If None, matplotlib's current default is used (default None).
 
     Returns
     -------
@@ -4576,9 +4596,9 @@ def plot_cumulative_probability_profile(P_hypothesis, i1=0, i2=0, label=None, co
     
     :param P_hypothesis: A 2D array where each row represents a hypothesis and each column represents a data point. Values should be probabilities
     :type P_hypothesis: numpy.ndarray
-    :param i1: Starting index for the x-axis (data points)
+    :param i1: Starting index for the x-axis (data points), 0-based
     :type i1: int, optional
-    :param i2: Ending index for the x-axis (data points). If 0, uses the number of data points in P_hypothesis
+    :param i2: Ending index for the x-axis (data points), not included. If 0, uses the number of data points in P_hypothesis
     :type i2: int, optional
     :param label: List of labels for each hypothesis. If None, generic labels will be created
     :type label: list of str, optional
@@ -5606,6 +5626,12 @@ def plot_voronoi_slices(grid, cmap=None, clim=None, x=None, y=None, z=None, z_sc
     interactive : bool, optional
         Show one slice, initially with normal ``normal``, that can be moved with the mouse. The widget
         does not work in a scaled view, so the elevations of the model are multiplied by ``z_scale``.
+    scalars : str, optional
+        Name of the cell values to show (default: the active values of the grid).
+    title : str, optional
+        Title of the colour bar.
+    notebook : bool, optional
+        Passed to ``pyvista.Plotter`` (default False).
     plotter : pyvista.Plotter, optional
         Plot into this plotter, e.g. a ``pyvistaqt.BackgroundPlotter``; it is not shown.
     show : bool, optional

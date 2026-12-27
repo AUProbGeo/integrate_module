@@ -15,8 +15,6 @@ here, in the frequency domain where GA-AEM does it too:
   edges and takes ``(B(close) - B(open)) / (close - open)``, the exact gate
   mean of dB/dt (GA-AEM ``AreaUnderCurve``); ``'gl'`` / ``'centre'`` sample
   dB/dt instead.
-
-See docs/superpowers/specs/2026-09-14-simpeg-forward-backend-design.md
 """
 from __future__ import annotations
 
@@ -31,8 +29,7 @@ from integrate.em_system import (bin_heights, chain_response, check_no_system_re
                                  gex_to_em_system, prior_data_exists)
 
 _IMPORT_HINT = (
-    "SimPEG backend requires 'simpeg' (>= 0.22): "
-    "uv pip install -e ../simpeg  (or: pip install simpeg)"
+    "SimPEG backend requires 'simpeg' (>= 0.25): uv pip install 'simpeg>=0.25'"
 )
 
 # private Simulation1DLayered members this module relies on
@@ -353,10 +350,16 @@ def forward_simpeg(M=np.array(()), thickness=np.array(()), file_gex=None, GEX=No
         Gauss-Legendre points per loop segment (SimPEG ``LineCurrent``).
     parallel : bool
         Use a multiprocessing pool over soundings (``Ncpu`` = 0 -> all cores).
+    showInfo : int
+        Verbosity level.
+    showtime : bool
+        Print the run time.
     progress_callback : callable, optional
         ``progress_callback(current, total, info_dict)``.
     **kwargs
-        Ignored (accepts GA-AEM-only options such as ``Nhank``/``Nfreq``).
+        ``apply_filters=False`` leaves out the low-pass filters of the GEX, and ``Nproc``
+        is an older name of ``Ncpu``. Others are ignored (GA-AEM-only options such as
+        ``Nhank``/``Nfreq``).
 
     Returns
     -------

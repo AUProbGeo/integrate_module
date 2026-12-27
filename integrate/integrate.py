@@ -1,25 +1,18 @@
 """
 INTEGRATE Core Module - Probabilistic Geophysical Data Integration
 
-This module implements rejection sampling algorithms for Bayesian inversion and
-probabilistic data integration in geophysics, with particular focus on electromagnetic
-(EM) data analysis. The module provides comprehensive tools for prior model generation,
-forward modeling, likelihood computation, and posterior sampling.
-
-Key Features:
-    - Rejection sampling for Bayesian inversion
-    - Parallel processing with shared memory optimization
-    - Temperature annealing for improved sampling efficiency
-    - Support for multiple data types (TDEM, multinomial, etc.)
-    - Integration with GA-AEM electromagnetic forward modeling
-    - Automatic temperature estimation and adaptive sampling
+Prior models, prior data, posterior statistics and timing. The rejection sampler
+and the likelihood functions are in integrate_rejection, the EM forward backends in
+anemone_forward, gaaem_forward and simpeg_forward.
 
 Main Functions:
-    - integrate_rejection(): Main rejection sampling workflow (now in integrate_rejection module)
-    - forward_em()/prior_data_em(): EM forward modeling dispatch (backends in
-      gaaem_forward, anemone_forward and simpeg_forward modules)
-    - likelihood_*(): Various likelihood calculation functions (now in integrate_rejection module)
-    - posterior_*(): Posterior analysis and statistics
+    - prior_model_*(): prior model generation
+    - forward_em(), prior_data_em(): EM forward modeling, with the selected backend
+    - prior_data_identity(): a model parameter used as data
+    - integrate_posterior_stats(): posterior statistics
+    - posterior_*(): cumulative thickness and other posterior analysis
+    - synthetic_case(): synthetic 2D models
+    - timing_compute(), timing_plot(): run time benchmark
 
 Author: Thomas Mejer Hansen
 Email: tmeha@geo.au.dk
@@ -485,7 +478,7 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
         from 3D realizations.
     **kwargs : dict
         showInfo : int, optional
-            Verbosity level. 0 = silent, 1 = progress bars. Default is 0.
+            Verbosity level. Below 0: no progress bars. Default is 0.
         usePrior : bool, optional
             If True, use randomly drawn prior samples instead of i_use indices
             (useful for computing prior statistics as a baseline). This overwrites the
@@ -503,8 +496,9 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
             (log base 2). Default is False.
         computeKL_discrete : bool, optional
             Compute KL divergence D_KL(posterior || prior) for discrete model
-            parameters. Normalised to [0, 1] using log_base = number of classes
-            (0 = posterior equals prior, 1 = completely certain). Default is False.
+            parameters, with the number of classes as the base of the logarithm.
+            0 = posterior equals prior. For a uniform prior the largest value is 1
+            (completely certain); for other priors it can exceed 1. Default is False.
         Ncpu : int, optional
             Number of threads used to compute the statistics. Default is the
             number of CPU cores (os.cpu_count()); 1 runs without threads.
@@ -550,7 +544,7 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
     - ``/Mx/Mode``     [Np, Nm]  Most probable class at each location/depth.
     - ``/Mx/Entropy``  [Np, Nm]  Shannon entropy normalised by log(n_classes).
     - ``/Mx/P``        [Np, Nclass, Nm]  Posterior probability of each class.
-    - ``/Mx/KL``       [Np, Nm]  KL divergence normalised to [0, 1]. Only written
+    - ``/Mx/KL``       [Np, Nm]  KL divergence, log base Nclass. Only written
       when ``computeKL_discrete=True``.
 
     Returns
@@ -1085,9 +1079,10 @@ def forward_em(M, thickness, file_gex=None, method=None, **kwargs):
     """
     Forward EM response, dispatching to anemone, GA-AEM or SimPEG.
 
-    A thin wrapper around :func:`integrate.gaaem_forward.forward_gaaem` and
-    :func:`integrate.anemone_forward.forward_anemone` that lets the two
-    backends be called identically: both take **resistivity** ``M`` here
+    A thin wrapper around :func:`integrate.anemone_forward.forward_anemone`,
+    :func:`integrate.gaaem_forward.forward_gaaem` and
+    :func:`integrate.simpeg_forward.forward_simpeg` that lets the
+    backends be called identically: all take **resistivity** ``M`` here
     (``forward_gaaem`` itself takes conductivity ``C = 1/M``; this wrapper
     does that conversion so the caller never has to).
 
@@ -1154,8 +1149,9 @@ def prior_data_em(f_prior_h5, file_gex=None, method=None, device=None, **kwargs)
     """
     Generate prior data, dispatching to anemone, GA-AEM or SimPEG.
 
-    A thin wrapper around :func:`integrate.gaaem_forward.prior_data_gaaem` and
-    :func:`integrate.anemone_forward.prior_data_anemone`. Both already share
+    A thin wrapper around :func:`integrate.anemone_forward.prior_data_anemone`,
+    :func:`integrate.gaaem_forward.prior_data_gaaem` and
+    :func:`integrate.simpeg_forward.prior_data_simpeg`. They share
     the same calling convention (``f_prior_h5``, ``file_gex``, ``N``, ``im``,
     ``id``, ``doMakePriorCopy``, ``force_replace``, ``f_prior_data_h5``,
     ``showInfo``, ...), so this only selects which one runs.
@@ -1413,9 +1409,9 @@ def prior_model_layered(lay_dist='uniform', dz = 1, z_max = 90,
     z_max : float, optional
         Maximum depth in m. Default is 90.
     NLAY_min : int, optional
-        Minimum number of layers. Default is 3.
+        Minimum number of layers. Ignored if lay_dist is 'chi2'. Default is 3.
     NLAY_max : int, optional
-        Maximum number of layers. Default is 6.
+        Maximum number of layers. Ignored if lay_dist is 'chi2'. Default is 6.
     NLAY_deg : int, optional
         Degrees of freedom for chi-square distribution. Only applicable if
         lay_dist is 'chi2'. Default is 6.
@@ -1806,9 +1802,9 @@ def prior_model_workbench(N=100000, p=2, z1=0, z_max= 100, dz=1,
         Number of layers. If greater than 0, sets both NLAY_min and NLAY_max 
         to this value. Default is 0.
     NLAY_min : int, optional
-        Minimum number of layers. Default is 3.
+        Minimum number of layers. Ignored if lay_dist is 'chi2'. Default is 3.
     NLAY_max : int, optional
-        Maximum number of layers. Default is 6.
+        Maximum number of layers. Ignored if lay_dist is 'chi2'. Default is 6.
     NLAY_deg : int, optional
         Degrees of freedom for chi-square distribution. Only applicable if 
         lay_dist is 'chi2'. Default is 5.
@@ -2015,8 +2011,7 @@ def _clip_rho(rho, RHO_threshold, RHO_min, RHO_max):
 def _draw_rho(RHO_dist, size, RHO_min, RHO_max, RHO_mean, RHO_std):
     """Draw resistivity values from a named distribution.
 
-    Shared helper for the piecewise-constant (Sharp/MGS) prior. Mirrors the
-    distribution ladder used by prior_model_workbench_direct.
+    Used by all resistivity priors.
     """
     if RHO_dist == 'uniform':
         return np.random.uniform(RHO_min, RHO_max, size=size)
@@ -2365,12 +2360,14 @@ def posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], usePrior=False, **
             Array of median cumulative thickness.
         thick_std : ndarray
             Array of standard deviation of cumulative thickness.
-        class_out : list
-            List of class names.
+        class_out : ndarray
+            Class names.
         X : ndarray
             Array of X values.
         Y : ndarray
             Array of Y values.
+
+        If the thickness cannot be computed (the reason is printed), -1 is returned instead.
     """
 
     import h5py
@@ -2528,7 +2525,7 @@ def synthetic_case(case='Wedge', **kwargs):
         Depth at which the wedge starts ('Wedge': default z_max/10) or first layer
         ends ('3Layer': default z_max/3).
     rho : list, optional
-        Density values for different layers ('Wedge' case). Default is [100, 200, 120].
+        Resistivity values for different layers ('Wedge' case). Default is [100, 200, 120].
         Overridden by rho_1, rho_2, rho_3 if all three are provided.
     wedge_angle : float, optional
         Angle of the wedge in degrees ('Wedge' case). Default is 1.
@@ -2538,15 +2535,15 @@ def synthetic_case(case='Wedge', **kwargs):
     z_thick : float, optional
         Thickness of the second layer ('3Layer' case). Default is z_max/2.
     rho1_1 : float, optional
-        Density at the start of the first layer ('3Layer'). Default is 120.
+        Resistivity at the start of the first layer ('3Layer'). Default is 120.
     rho1_2 : float, optional
-        Density at the end of the first layer ('3Layer'). Default is 10.
+        Resistivity at the end of the first layer ('3Layer'). Default is 10.
     rho2_1 : float, optional
-        Density at the start of the second layer ('3Layer'). Default is rho1_2.
+        Resistivity at the start of the second layer ('3Layer'). Default is rho1_2.
     rho2_2 : float, optional
-        Density at the end of the second layer ('3Layer'). Default is rho1_1.
+        Resistivity at the end of the second layer ('3Layer'). Default is rho1_1.
     rho3 : float, optional
-        Density of the third layer ('3Layer'). Default is 120.
+        Resistivity of the third layer ('3Layer'). Default is 120.
 
     Returns
     -------
@@ -2765,7 +2762,7 @@ def kl_divergence(prior_sample, posterior_sample, is_discrete=False, log_base=No
     log_base : int, float, or None
         Base of the logarithm. None uses natural log (nats).
         For discrete parameters with a uniform prior over N classes,
-        log_base=N normalizes the result to [0, 1], where 1 means that the
+        log_base=N (number of classes) gives [0, 1] for a uniform prior, where 1 means that the
         posterior is certain of one class.
 
     Returns
@@ -3644,7 +3641,7 @@ def timing_plot(f_timing='', fontsize=16):
     # set xlim to 1, Nproc_arr[-1]
     plt.xlim(.8, Nproc_arr[-1])
     plt.ylim(.8, Nproc_arr[-1])
-    plt.ylabel('gatdaem - speedup compared to 1 processor')
+    plt.ylabel('Forward - speedup compared to 1 processor')
     plt.xlabel('Number of processors')
     plt.grid()
     plt.legend(N_arr)

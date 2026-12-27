@@ -155,10 +155,11 @@ def integrate_rejection(f_prior_h5='prior.h5',
     backend : str or None, optional
         Computation backend to use.  ``'numpy'`` uses the original
         NumPy/multiprocessing implementation.  ``'jax'`` uses a JIT-compiled,
-        vmapped JAX implementation that processes data points in batches; pass
+        JAX implementation that processes data points in batches; pass
         ``Nbatch=<int>`` (via ``**kwargs``) to set the batch size; if not set,
         it is guessed from the free GPU (or CPU) memory, at most 64.
-        JAX must be installed separately: ``pip install jax``.
+        JAX for the CPU is installed with INTEGRATE; for a GPU, install the
+        ``jax-cuda`` extra (see the installation guide).
         Default is None, in which case the backend is taken from the
         ``REJECTION_BACKEND`` environment variable if set (e.g.
         ``os.environ['REJECTION_BACKEND'] = 'jax'``), else ``'numpy'``.
@@ -724,7 +725,7 @@ def integrate_rejection_em_height(f_prior_h5='prior.h5',
       (+- ``dh_pad``), so many more prior realizations are near the flight
       height of each sounding. The soundings of each interval are inverted
       with the prior of that interval, and the posteriors are merged
-      (:func:`integrate.merge_posterior`).
+      (:func:`integrate.integrate_io.merge_posterior`).
 
     For each interval, the prior ``f_prior_h5`` is copied, the simulated
     flight height is stored as ``M{im_height}``, the EM data ``D{id_em}`` are
@@ -748,7 +749,7 @@ def integrate_rejection_em_height(f_prior_h5='prior.h5',
         interval (see there). ``ip_range`` selects the soundings to invert
         (default all); within an interval only its soundings are inverted.
     forward_kwargs : dict, optional
-        EM forward settings passed to :func:`integrate.prior_data_em`, e.g.
+        EM forward settings passed to :func:`integrate.integrate.prior_data_em`, e.g.
         ``dict(file_gex=file_gex, method='anemone', rescale_height=True)``.
         ``id``, ``im_height``, ``f_prior_data_h5`` and ``doMakePriorCopy`` are
         set by this function. Default is None.
@@ -802,14 +803,14 @@ def integrate_rejection_em_height(f_prior_h5='prior.h5',
         ``{f_prior_data_base}_h{lo}-{hi}.h5``. Default is '', which uses
         ``PRIOR_DATA_{prior}`` next to ``f_prior_h5``.
     shared_prior : bool, optional
-        ``Nbins>1``: passed to :func:`integrate.merge_posterior`. True lets the
+        ``Nbins>1``: passed to :func:`integrate.integrate_io.merge_posterior`. True lets the
         merged posterior refer to the prior data of the first interval instead
         of a merged prior (all priors share the realizations of
         ``f_prior_h5``, and differ only in the flight height and the prior
         data). See Notes. Default is True.
     f_prior_merged_h5 : str, optional
         ``Nbins>1`` and ``shared_prior=False``: path to the merged prior, see
-        :func:`integrate.merge_posterior`. Default is ''.
+        :func:`integrate.integrate_io.merge_posterior`. Default is ''.
     **kwargs : dict
         Passed on to :func:`integrate_rejection` (e.g. showInfo,
         updatePostStat, post_dir, Nbatch, dtype, normalize_likelihood).
@@ -1729,6 +1730,10 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
         Passed through to ``integrate_rejection_range`` / ``logl_T_est``. Default is 10.
     T_P_acc_level : float, optional
         Passed through to ``integrate_rejection_range`` / ``logl_T_est``. Default is 0.2.
+    normalize_likelihood : bool, optional
+        Passed through to ``integrate_rejection_range``. Default is True.
+    dtype : numpy dtype, optional
+        Floating point type of the likelihood computation. Default is np.float64.
     progress_callback : callable, optional
         Called in the main process, after each finished chunk, see ``integrate_rejection``.
     showInfo : int, optional
@@ -2198,7 +2203,8 @@ def likelihood_multinomial(D, P_obs, class_id=None, class_is_idx=False, entropyF
         If None, extracted from unique values in D.
         Default is None.
     class_is_idx : bool, optional
-        If True, class_id is already an index. If False, computes index from class_id array.
+        If True, D holds row indices of P_obs (-1: no valid class) and class_id is not
+        used. If False, D holds class ids, which are converted with class_id.
         Default is False.
     entropyFilter : bool, optional
         If True, applies entropy filtering to select features.

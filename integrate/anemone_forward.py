@@ -1,10 +1,8 @@
 """anemone (PyTorch) 1D TDEM forward modelling as an alternative to GA-AEM.
 
 Public API mirrors ``forward_gaaem`` / ``prior_data_gaaem`` in
-``integrate.integrate``.  ``anemone`` and ``torch`` are imported lazily so
+``integrate.gaaem_forward``.  ``anemone`` and ``torch`` are imported lazily so
 importing ``integrate`` never requires them.
-
-See docs/superpowers/specs/2026-09-10-anemone-forward-backend-design.md
 """
 from __future__ import annotations
 
@@ -18,9 +16,9 @@ from integrate.em_system import (_butter_rows, _polygon_area, bin_heights, check
 
 _IMPORT_HINT = (
     "anemone backend requires 'anemone' and 'torch': "
-    "pip install anemone-core "
-    "(https://pypi.org/project/anemone-core/, "
-    "https://github.com/hydrogeophysicsgroup/anemone)"
+    "uv pip install git+https://github.com/hydrogeophysicsgroup/anemone "
+    "(anemone-core 0.1.1 on PyPI gives wrong data for dual-moment systems with "
+    "gate_integration='boxcar')"
 )
 
 
@@ -415,7 +413,7 @@ def _build_forward_uncached(system, tx_z, device, key):
     # above the frame).  anemone's z is height above ground (positive up), so
     # receiver_z = loop_z - dz.  anemone uses sfield_dz = |srcz| + |rz| and
     # pfield_dz = |srcz - rz|, so both must be positive heights above ground.
-    # Validated against AarhusInv on SkyTEM (see ISSUE_rx_z_sign.md).
+    # Validated against AarhusInv on SkyTEM.
     loop_z = float(shared_src.z[0])
     dx, dy, _dz = system.get("rx_offset", (0.0, 0.0, 0.0))
     receiver_z = loop_z - float(system.get("rx_offset_z_rel_tx", 0.0))
@@ -495,7 +493,7 @@ def gex_to_anemone_system(gex, showInfo=0, file_sr2=None, sr_filters=False,
         How the GEX ``RxCoilLPFilter`` entries are modelled.  All readings but
         ``'cascade'`` use only the entry of the channel's ``RxCoilNumber``,
         ``zeta fcut``, as the second-order coil response
-        ``1/(1 + 2 zeta s + s^2)`` (see ``ISSUE_rx_coil_filter.md``):
+        ``1/(1 + 2 zeta s + s^2)``:
 
         * ``'two_pole'`` (default): two first-order poles at ``fcut/zeta``
           (``rx_coil_lowpass`` in ``integrate.em_system``), the same filters
@@ -518,7 +516,7 @@ def gex_to_anemone_system(gex, showInfo=0, file_sr2=None, sr_filters=False,
         ``1e-6``, 96 % for ``1e-5``, 86 % for ``1e-4`` and 76 % for ``1e-3``;
         the large errors are on gates far below the sounding's peak.
         ``None`` keeps all terms (~70x more; needs a small ``batch_size`` on
-        GPU).  See ``FORWARD_MODELS.md``.
+        GPU).
     file_sr2 : str, optional
         Workbench ``.sr2`` system-response file.  If omitted and the GEX sets
         ``SystemResponseConvolution=1``, ``<gex stem>.sr2`` next to the GEX is
@@ -717,8 +715,7 @@ def _moment_scale(system, calibration_factor):
     i.e. for transmitter moment ``A_tx``.  The Workbench/AarhusInv data unit
     ``V/(A m^4)`` is dB/dt **per unit transmitter moment**, so the conversion
     is simply ``raw / A_tx`` -- no current or turns involved (they cancel).
-    Verified on Daugaard tTEM and Marocco SkyTEM to 1-4 % (see repo
-    ``ANEMONE_VS_GAAEM_VS_AI.md``).  ``k`` (default 1) is an optional extra
+    Verified on Daugaard tTEM and Marocco SkyTEM to 1-4 %.  ``k`` (default 1) is an optional extra
     multiplier per moment; ``_fit_calibration`` estimates it as a *check*.
     """
     cf = calibration_factor or {}

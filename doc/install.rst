@@ -7,23 +7,31 @@ INTEGRATE Python Module
 
 This repository contains the INTEGRATE Python module for localized probabilistic data integration in geophysics.
 
-Assuming you already have Python 3.11 or newer installed:
+Assuming you already have Python 3.11 or newer installed, and
+`uv <https://github.com/astral-sh/uv>`_ (recommended) or pip:
 
 ::
-    
-    pip install integrate_module
+
+    uv pip install integrate_module
+    # or: pip install integrate_module
+
+Then replace anemone by its GitHub version, see `anemone: use the GitHub version`_.
 
 On Windows, this will also install the Python wrapper for GA-AEM (1D EM forward modeling - GPL v2 code): `ga-aem-forward-win <https://pypi.org/project/ga-aem-forward-win/>`_.
 
-On Linux/macOS, you will need to install GA-AEM manually.
+GA-AEM is optional: the default EM forward backend is anemone, which is installed with
+INTEGRATE. To use GA-AEM on Linux/macOS, install it manually, see `GA-AEM`_.
 
 Optional extras
 ===============
 
-- ``integrate_module[jax-cuda]``: JAX with CUDA 13 support, for GPU rejection sampling (see :doc:`rejection`).
+- ``integrate_module[jax-cuda]``: JAX with CUDA 13 support, for GPU rejection sampling (see :doc:`rejection`),
+  e.g. ``uv pip install "integrate_module[jax-cuda]"``, or ``uv sync --extra jax-cuda`` from source.
+  ``uv sync`` removes the packages of extras that are not listed, so list all extras you use, or add
+  ``--inexact`` to keep what is installed.
 - ``integrate_module[ml]``, ``[examples]``, ``[dev]``, ``[docs]``: optional tooling; see ``pyproject.toml``.
 
-JAX, SimPEG and anemone are core dependencies and are installed by default. anemone (PyPI package `anemone-core <https://pypi.org/project/anemone-core/>`_, source on `GitHub <https://github.com/hydrogeophysicsgroup/anemone>`_) is the default EM forward backend; ``pip install anemone-core`` installs it on its own.
+JAX, SimPEG and anemone are core dependencies and are installed by default. anemone (PyPI package `anemone-core <https://pypi.org/project/anemone-core/>`_, source on `GitHub <https://github.com/hydrogeophysicsgroup/anemone>`_) is the default EM forward backend.
 
 anemone: use the GitHub version
 ===============================
@@ -67,7 +75,7 @@ Using uv (recommended, from PyPI)
 
     # Create virtual environment in .venv/ inside the module root
     cd path/to/integrate_module
-    uv venv .venv --python 3.11
+    uv venv .venv --python 3.13
 
     # Activate
     source .venv/bin/activate      # Linux/macOS
@@ -150,7 +158,7 @@ Create a Conda environment (called integrate) and install the required modules:
 
 ::
 
-    conda create --name integrate python=3.11
+    conda create --name integrate python=3.13
     conda activate integrate 
     conda install -c conda-forge pip
     pip install integrate_module
@@ -164,7 +172,7 @@ Create a Conda environment (called integrate) and install integrate_module from 
 
     # Download source code, and unzip (if you use a zipped archive)
     cd path/to/integrate_module
-    conda create --name integrate python=3.11
+    conda create --name integrate python=3.13
     conda activate integrate
     conda install -c conda-forge pip
     pip install -e .
@@ -249,7 +257,7 @@ independently:
   CUDA build of ``torch`` following https://pytorch.org.
 - **Rejection sampling** (:func:`integrate.integrate_rejection.integrate_rejection`) with the
   ``jax`` backend. Requires JAX with CUDA support, installed with
-  ``pip install "integrate_module[jax-cuda]"``. See :doc:`rejection` for details on this
+  ``uv pip install "integrate_module[jax-cuda]"`` (or ``pip install``). See :doc:`rejection` for details on this
   backend, including compile times and ``XLA_FLAGS``.
 
 Instead of passing ``method=``, ``device=`` and ``backend=`` to every call,
@@ -286,16 +294,16 @@ The ``main`` branch is the most stable, with less frequent updates but larger ch
 
 The ``develop`` branch contains the current development code and may be updated frequently. Some functions and examples may be broken.
 
-An extra set of tests and examples are located in the ``experimental`` submodule repository `https://github.com/cultpenguin/integrate_module_experimental/ <https://github.com/cultpenguin/integrate_module_experimental/>`_.
-Please ask the developers for access to this branch if needed. To clone the main repository with the experimental branch, use:
+To get the source code:
 
 ::
 
-    git clone --recurse-submodules git@github.com:AUProbGeo/integrate_module.git
+    git clone https://github.com/AUProbGeo/integrate_module.git
 
-You may need to run the following command to update the submodules:
+An extra set of tests and examples is in the ``experimental`` submodule, a private repository:
+`https://github.com/cultpenguin/integrate_module_experimental/ <https://github.com/cultpenguin/integrate_module_experimental/>`_.
+It is not needed to use INTEGRATE. Please ask the developers for access if needed. With access, get it with:
 
 ::
 
-    cd experimental
-    git submodule update --init --recursive
+    git submodule update --init experimental

@@ -1,6 +1,21 @@
 """
 Simple ML Mapping Module
 
+EXPERIMENTAL and untested: not part of the public API (not imported by integrate), and with
+known bugs. Do not use the results without checking them.
+
+- evaluate_model() refits the scalers on the test data and ignores the saved output types,
+  so its metrics are wrong.
+- train_model() fits new scalers but saves the old ones; clip_norm only gives a warning.
+- predict() returns only the first class probability for integer class labels.
+- predict_fast() fails for classification.
+- predict_loaded() runs the model twice per batch.
+- hyperparameter_search() fails (TypeError) for mixed output types, always adds "BN" to the
+  model name, does not record the clip norm, and returns a dict, not a file name. With
+  overwrite=True it deletes the whole mlmapping_tuning folder, including other searches.
+- load_model() returns the file name, not the model.
+- Defaults given in the text below and in the docstrings can differ from those in the code.
+
 A simplified Python module for creating neural network mappings between input 
 parameters (D_in) and output parameters (D_out) using TensorFlow/Keras.
 

@@ -176,19 +176,19 @@ For continuous data and the multivariate Gaussian noise model can be chosen by s
      - [Np,Nd1]
      - 
      - *
-     - Standard deviation of observed data (db/dT). If the size is [1,Nd], the same ``d_std`` is used for all data.
+     - Standard deviation of observed data (db/dT). Mandatory unless ``/D1/Cd`` is given. If the size is [1,Nd1], the same ``d_std`` is used for all data.
    * - /D1/Cd
      - [Nd1,Nd1] or [Np,Nd1,Nd1]
      - 
      - 
      - Correlated noise matrix. Shared by all data when [Nd1,Nd1]; each data observation has its own when [Np,Nd1,Nd1].
    * - /D1/i_lm
-     - [Nlm,1]
+     - [Nlm]
      - 
      - 
      - 0-indexed gate numbers used for the low moment (written by ``xyz_to_h5``).
    * - /D1/i_hm
-     - [Nhm,1]
+     - [Nhm]
      - 
      - 
      - 0-indexed gate numbers used for the high moment (written by ``xyz_to_h5``).
@@ -197,6 +197,11 @@ For continuous data and the multivariate Gaussian noise model can be chosen by s
      - 
      - 
      - Path of the GEX system file that was used to read the data.
+   * - /D1 attribute ``is_log``
+     - [0/1]
+     - 
+     - 
+     - 1 if ``d_obs`` holds log10 values. Information only.
    * - --
      - 
      - 
@@ -399,6 +404,9 @@ how the data were computed as attributes of each ``/D<id>`` dataset:
    * - ``is_log``
      - bool
      - Whether the data are stored as log10 values.
+   * - ``compute_time``, ``compute_date``, ``compute_call``
+     - float, string, string
+     - Run time in seconds, time of the run, and the function that was called.
    * - ``device`` (anemone), ``batch_size`` (anemone)
      - string, integer
      - Torch device and batch size used.
@@ -530,6 +538,10 @@ The file-level attributes of POST.h5 record the inputs of the run:
      - Temperature settings, one value per entry of ``id_use`` (a scalar input is repeated).
    * - ``per_type_T``
      - 1 if each data type was tempered with its own temperature, 0 if one common temperature was used.
+   * - ``shared_prior``, ``f5_prior_files``
+     - Written by :func:`integrate.integrate_io.merge_posterior`: 1 if the merged files used the same prior, and the prior files.
+   * - ``height_edges``, ``im_height``, ``id_height``, ``id_em``, ``f5_prior_data_bin``, ``f5_post_bin``
+     - Written by :func:`integrate.integrate_rejection.integrate_rejection_em_height`: the height intervals, the model and data numbers used, and the files of each interval.
 
 """""""""""""""""""""
 Continuous parameters
@@ -606,7 +618,7 @@ Written for each discrete model parameter ``/Mx`` (``is_discrete=1``) by
    * - /Mx/KL
      - [Np, Nm]
      - ``computeKL_discrete=True``
-     - KL divergence D_KL(posterior ∥ prior) normalised to [0, 1] using log_base = Nclass (read from ``class_name`` attribute if available, otherwise from ``class_id``). 0 = posterior equals prior; 1 = completely certain about one class.
+     - KL divergence D_KL(posterior ∥ prior) with log base Nclass (read from ``class_name`` attribute if available, otherwise from ``class_id``). 0 = posterior equals prior. For a uniform prior the largest value is 1 (completely certain about one class); for other priors it can be larger.
 
 
 .. _hdf5-compression:
