@@ -150,3 +150,162 @@ def test_percentile_map_with_soundings_not_inverted():
     meta = dict(percentiles=[5, 50, 95], X=np.arange(3.0), Y=np.arange(3.0))
     fig = ig.query_percentile_plot(values, meta)
     assert fig.axes[0].collections[0].get_clim() == (1, 9)
+
+
+# --- panels ------------------------------------------------------------------
+
+def test_unknown_panels_and_keys_raise():
+    build()
+    for im, kw in ((1, dict(panels=["meen"])), (2, dict(panels=["modes"])), (1, dict(panels=["mode"])),
+                   (2, dict(panels=["value"])), (1, dict(key="medain"))):
+        with pytest.raises(ValueError, match="plot_profile"):
+            ig.plot_profile("POST.h5", im=im, **kw)
+    with pytest.raises(ValueError, match="discrete"):
+        ig.plot_profile_continuous("POST.h5", im=2)
+    with pytest.raises(ValueError, match="continuous"):
+        ig.plot_profile_discrete("POST.h5", im=1)
+
+
+def test_key_in_lower_case_and_no_debug_output(capsys):
+    build(cmap=np.eye(3))
+    capsys.readouterr()
+    ig.plot_profile("POST.h5", im=1, key="median")
+    assert meshes(plt.gcf())[0][0].startswith("Median")
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("im, panel", [(1, "median"), (2, "mode"), (2, "entropy"), (1, "std")])
+def test_stats_panel_is_as_wide_as_the_profile(im, panel):
+    build()
+    ig.plot_profile("POST.h5", im=im, panels=[panel, "stats"])
+    fig = plt.gcf()
+    top = [ax for ax in fig.axes[:2] if ax.collections][0].get_position()
+    stats = fig.axes[2].get_position()
+    np.testing.assert_allclose([stats.x0, stats.x1], [top.x0, top.x1], atol=1e-3)
+
+
+def test_all_models_with_a_file_name(tmp_path):
+    build()
+    ig.plot_profile("POST.h5", im=0, hardcopy=True, f_png="fig.png")
+    ig.plot_profile("POST.h5", im=0, hardcopy=True, f_png="mode.png", panels=["mode"])
+    assert sorted(p.name for p in tmp_path.glob("*.png")) == ["fig_M1.png", "fig_M2.png", "mode_M2.png"]
+
+
+@pytest.mark.parametrize("panels", [["value"], ["realization"]])
+def test_profile_of_a_scalar_parameter(panels):
+    build()
+    v = np.random.default_rng(3).uniform(1, 9, (400, 1))
+    ig.save_prior_model("PRIOR.h5", v, im=3, x=[0], name="Scalar", showInfo=-1)
+    ig.integrate_posterior_stats("POST.h5", showInfo=-1)
+    ig.plot_profile("POST.h5", im=3, panels=panels, i_plot_realization=np.arange(ND))
+    ax = plt.gcf().axes[1]
+    assert ax.axison and len(ax.lines) > 0
+    if panels == ["realization"]:
+        np.testing.assert_allclose(ax.lines[0].get_ydata(), v[:ND, 0], rtol=1e-6)
+
+
+@pytest.mark.parametrize("discrete", [False, True])
+def test_scalar_values_increase_upwards(discrete):
+    build()
+    v = np.random.default_rng(3).integers(1, 4, (400, 1))
+    kw = dict(is_discrete=1, class_id=[1, 2, 3], class_name=["a", "b", "c"]) if discrete else {}
+    ig.save_prior_model("PRIOR.h5", v, im=3, x=[0], name="Scalar", showInfo=-1, **kw)
+    ig.integrate_posterior_stats("POST.h5", showInfo=-1)
+    for f in (lambda: ig.plot_prior_stats("PRIOR.h5", Mkey="M3", hardcopy=False),
+              lambda: ig.plot_post_stats("POST.h5", i_plot=1, Mkey="M3", hardcopy=False)):
+        plt.close("all")
+        f()
+        assert not plt.gcf().axes[-1].yaxis_inverted()
+
+
+def test_class_legend_without_the_realizations():
+    build()
+    ig.plot_prior_stats("PRIOR.h5", Mkey="M2", panels=["stats"], hardcopy=False)
+    assert [t.get_text() for t in plt.gcf().axes[0].get_legend().get_texts()] == ["clay", "till", "sand"]
+
+
+def test_model_without_class_attributes():
+    build()
+    with h5py.File("PRIOR.h5", "a") as f:
+        for key in ("class_id", "class_name"):
+            del f["M2"].attrs[key]
+    ig.plot_profile("POST.h5", im=2)
+    labels = [t.get_text() for t in plt.gcf().axes[3].get_yticklabels()]
+    assert labels == ["1", "2", "3"]
+
+
+# --- maps --------------------------------------------------------------------
+
+def _line_survey():
+    """All soundings at the same X."""
+    build()
+    ig.check_data("DATA.h5", UTMX=np.full(ND, 5.0), UTMY=np.arange(ND) * 1.0, showInfo=-1)
+
+
+def test_maps_of_a_north_south_line():
+    _line_survey()
+    ig.plot_geometry("DATA.h5", pl="ELEVATION")
+    ig.plot_data_xy("DATA.h5")
+    ig.plot_T_EV("POST.h5", pl="T")
+
+
+@pytest.mark.parametrize("lim", [(0, 5), (1.5, 5), (0, 0.8)])
+def test_chi2_colour_limits(lim):
+    build()
+    ig.plot_T_EV("POST.h5", pl="CHI2", CHI2_min=lim[0], CHI2_max=lim[1])
+    sc = plt.gcf().axes[0].collections[-1]
+    assert sc.get_clim() == lim
+    green, _, red = (sc.to_rgba(v)[:3] for v in (lim[0], 1.0, lim[1]))
+    assert (green[1] > green[0]) == (lim[0] < 1)
+    assert (red[0] > red[1]) == (lim[1] > 1)
+
+
+def test_geometry_file_name_of_a_selection(tmp_path):
+    build()
+    for ii in ([2, 3], [7, 4]):
+        ig.plot_geometry("DATA.h5", ii=np.array(ii), pl="LINE", hardcopy=True)
+    assert {p.name for p in tmp_path.glob("*.png")} == {"DATA_2_4_LINE.png", "DATA_4_8_LINE.png"}
+
+
+def test_title_of_the_data_ensemble():
+    build()
+    ig.plot_data_prior_post("POST.h5", i_plot=-1, title="My title")
+    assert plt.gca().get_title() == "My title"
+
+
+@pytest.mark.parametrize("depth_reduce, word", [("min", "Minimum"), ("mean", "Mean")])
+def test_entropy_title(depth_reduce, word):
+    ig.save_data_multinomial(np.full((4, 2, 3), 0.5), id=1, f_data_h5="D.h5", showInfo=-1)
+    ig.check_data("D.h5", UTMX=np.arange(4.0), UTMY=np.arange(4.0), showInfo=-1)
+    fig, ax, _ = ig.plot_discrete_data_entropy("D.h5", depth_reduce=depth_reduce)
+    assert ax.get_title().startswith(word)
+
+
+# --- boreholes and columns ---------------------------------------------------
+
+def test_boreholes_have_the_colours_of_the_profile():
+    build()                                # no cmap in the prior
+    ig.plot_profile("POST.h5", im=2, panels=["mode"])
+    mesh = plt.gcf().axes[0].collections[0]
+    W = dict(name="A", X=1.0, Y=1.0, depth_top=[0, 5], depth_bottom=[5, 9], class_obs=[2, 3], class_prob=[1, 1])
+    fig = ig.plot_boreholes(W, f_prior_h5="PRIOR.h5")
+    np.testing.assert_allclose([p.get_facecolor() for p in fig.axes[0].patches],
+                               [mesh.to_rgba(2), mesh.to_rgba(3)])
+
+
+def test_boreholes_without_elevation():
+    W = [dict(name="A", X=1.0, Y=1.0, depth_top=[0], depth_bottom=[9], class_obs=[1], elevation=e)
+         for e in (None, -9999, np.nan)]
+    fig = ig.plot_boreholes(W)
+    assert fig.axes[0].get_ylim() == (9, 0)
+
+
+def test_voronoi_columns_of_kl_and_p():
+    pytest.importorskip("shapely")
+    build()
+    ig.integrate_posterior_stats("POST.h5", computeKL=True, showInfo=-1)
+    col = ig.post_to_voronoi_columns("POST.h5", im=1, key="KL")
+    v = col["values"][np.isfinite(col["values"])]
+    assert not col["log"] and col["clim"] == [v.min(), v.max()]
+    with pytest.raises(ValueError, match="more than one value"):
+        ig.post_to_voronoi_columns("POST.h5", im=2, key="P")

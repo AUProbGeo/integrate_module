@@ -86,6 +86,8 @@ realization is accepted only when it satisfies every constraint simultaneously.
 Constraint Fields
 ~~~~~~~~~~~~~~~~~
 
+Any other key, e.g. a misspelled one, raises a ``ValueError``.
+
 .. list-table::
    :header-rows: 1
    :widths: 22 12 20 20 26

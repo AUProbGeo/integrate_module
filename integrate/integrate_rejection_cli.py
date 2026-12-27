@@ -176,20 +176,12 @@ For more information, see the INTEGRATE documentation.
                        help='Enable verbose output')
     
     parser.add_argument('--version', 
-                       action='store_true',
+                       action='version',
+                       version=f'INTEGRATE version: {ig.__version__}',
                        help='Show version information')
     
     # Parse arguments
     args = parser.parse_args()
-    
-    # Handle version request
-    if args.version:
-        try:
-            from integrate import __version__
-            print(f"INTEGRATE version: {__version__}")
-        except ImportError:
-            print("INTEGRATE version: unknown")
-        return 0
     
     # Validate input files
     if not os.path.exists(args.prior):

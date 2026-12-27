@@ -253,6 +253,10 @@ Results are saved as .npz files and automatically plotted with performance analy
         """
     )
     
+    from importlib.metadata import version
+    parser.add_argument('--version', action='version',
+                        version='INTEGRATE version: %s' % version('integrate_module'))
+
     # Create subparsers for different command groups
     subparsers = parser.add_subparsers(dest='command', help='Command to run')
     

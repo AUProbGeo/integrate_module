@@ -92,3 +92,83 @@ def test_low_flight_heights_are_not_rounded_to_the_ground(file_gex):
     kw = dict(M=m, thickness=TH, file_gex=file_gex, tx_height=h, showInfo=-1)
     D, ref = ig.forward_anemone(**kw), ig.forward_anemone(altitude_bin_width=0, **kw)
     assert np.abs(D / ref - 1).max() < 0.02
+
+
+# --- checks before the computation, attributes and progress ---------------------
+
+def _save_prior():
+    ig.save_prior_model("PRIOR.h5", M, im=1, z=np.array([0.0, 10.0, 30.0]), x=np.array([0.0, 10.0, 30.0]), showInfo=-1)
+
+
+@pytest.mark.parametrize("method", METHODS + ["simpeg"])
+def test_missing_gex_raises(tmp_path, monkeypatch, method):
+    _need(method)
+    monkeypatch.chdir(tmp_path)
+    _save_prior()
+    prior_data = {"ga-aem": ig.prior_data_gaaem, "anemone": ig.prior_data_anemone, "simpeg": ig.prior_data_simpeg}
+    with pytest.raises(FileNotFoundError, match="nothing.gex"):
+        prior_data[method]("PRIOR.h5", "nothing.gex", showInfo=-1)
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_existing_data_are_found_before_the_computation(file_gex, monkeypatch, method, capsys):
+    _need(method)
+    from pathlib import Path
+    _save_prior()
+    kw = dict(method=method, doMakePriorCopy=False, showInfo=-1, parallel=False)
+    if method == "anemone":
+        kw.pop("parallel")
+    capsys.readouterr()
+    f = ig.prior_data_em("PRIOR.h5", Path(file_gex), is_log=True, **kw)
+    import h5py
+    with h5py.File(f, "r") as h:
+        assert h["D1"].attrs["id"] == 1 and bool(h["D1"].attrs["is_log"])
+        if method == "anemone":
+            assert h["D1"].attrs["anemone_version"][0].isdigit()
+
+    def fail(*a, **k):
+        raise AssertionError("computed")
+
+    import integrate.anemone_forward
+    monkeypatch.setattr(ig, "forward_gaaem", fail)
+    monkeypatch.setattr(integrate.anemone_forward, "forward_anemone", fail)
+    assert ig.prior_data_em("PRIOR.h5", file_gex, **kw) == f
+    assert "already exists" in capsys.readouterr().out
+    with pytest.raises(AssertionError, match="computed"):
+        ig.prior_data_em("PRIOR.h5", file_gex, force_replace=True, **kw)
+
+
+def test_anemone_progress_at_a_fixed_height(file_gex):
+    _need("anemone")
+    calls = []
+    ig.forward_anemone(M=np.repeat(M, 3, axis=0), thickness=TH, file_gex=file_gex, batch_size=2, device="cpu",
+                       showInfo=-1, progress_callback=lambda i, n, info: calls.append((i, n)))
+    assert calls == [(2, 6), (4, 6), (6, 6)]
+
+
+def test_silent(file_gex, capsys):
+    from integrate.em_system import gex_to_em_system
+    gex_to_em_system(file_gex, showInfo=-1)
+    assert capsys.readouterr().out == ""
+
+
+def test_gex_signature_uses_all_values():
+    from integrate.anemone_forward import _DictGex, _gex_signature
+    w = np.zeros((2000, 2))
+    w2 = w.copy()
+    w2[1000, 1] = 1.0
+    a, b, c = (_gex_signature(_DictGex({"General": {"WaveformLM": x}})) for x in (w, w2, w.copy()))
+    assert a == c != b
+
+
+@pytest.mark.parametrize("method", ["ga-aem", "simpeg"])
+def test_system_response_is_not_ignored(file_gex, method):
+    """Direct calls cannot use the SR2 file, so the placeholder waveform must not be used."""
+    _need(method)
+    gex = ig.read_gex_workbench(file_gex)
+    gex["Channel1"]["SystemResponseConvolution"] = 1
+    with pytest.raises(ValueError, match="prior_data_em"):
+        if method == "ga-aem":
+            ig.forward_gaaem(C=1 / M, thickness=TH, file_gex=gex, showInfo=-1)
+        else:
+            ig.forward_simpeg(M=M, thickness=TH, GEX=gex, showInfo=-1)

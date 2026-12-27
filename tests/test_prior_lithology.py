@@ -1,6 +1,8 @@
 """Lithological layered prior, ``ig.prior_model_layered_lithology``: the GeoPrior1D
 Excel file it writes, the layout of the prior file (M1 resistivity, M2 lithology,
 M3 water level, M4 number of layers) and the lithology-resistivity relations."""
+import os
+
 import h5py
 import numpy as np
 import pandas as pd
@@ -129,3 +131,13 @@ def test_timing_attributes(tmp_path):
 def test_bad_input_raises(tmp_path, bad):
     with pytest.raises(ValueError):
         _prior(tmp_path, N=10, **bad)
+
+
+def test_storage_settings_reach_all_models(tmp_path):
+    f_h5 = _prior(tmp_path, name='prior_no_extension', compression='gzip', compression_opts=4)
+    assert os.path.isfile(f_h5) and not list(tmp_path.glob('*.tmp.h5'))
+    with h5py.File(f_h5, 'r') as f:
+        for key in ('M1', 'M2', 'M3', 'M4'):
+            assert (f[key].compression, f[key].compression_opts) == ('gzip', 4), key
+        assert {'name', 'x', 'class_id', 'class_name', 'cmap'} <= set(f['M2'].attrs)
+        assert 'Class table' in f.attrs

@@ -19,6 +19,7 @@ Key Functions:
 import numpy as np
 import h5py
 import os
+import re
 import time
 import multiprocessing
 from multiprocessing import shared_memory
@@ -209,6 +210,9 @@ def integrate_rejection(f_prior_h5='prior.h5',
     # var, else the 'numpy' default.
     if backend is None:
         backend = os.environ.get('REJECTION_BACKEND', 'numpy')
+    if backend not in ('numpy', 'jax'):
+        raise ValueError("Unknown rejection sampling backend %r: use 'numpy' or 'jax' "
+                         "(argument backend, or environment variable REJECTION_BACKEND)" % (backend,))
 
     # get optional arguments
     showInfo = kwargs.get('showInfo', 0)
@@ -253,6 +257,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
     
     # Note: TQDM disabling is handled in individual tqdm() calls via disable parameter
 
+    Ncpu_stats = Ncpu   # posterior statistics: all cores unless Ncpu is given
     if Ncpu < 1 :
         Ncpu =  int(multiprocessing.cpu_count())
         # Set Ncpu to be min of Ncpu and 8
@@ -286,12 +291,10 @@ def integrate_rejection(f_prior_h5='prior.h5',
     Ndt = ig.get_number_of_datasets(f_data_h5)
 
     
-    # if if_use is not a list, convert it to a list
-    if not isinstance(id_use, list):
-        id_use = [id_use]
-
+    id_use = [int(i) for i in np.atleast_1d(id_use)]
     if len(id_use)==0:
-        id_use = np.arange(1,Ndt_total+1).tolist()
+        with h5py.File(f_data_h5, 'r') as f_data:
+            id_use = sorted(int(key[1:]) for key in f_data.keys() if re.fullmatch(r'D\d+', key))
 
 
     Ndt = len(id_use) # Number of data types used
@@ -446,7 +449,8 @@ def integrate_rejection(f_prior_h5='prior.h5',
             use_N_best=use_N_best,
             T_N_above=_T_N_above,
             T_P_acc_level=_T_P_acc_level,
-            progress_callback=progress_callback,
+            progress_callback=update_progress if progress_callback else None,
+            console_progress=console_progress,
             Nbatch=Nbatch,
             return_per_type=True,
             **kwargs,
@@ -490,6 +494,8 @@ def integrate_rejection(f_prior_h5='prior.h5',
             normalize_likelihood=normalize_likelihood,
             dtype=dtype,
             progress_callback=update_progress if progress_callback else None,
+            showInfo=showInfo,
+            console_progress=console_progress,
         )
         T_types_all = per_type['T_types']
         EV_types_all = per_type['EV_types']
@@ -510,7 +516,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
                                         use_N_best=use_N_best,
                                         T_N_above=_T_N_above,
                                         T_P_acc_level=_T_P_acc_level,
-                                        progress_callback=progress_callback,
+                                        progress_callback=update_progress if progress_callback else None,
                                         console_progress=console_progress,
                                         return_per_type=True,
                                         **kwargs
@@ -566,6 +572,8 @@ def integrate_rejection(f_prior_h5='prior.h5',
     if updatePostStat:
         if progress_callback:
             update_progress(len(ip_range), len(ip_range), {'phase': 'post_processing', 'status': 'Computing posterior statistics'})
+        if Ncpu_stats > 0:
+            kwargs['Ncpu'] = Ncpu_stats
         ig.integrate_posterior_stats(f_post_h5, ip_range=ip_range_for_stats, **kwargs)
     
     # Final progress update - completion
@@ -1434,8 +1442,9 @@ def integrate_rejection_range(D,
         the annealing temperature. Passed as ``P_acc_lev`` to :func:`logl_T_est`.
         Default is 0.2.
     progress_callback : callable, optional
-        Optional callback function for progress updates. Called with (current, total).
-        Default is None (no callbacks).
+        Optional callback function for progress updates, called as
+        ``progress_callback(current, total, info_dict)`` with 'phase' and 'status' in
+        ``info_dict``. Errors it raises are ignored. Default is None (no callbacks).
     return_per_type : bool, optional
         If True, a dict with per-data-type results is returned as a 9th
         element: 'T_types' (nump, Ndt) temperature per data type, 'EV_types'
@@ -1739,7 +1748,7 @@ def integrate_rejection_range(D,
 
 
 
-def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_base, nr, Ncpu, use_N_best, T_N_above=10, T_P_acc_level=0.2, normalize_likelihood=True, dtype=np.float64, progress_callback=None):
+def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_base, nr, Ncpu, use_N_best, T_N_above=10, T_P_acc_level=0.2, normalize_likelihood=True, dtype=np.float64, progress_callback=None, showInfo=0, console_progress=True):
     """
     Coordinate parallel processing of posterior sampling across multiple chunks.
     
@@ -1775,6 +1784,13 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
         Passed through to ``integrate_rejection_range`` / ``logl_T_est``. Default is 10.
     T_P_acc_level : float, optional
         Passed through to ``integrate_rejection_range`` / ``logl_T_est``. Default is 0.2.
+    progress_callback : callable, optional
+        Called in the main process, after each finished chunk, see ``integrate_rejection``.
+    showInfo : int, optional
+        Level of verbosity. Only the first chunk prints. Default is 0.
+    console_progress : bool, optional
+        Show the progress bar of the first chunk; all chunks are about equally large.
+        Default is True.
 
     Returns
     -------
@@ -1840,7 +1856,7 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
     try:
         with ctx.Pool(Ncpu) as p:
             # New implementation with shared memory
-            chunk_args = [(i, ip_chunks, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seeds[i]) for i in range(len(ip_chunks))]
+            chunk_args = [(i, ip_chunks, DATA, idx,  N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seeds[i], showInfo, console_progress) for i in range(len(ip_chunks))]
             if progress_callback is None:
                 results = p.map(integrate_posterior_chunk, chunk_args)
             else:
@@ -1921,7 +1937,7 @@ def integrate_posterior_chunk(args):
     args : tuple
         Packed arguments: (i_chunk, ip_chunks, DATA, idx, N_use, id_use,
         shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level,
-        normalize_likelihood, dtype, seed). See ``integrate_rejection_range`` for
+        normalize_likelihood, dtype, seed, showInfo, console_progress). See ``integrate_rejection_range`` for
         descriptions of individual fields. ``seed`` is the seed of ``np.random``
         for this chunk.
 
@@ -1944,7 +1960,10 @@ def integrate_posterior_chunk(args):
     #import integrate as ig
     
     # New implementation with shared memory
-    i_chunk, ip_chunks, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seed = args
+    i_chunk, ip_chunks, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best, T_N_above, T_P_acc_level, normalize_likelihood, dtype, seed, showInfo, console_progress = args
+    if i_chunk > 0:
+        # one progress bar and one set of messages, not one per worker
+        showInfo, console_progress = min(showInfo, 0), False
     np.random.seed(seed)
     # Old implementation where D was copied to each process
     #i_chunk, ip_chunks, D, DATA, idx, N_use, id_use, shared_memory_refs, autoT, T_base, nr, use_N_best = args
@@ -1983,6 +2002,8 @@ def integrate_posterior_chunk(args):
                 normalize_likelihood=normalize_likelihood,
                 dtype=dtype,
                 return_per_type=True,
+                showInfo=showInfo,
+                console_progress=console_progress,
             )
     
     finally:

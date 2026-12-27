@@ -237,12 +237,24 @@ def _evaluate_constraint(M_samples, z, constraint, scalar_model_values=None):
     return ~valid if constraint.get('negate', False) else valid
 
 
+# Fields of a constraint; a metric uses all but the last three
+_CONSTRAINT_KEYS = ('im', 'classes', 'value_comparison', 'value_threshold', 'thickness_mode',
+                    'depth_min', 'depth_max', 'depth_min_im', 'depth_max_im',
+                    'thickness_comparison', 'thickness_threshold', 'negate')
+
+
 def _collect_needed_ims(items):
     """Return the set of model indices (im) referenced in a constraint list or metric dict."""
     needed = set()
     if isinstance(items, dict):
         items = [items]
     for c in items:
+        unknown = sorted(set(c) - set(_CONSTRAINT_KEYS))
+        if unknown:
+            raise ValueError("Unknown key(s) in query: %s. Use: %s"
+                             % (', '.join(unknown), ', '.join(_CONSTRAINT_KEYS)))
+        if 'im' not in c:
+            raise ValueError("Missing key 'im' (model number) in query: %r" % (c,))
         needed.add(c['im'])
         for field in ('depth_max_im', 'depth_min_im'):
             if c.get(field) is not None:
@@ -615,6 +627,11 @@ def query_plot(P, meta, ip=None, query_dict=None, f_prior_h5=None, f_post_h5=Non
             f_prior_h5 = str(f.attrs.get('f5_prior', ''))
             if not f_prior_h5:
                 print("Warning: Could not extract f5_prior attribute from posterior file")
+
+    if np.ndim(P) != 1 or (ip is not None and query_dict is not None
+                           and not query_dict.get('constraints')):
+        raise ValueError("query_plot shows the result of a probability query (with 'constraints'). "
+                         "Use query_percentile_plot for a percentile query.")
 
     X = meta['X']
     Y = meta['Y']
@@ -1660,56 +1677,43 @@ def query_from_text(text, f_prior_h5, model='anthropic/claude-sonnet-4-6', api_k
                 s = s.rsplit("```", 1)[0].strip()
         return s
 
-    response_obj = litellm.completion(
-        model=model,
-        max_tokens=max_tokens,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": text},
-        ],
-        api_key=api_key,
-        **_litellm_extra(model),
-    )
-
-    msg = response_obj.choices[0].message
-    response = _strip_fences((msg.content or '').strip())
-
-    if not response:
-        raise ValueError(
-            f"Model '{model}' returned empty content. "
-            "If this is a thinking model (e.g. Qwen3, DeepSeek-R1), ensure /no_think "
-            "is in the prompt or increase max_tokens."
+    def complete(messages):
+        response_obj = litellm.completion(
+            model=model,
+            max_tokens=max_tokens,
+            messages=messages,
+            api_key=api_key,
+            **_litellm_extra(model),
         )
+        response = _strip_fences((response_obj.choices[0].message.content or '').strip())
+        if not response:
+            raise ValueError(
+                f"Model '{model}' returned empty content. "
+                "If this is a thinking model (e.g. Qwen3, DeepSeek-R1), ensure /no_think "
+                "is in the prompt or increase max_tokens."
+            )
+        if verbose:
+            print("=== LLM RESPONSE ===")
+            print(response)
+        if response.startswith("UNSUPPORTED:"):
+            reason = response[len("UNSUPPORTED:"):].strip()
+            raise ValueError(f"Query cannot be expressed with the current schema: {reason}")
+        return response
 
-    if verbose:
-        print("=== LLM RESPONSE ===")
-        print(response)
-
-    if response.startswith("UNSUPPORTED:"):
-        reason = response[len("UNSUPPORTED:"):].strip()
-        raise ValueError(f"Query cannot be expressed with the current schema: {reason}")
-
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": text},
+    ]
+    response = complete(messages)
     try:
         parsed = json.loads(response)
     except json.JSONDecodeError:
         if verbose:
             print("=== JSON PARSE FAILED — RETRYING ===")
-        retry_obj = litellm.completion(
-            model=model,
-            max_tokens=max_tokens,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": text},
-                {"role": "assistant", "content": response},
-                {"role": "user", "content": "Your response was not valid JSON. Output ONLY the JSON object with no extra text, no markdown fences, no explanation."},
-            ],
-            api_key=api_key,
-            **_litellm_extra(model),
-        )
-        response = _strip_fences(retry_obj.choices[0].message.content.strip())
-        if verbose:
-            print("=== RETRY RESPONSE ===")
-            print(response)
+        response = complete(messages + [
+            {"role": "assistant", "content": response},
+            {"role": "user", "content": "Your response was not valid JSON. Output ONLY the JSON object with no extra text, no markdown fences, no explanation."},
+        ])
         try:
             parsed = json.loads(response)
         except json.JSONDecodeError as e2:
@@ -1759,11 +1763,15 @@ def _normalize_llm_query(parsed):
             raise ValueError("LLM returned a volume query with neither 'metric' nor 'constraints'.")
         query_dict['percentiles'] = percentiles
     elif query_type == 'percentile':
-        query_dict = {'metric': parsed.get('metric', {}), 'percentiles': percentiles}
+        if not parsed.get('metric'):
+            raise ValueError("LLM returned a percentile query without 'metric'.")
+        query_dict = {'metric': parsed['metric'], 'percentiles': percentiles}
         if constraints:
             query_dict['constraints'] = constraints
     else:
         # probability (default, backward compatible)
+        if not constraints:
+            raise ValueError("LLM returned a probability query without 'constraints'.")
         query_dict = {'constraints': constraints}
     return query_dict, interpretation
 
@@ -1828,7 +1836,12 @@ def title_from_json(file_json, f_prior_h5=None, model='anthropic/claude-sonnet-4
         query_dict = dict(file_json)
 
     # Collect the im indices referenced by this query (constraints and metric)
-    needed_ims = _query_needed_ims(query_dict)
+    try:
+        needed_ims = _query_needed_ims(query_dict)
+    except ValueError as e:
+        if showInfo >= 1:
+            print(f"[ig.title_from_json] Invalid query: {e}")
+        return ''
 
     # Build an optional model-context block from the prior file
     model_context = ''

@@ -26,7 +26,9 @@ import time
 
 import numpy as np
 
-from integrate.em_system import bin_heights, chain_response, compress_model, gex_to_em_system
+from integrate.em_system import (bin_heights, chain_response, check_no_system_response,
+                                 check_prior_data_input, compress_model, gex_path,
+                                 gex_to_em_system, prior_data_exists)
 
 _IMPORT_HINT = (
     "SimPEG backend requires 'simpeg' (>= 0.22): "
@@ -369,7 +371,8 @@ def forward_simpeg(M=np.array(()), thickness=np.array(()), file_gex=None, GEX=No
     if isinstance(GEX, dict) and "moments" in GEX:
         system = GEX
     else:
-        system = gex_to_em_system(GEX if GEX is not None else file_gex, showInfo=showInfo)
+        system = gex_to_em_system(GEX if GEX is not None else gex_path(file_gex), showInfo=showInfo)
+        check_no_system_response(system["system_response"], "SimPEG")
 
     M = np.asarray(M, dtype=float)
     one_d = M.ndim == 1
@@ -406,7 +409,7 @@ def forward_simpeg(M=np.array(()), thickness=np.array(()), file_gex=None, GEX=No
     sim0, slices, Ps = _build_simulation(system, tx_binned[0], opts, thickness)
     coeff_cache = sim0.get_coeff_cache()
     n_used = sum(P.shape[0] for P in Ps)
-    if showInfo:
+    if showInfo > 0:
         print(f"forward_simpeg: nd={nd}, nl={nl}, n_used={n_used}, altitude bins={n_bins}, "
               f"gate_integration={gate_integration}, setup {time.time() - t0:.2f}s")
 
@@ -524,8 +527,8 @@ def prior_data_simpeg(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True, im=1
     if N == 0 or N > N_in:
         N = N_in
 
-    if file_gex is not None and not os.path.isfile(file_gex):
-        print("ERROR: file_gex=%s does not exist" % file_gex)
+    file_gex = gex_path(file_gex)
+    check_prior_data_input(file_gex)
 
     if doMakePriorCopy:
         if not f_prior_data_h5:
@@ -541,6 +544,9 @@ def prior_data_simpeg(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True, im=1
 
     Mname, Dname = "/M%d" % im, "/D%d" % id
     Mheight = "/M%d" % im_height
+
+    if prior_data_exists(f_prior_data_h5, id, force_replace):
+        return f_prior_data_h5
 
     with h5py.File(f_prior_data_h5, "r") as f:
         zattr = f[Mname].attrs["x" if "x" in f[Mname].attrs else "z"]
@@ -568,12 +574,7 @@ def prior_data_simpeg(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True, im=1
 
     with h5py.File(f_prior_data_h5, "a") as f:
         if Dname in f:
-            if force_replace:
-                del f[Dname]
-            else:
-                print("Key '%s' already exists in %s. Use force_replace=True."
-                      % (Dname, f_prior_data_h5))
-                return f_prior_data_h5
+            del f[Dname]
 
     # Compressed, at most float_bits precision (float32 by default), see ig.save_prior_data
     a = {}

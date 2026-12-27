@@ -32,6 +32,7 @@ geometry helpers defined here.
 from __future__ import annotations
 
 import hashlib
+import os
 
 import numpy as np
 
@@ -184,6 +185,45 @@ def compress_model(rho, thickness):
 # --------------------------------------------------------------------------- #
 # GEX -> system dict
 # --------------------------------------------------------------------------- #
+def gex_path(file_gex):
+    """``file_gex`` as a string if it is a path object, else unchanged (None, str, dict)."""
+    return os.fspath(file_gex) if isinstance(file_gex, os.PathLike) else file_gex
+
+
+def system_response_channels(gd):
+    """Names of the channels of a GEX dict that set ``SystemResponseConvolution=1``."""
+    return [k for k, v in gd.items() if k.startswith("Channel") and isinstance(v, dict)
+            and float(_first(v.get("SystemResponseConvolution"), 0)) == 1]
+
+
+def check_no_system_response(channels, method):
+    """Raise ValueError if the GEX waveform is a placeholder for a system response."""
+    if len(channels) > 0:
+        raise ValueError(
+            "%s cannot read a system response, but %s of the GEX sets SystemResponseConvolution=1 "
+            "(the waveform is then usually a placeholder). Use forward_em or prior_data_em, which "
+            "combine the GEX and the SR2 file, or gex_apply_sr2." % (method, " and ".join(channels)))
+
+
+def check_prior_data_input(file_gex=None, stmfiles=None):
+    """Raise FileNotFoundError if a system file for the prior data does not exist."""
+    for name, files in (("file_gex", [file_gex]), ("stmfiles", stmfiles or [])):
+        for f in files:
+            if f is not None and not os.path.isfile(f):
+                raise FileNotFoundError("%s=%s does not exist" % (name, f))
+
+
+def prior_data_exists(f_prior_data_h5, id, force_replace):
+    """True, with a message, if ``/D{id}`` exists and is not to be replaced."""
+    import h5py
+    with h5py.File(f_prior_data_h5, "r") as f:
+        exists = "D%d" % id in f and not force_replace
+    if exists:
+        print("Key '/D%d' already exists in %s. Use force_replace=True to overwrite."
+              % (id, f_prior_data_h5))
+    return exists
+
+
 def _load_gex_dict(gex):
     if isinstance(gex, dict):
         return gex
@@ -356,9 +396,10 @@ def gex_to_em_system(gex, showInfo=0):
         "tx_area_poly": float(tx_area_poly),
         "tx_area_gex": float(tx_area_gex),
         "moments": moments,
+        "system_response": system_response_channels(gd),
         "gex_signature": hashlib.md5(sig_src.encode()).hexdigest(),
     }
-    if showInfo:
+    if showInfo > 0:
         print(f"gex_to_em_system: {n_moments} moment(s), loop area {tx_area_poly:.3g} m^2, "
               f"tx_z={tx_z:.2f} m, rx offset {rx_xy} dz={rx_dz:+.2f} m, gates "
               + " + ".join(str(m['gate_centre'].size) for m in moments))

@@ -42,6 +42,9 @@ import time
 
 # %% Set up logging.. USed to test creation and use of shared memory
 import logging
+
+from integrate.em_system import gex_path
+
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.WARNING) # For production
 #logger.setLevel(logging.DEBUG)  # For debugging    
@@ -228,9 +231,7 @@ def integrate_update_prior_attributes(f_prior_h5, **kwargs):
 
     # Check that hdf5 files exists
     if not os.path.isfile(f_prior_h5):
-        if showInfo>=2:
-            print('integrate_update_prior_attributes: File %s does not exist' % f_prior_h5)
-        exit()  
+        raise FileNotFoundError('integrate_update_prior_attributes: File %s does not exist' % f_prior_h5)
 
     with h5py.File(f_prior_h5, 'a') as f:  # open file in append mode
         for name, dataset in f.items():
@@ -246,7 +247,6 @@ def integrate_update_prior_attributes(f_prior_h5, **kwargs):
                     else:
                         x = np.arange(dataset.shape[1])
                         dataset.attrs['x'] = x
-                        print(dataset.attrs)
                         #if 'M1' in f.keys():
                         #    if 'x' in f['/M1'].attrs.keys():
                         #        f[name].attrs['x'] = f['/M1'].attrs['x']
@@ -261,14 +261,13 @@ def integrate_update_prior_attributes(f_prior_h5, **kwargs):
                     # Check if M is discrete
                     M_sample = dataset[:1000]  # get the first 1000 elements
                     class_id = np.unique(M_sample)
-                    print(class_id)
                     if len(class_id) < 20:
                         is_discrete = 1
                         dataset.attrs['class_id'] = class_id
                         ## convert class_id to an array of strings and save it as an attribute if the attribute does not 
                         ## already exist
                         if 'class_name' not in dataset.attrs:
-                            dataset.attrs['class_name'] = np.array([str(x) for x in class_id])
+                            dataset.attrs['class_name'] = [str(x) for x in class_id]
                         
                     else:
                         is_discrete = 0
@@ -603,9 +602,7 @@ def integrate_posterior_stats(f_post_h5='POST.h5', ip_range=None, i_use_key='i_u
         if 'f5_prior' in f.attrs:
             f_prior_h5 = f.attrs['f5_prior']
         else:
-            f_prior_h5 = None
-            if showInfo>=1:
-                raise ValueError(f"'f5_prior' attribute does not exist in {f_post_h5}")
+            raise ValueError(f"'f5_prior' attribute does not exist in {f_post_h5}")
 
     # Check if f5_data attribute exists in the HDF5 file
     with h5py.File(f_post_h5, 'r') as f:
@@ -1247,7 +1244,7 @@ def forward_em(M, thickness, file_gex=None, method=None, **kwargs):
     """
     import numpy as np
     method = _em_method(method)
-    file_gex = _fold_sr2_for_backend(method, file_gex, kwargs,
+    file_gex = _fold_sr2_for_backend(method, gex_path(file_gex), kwargs,
                                      showInfo=kwargs.get('showInfo', 0))
     if method == 'ga-aem':
         from integrate.gaaem_forward import forward_gaaem
@@ -1329,7 +1326,7 @@ def prior_data_em(f_prior_h5, file_gex=None, method=None, device=None, **kwargs)
     showInfo = kwargs.get('showInfo', 0)
     method, source = _em_method_resolve(method)
     # GA-AEM and SimPEG cannot read an SR2: fold it into a combined GEX
-    file_gex = _fold_sr2_for_backend(method, file_gex, kwargs, showInfo=showInfo)
+    file_gex = _fold_sr2_for_backend(method, gex_path(file_gex), kwargs, showInfo=showInfo)
     auto = {'auto': ' (auto-selected)',
             'fallback': ' (fallback, requested method not available)'}.get(source, '')
     if method == 'ga-aem':
@@ -2918,6 +2915,8 @@ def synthetic_case(case='Wedge', **kwargs):
 
         return M, x, z, M_ref_lith, layer_depths
 
+    raise ValueError("synthetic_case: unknown case %r, use 'Wedge' or '3Layer'" % case)
+
 
 ####################################
 ## MISC 
@@ -3653,7 +3652,7 @@ def timing_compute(N_arr=[], Nproc_arr=[], backend='numpy', NcpuForward=0, forwa
                 #% Compute some generic statistic of the posterior distribution (Mean, Median, Std)
                 t0_poststat = time.time()
                 if testPostStat and testRejection:
-                    ig.integrate_posterior_stats(f_post_h5,showInfo=showInfo)
+                    ig.integrate_posterior_stats(f_post_h5, Ncpu=Ncpu, showInfo=showInfo)
                     T_poststat[i,j]=time.time()-t0_poststat
 
             T_total = T_prior + T_forward + T_rejection + T_poststat
@@ -3704,7 +3703,7 @@ def timing_plot(f_timing='', fontsize=16):
         """Show plot only if using interactive backend, otherwise do nothing."""
         backend = plt.get_backend()
         if backend.lower() != 'agg':
-            safe_show()
+            plt.show()
 
     if len(f_timing)==0:
         print('No timing file provided')
@@ -3722,7 +3721,7 @@ def timing_plot(f_timing='', fontsize=16):
     })
 
     # file_out is f_timing, without file extension
-    file_out = f_timing.split('.')[0]
+    file_out = os.path.splitext(f_timing)[0]
     
     data = np.load(f_timing)
     T_prior = data['T_prior']
@@ -3773,7 +3772,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.tight_layout()
     plt.ylim(1,1e+8)
     plt.xlim(xlim_Nproc)
-    plt.savefig('%s_total_sec_CPU' % file_out)
+    plt.savefig('%s_total_sec_CPU.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3790,7 +3789,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.ylim(1,1e+8)
     #plt.xlim(np.min([1000,np.min(N_arr)]),np.max([1e+6,np.max(N_arr)]))
     plt.xlim(xlim_N)
-    plt.savefig('%s_total_sec_N' % file_out)
+    plt.savefig('%s_total_sec_N.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3807,7 +3806,7 @@ def timing_plot(f_timing='', fontsize=16):
     T_total_min_max = np.nanmax(T_total)/60.0
     plt.ylim(10**np.floor(np.log10(T_total_min_min)), 10**np.ceil(np.log10(T_total_min_max)))
     plt.xlim(xlim_N)
-    plt.savefig('%s_total_min_N' % file_out)
+    plt.savefig('%s_total_min_N.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3845,7 +3844,7 @@ def timing_plot(f_timing='', fontsize=16):
     #plt.xlim(Nproc_arr[0], Nproc_arr[-1])
     plt.xlim(xlim_Nproc)
     plt.tight_layout()
-    plt.savefig('%s_forward_sec_CPU' % file_out)
+    plt.savefig('%s_forward_sec_CPU.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3871,7 +3870,7 @@ def timing_plot(f_timing='', fontsize=16):
     #plt.xlim(Nproc_arr[0], Nproc_arr[-1])
     plt.xlim(xlim_N)
     plt.tight_layout()
-    plt.savefig('%s_forward_sec_N' % file_out)
+    plt.savefig('%s_forward_sec_N.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3888,7 +3887,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.xlim(xlim_Nproc)    
     plt.ylim(10,1000)
     plt.tight_layout()
-    plt.savefig('%s_forward_sounding_per_sec' % file_out)
+    plt.savefig('%s_forward_sounding_per_sec.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3905,7 +3904,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.xlim(xlim_Nproc)
     plt.legend(N_arr)
     plt.tight_layout()
-    plt.savefig('%s_forward_sounding_per_sec_per_cpu' % file_out)
+    plt.savefig('%s_forward_sounding_per_sec_per_cpu.png' % file_out)
     safe_show()
     plt.close()
     #
@@ -3924,7 +3923,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.xlim(xlim_Nproc)    
     plt.ylim(0.5, 30)    
     plt.tight_layout()
-    plt.savefig('%s_forward_speedup' % file_out)
+    plt.savefig('%s_forward_speedup.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3969,7 +3968,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.tight_layout()
     plt.ylim(1e-1, 2e+3)
     plt.xlim(xlim_Nproc)
-    plt.savefig('%s_rejection_sec_CPU' % file_out)
+    plt.savefig('%s_rejection_sec_CPU.png' % file_out)
     safe_show()
     plt.close()
 
@@ -3994,7 +3993,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.ylim(1e-1, 2e+3)
     plt.xlim(xlim_N)
     plt.tight_layout()
-    plt.savefig('%s_rejection_sec_N' % file_out)
+    plt.savefig('%s_rejection_sec_N.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4012,7 +4011,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.grid()
     plt.xlim(xlim_Nproc)
     plt.legend(N_arr)
-    plt.savefig('%s_rejection_speedup' % file_out)
+    plt.savefig('%s_rejection_speedup.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4029,7 +4028,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.ylim(1e-3, 1e+5)
     plt.xlim(xlim_Nproc)
     plt.tight_layout()
-    plt.savefig('%s_rejection_sounding_per_sec' % file_out)
+    plt.savefig('%s_rejection_sounding_per_sec.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4046,7 +4045,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.ylim(1e-5, 1e+3)
     plt.xlim(xlim_Nproc)
     plt.tight_layout()
-    plt.savefig('%s_rejection_sec_per_sound' % file_out)
+    plt.savefig('%s_rejection_sec_per_sound.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4060,7 +4059,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.legend(Nproc_arr)
     plt.xlim(xlim_N)
     plt.tight_layout()
-    plt.savefig('%s_rejection_sounding_per_sec_N' % file_out)
+    plt.savefig('%s_rejection_sounding_per_sec_N.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4074,7 +4073,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.legend(N_arr)
     plt.xlim(xlim_Nproc)
     plt.tight_layout()
-    plt.savefig('%s_rejection_sounding_per_sec_CPU' % file_out)
+    plt.savefig('%s_rejection_sounding_per_sec_CPU.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4090,7 +4089,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.legend(Nproc_arr)
     plt.xlim(xlim_N)
     plt.tight_layout()
-    plt.savefig('%s_rejection_sounding_per_sec_per_cpu_N' % file_out)
+    plt.savefig('%s_rejection_sounding_per_sec_per_cpu_N.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4105,7 +4104,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.legend(N_arr)
     plt.xlim(xlim_Nproc)
     plt.tight_layout()
-    plt.savefig('%s_rejection_sounding_per_sec_per_cpu_CPU' % file_out)
+    plt.savefig('%s_rejection_sounding_per_sec_per_cpu_CPU.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4128,7 +4127,7 @@ def timing_plot(f_timing='', fontsize=16):
     plt.legend(N_arr)
     plt.xlim(xlim_Nproc)
     plt.tight_layout()
-    plt.savefig('%s_poststat_sounding_per_sec' % file_out)
+    plt.savefig('%s_poststat_sounding_per_sec.png' % file_out)
     safe_show()
     plt.close()
 
@@ -4143,7 +4142,7 @@ def timing_plot(f_timing='', fontsize=16):
     # plt.xlabel('Number of processors')
     # plt.grid()
     # plt.legend(N_arr)
-    # plt.savefig('%s_poststat_speedup' % file_out)
+    # plt.savefig('%s_poststat_speedup.png' % file_out)
 
     #####
     # ## Plot Cumulative Time useage for min and max number of used cores
@@ -4167,7 +4166,7 @@ def timing_plot(f_timing='', fontsize=16):
         plt.legend(loc='upper left')
         plt.grid(True, which="both", ls="--")
         plt.tight_layout()
-        plt.savefig('%s_Ncpu%d_cumT' % (file_out,Nproc_arr[i_proc]))
+        plt.savefig('%s_Ncpu%d_cumT.png' % (file_out,Nproc_arr[i_proc]))
         safe_show()
         plt.close()
 
@@ -4181,7 +4180,7 @@ def timing_plot(f_timing='', fontsize=16):
         plt.grid(True, which="both", ls="--")
         plt.tight_layout()
         plt.title('Normalized time, using %d processors' % Nproc_arr[i_proc])
-        plt.savefig('%s_Ncpu%d_cumT_norm' % (file_out,Nproc_arr[i_proc]))
+        plt.savefig('%s_Ncpu%d_cumT_norm.png' % (file_out,Nproc_arr[i_proc]))
         safe_show()
         plt.close()
 

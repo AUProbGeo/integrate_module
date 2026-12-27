@@ -15,6 +15,9 @@ from multiprocessing import Pool, get_context
 import h5py
 import numpy as np
 
+from integrate.em_system import (check_no_system_response, check_prior_data_input, gex_path,
+                                 prior_data_exists, system_response_channels)
+
 
 def gex_txrx_offset(GEX):
     """Tx->Rx offset ``(dx, dy, dz)`` from a GEX dict in GA-AEM's convention.
@@ -116,6 +119,7 @@ def forward_gaaem(C=np.array(()),
         stmfiles = []
     if file_gex is None:
         file_gex = ''
+    file_gex = gex_path(file_gex)
     tx_height = np.asarray(tx_height, dtype=float).ravel()
 
     # The system: GEX dict, GEX file and/or STM files. The GEX gives the geometry
@@ -134,6 +138,7 @@ def forward_gaaem(C=np.array(()),
         if len(GEX)==0:
             raise ValueError('forward_gaaem: no GEX (file_gex or GEX) and no STM files (stmfiles) given')
         stmfiles, GEX = ig.gex_to_stm(file_gex if len(file_gex)>0 else GEX, **kwargs)
+        check_no_system_response(system_response_channels(GEX), 'GA-AEM')
 
     if (showInfo>1):
         print('Using STM files : ')
@@ -447,16 +452,8 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
     if N>N_in:
         N=N_in
 
-    # if is not None file_gex
-    if (file_gex is not None):
-        if not os.path.isfile(file_gex):
-            print("ERRROR: file_gex=%s does not exist in the current folder." % file_gex)
-
-    if (stmfiles is not None):
-        for i in range(len(stmfiles)):
-            if not os.path.isfile(stmfiles[i]):
-                print("ERRROR: stmfiles[%d]=%s does not exist in the current folder." % (i,stmfiles[i]))
- 
+    file_gex = gex_path(file_gex)
+    check_prior_data_input(file_gex, stmfiles)
 
     if doMakePriorCopy:
 
@@ -474,7 +471,8 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
             else:
                 file_basename = 'GAAEM'
 
-            print('Using file_basename=%s' % file_basename)
+            if showInfo > 0:
+                print('Using file_basename=%s' % file_basename)
 
             if N < N_in:
                 f_prior_data_h5 = '%s_%s_N%d_Nh%d_Nf%d.h5' % (os.path.splitext(f_prior_h5)[0], os.path.splitext(file_basename)[0], N, Nhank, Nfreq)
@@ -499,6 +497,8 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
     Mheight = '/M%d' % im_height
     Dname = '/D%d' % id
 
+    if prior_data_exists(f_prior_data_h5, id, force_replace):
+        return f_prior_data_h5
 
     with h5py.File(f_prior_data_h5, 'r') as f_prior_r:
         if im_height>0:
@@ -554,7 +554,8 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
         # Make sure STM files are only written once!!! (need for multihreading)
         # D = ig.forward_gaaem(C=C[0:1,:], thickness=thickness, file_gex=file_gex, Nhank=Nhank, Nfreq=Nfreq, parallel=False, **kwargs)
         if stmfiles is None or len(stmfiles)==0:
-            stmfiles, _ = ig.gex_to_stm(file_gex, Nhank=Nhank, Nfreq=Nfreq, **kwargs)
+            stmfiles, GEX = ig.gex_to_stm(file_gex, Nhank=Nhank, Nfreq=Nfreq, **kwargs)
+            check_no_system_response(system_response_channels(GEX), 'GA-AEM')
 
         # Parallel
         if Ncpu < 1 :
@@ -650,15 +651,12 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
     # Write D to f_prior['/D1']
     with h5py.File(f_prior_data_h5, 'a') as f_prior:
         if Dname in f_prior:
-            if force_replace:
-                del f_prior[Dname]
-            else:
-                print("Key '%s' already exists in %s. Use force_replace=True to overwrite." % (Dname, f_prior_data_h5))
-                return f_prior_data_h5
+            del f_prior[Dname]
 
     # Compressed, at most float_bits precision (float32 by default), see ig.save_prior_data
     ig.save_prior_data(f_prior_data_h5, D, id=id, method=method, type=type, im=im,
-                       Nhank=Nhank, Nfreq=Nfreq, showInfo=showInfo)
+                       Nhank=Nhank, Nfreq=Nfreq, attrs={'id': id, 'is_log': bool(is_log)},
+                       showInfo=showInfo)
 
     ig.save_compute_time(f_prior_data_h5, Dname, time.time() - t0_compute, "prior_data_gaaem", t0_compute)
     ig.integrate_update_prior_attributes(f_prior_data_h5)

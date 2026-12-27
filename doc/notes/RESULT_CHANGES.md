@@ -1,7 +1,7 @@
 # Fixes that change results (after 1.0.6)
 
-Bugs fixed on the branch `cleanup` that change numbers, files or figures, or that turn a wrong result into an
-error. The IDs refer to `CLAUDE_FINDINGS.md`. Each fix has a regression test.
+Bugs fixed on the branch `cleanup` that change numbers, files, figures or behaviour. The IDs refer to
+`CLAUDE_FINDINGS.md`. Most fixes have a regression test.
 
 A default inversion (`use_N_best=0`, Gaussian or multinomial data written by this library) gives the same posterior
 as before.
@@ -65,3 +65,46 @@ as before.
 | P8 | Without `/M1/LogStd` (old files) `Std` was shown as `LogStd`. | Labelled `Std`, with its own colour scale. |
 | P9 | `plot_prior_stats` and `plot_post_stats` assumed class ids 1..n in histograms and colour bars. | Any class ids. |
 | Q2 | One sounding that was not inverted saturated `query_percentile_plot`. | NaN is ignored. |
+| P11 | The stats panel of `plot_profile` was wider than the profile if the entropy/std panel was off. | Same width. |
+| P12 | Without a colormap in the prior, boreholes had other colours than the classes in the profile. | Same colours. |
+| P16 | `plot_profile` of a scalar parameter was empty for `['realization']`, and had no axes for `['value']`. | Both are drawn. |
+| P17 | `plot_prior_stats`/`plot_post_stats` drew scalar parameters with the value axis upside down. | Values increase upwards. |
+| P24 | `post_to_voronoi_columns`: `key='KL'` used the resistivity limits, `key='P'` showed only the first class. | Own limits for KL; `ValueError` for P. |
+| P25 | `plot_prior_stats(panels=['stats'])` of a class model had no legend. | Legend with the classes. |
+
+## Errors instead of silent failures
+
+These calls printed a message, or nothing, and continued. They now raise an exception.
+
+| ID | Call | Now |
+|---|---|---|
+| A6 | `integrate_update_prior_attributes` with a missing file (it ended the Python session). | `FileNotFoundError` |
+| A14 | `synthetic_case` with an unknown `case`. | `ValueError` |
+| A16 | `integrate_posterior_stats` on a file without `f5_prior`. | `ValueError` |
+| S17 | An unknown `backend` or `REJECTION_BACKEND` (NumPy was used). | `ValueError` |
+| Q1 | An LLM answer without constraints or metric (gave probability 1 everywhere). | `ValueError` |
+| Q4 | `query_plot` with a percentile query. | `ValueError` naming `query_percentile_plot` |
+| Q6 | Misspelled keys in a query (the default value was used). | `ValueError` |
+| H5 | `post_to_csv` without posterior statistics. | `KeyError` |
+| H15 | `copy_hdf5_file(N=...)` smaller than a DATA or POST file (gave an inconsistent file). | `ValueError` |
+| F14 | `prior_data_*` with a GEX or STM file that does not exist. | `FileNotFoundError` |
+| F15 | GA-AEM or SimPEG called directly with a GEX that needs a system response (the placeholder waveform was used). | `ValueError`; `forward_em` and `prior_data_em` handle it |
+| P13, P14 | `plot_profile` with unknown panel names or `key`, or the function for the other type of model. | `ValueError` |
+
+## Other changes in behaviour
+
+| ID | Now |
+|---|---|
+| S6, S7 | `progress_callback(current, total, info)` always has three arguments. Before, JAX used two. |
+| S12, S13 | `Ncpu` also limits the posterior statistics. Parallel runs show one progress bar. |
+| S16 | `id_use` may be a tuple or an array. By default the data ids in the file are used, also if they are not 1, 2, 3, ... |
+| H6 | `save_data_gaussian` accepts one number for `d_std` or `D_std`. |
+| H8 | `save_data_multinomial` never overwrites `/D99`. |
+| H10 | `download_file(use_checksum=...)` is removed: it always deleted the file. |
+| H11, A12 | File names with dots are no longer cut at the first dot (`merge_data`, `timing_plot`). |
+| H16-H18 | `load_prior_model` limits `N_use` to the prior size; `copy_prior` accepts indices in any order. |
+| F11 | anemone could reuse the setup of another system if the waveforms had more than 1000 values and differed only in the middle. |
+| F13 | An existing `/D{id}` is found before the forward computation, not after it. |
+| F16 | GA-AEM prior data have the attributes `id` and `is_log`. |
+| A10, H44 | The lithology prior and the geometry are compressed as other arrays. Coordinates are still stored as float64. |
+| A13 | Benchmarks compute the posterior statistics with the tested number of processors. |

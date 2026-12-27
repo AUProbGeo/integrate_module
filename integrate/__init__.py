@@ -1,4 +1,11 @@
 import multiprocessing
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version('integrate_module')
+except PackageNotFoundError:      # imported from a source folder that is not installed
+    __version__ = 'unknown'
+del PackageNotFoundError, version
 multiprocessing.freeze_support()
 
 # Import rejection sampling functions from new module

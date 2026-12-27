@@ -101,3 +101,101 @@ def test_merge_posterior_of_different_priors_raises(n):
     files = [_invert(0, M0, M0), _invert(1, M1, M1)]
     with pytest.raises(ValueError, match="prior"):
         ig.merge_posterior([f[0] for f in files], [f[1] for f in files], "POM.h5")
+
+
+# --- writing and copying -----------------------------------------------------
+
+@pytest.mark.parametrize("kw, expected", [(dict(d_std=0.05), 0.1), (dict(D_std=0.3), 0.3), ({}, 0.02)])
+def test_scalar_noise(kw, expected):
+    ig.save_data_gaussian(np.full((3, 2), -2.0), f_data_h5="D.h5", showInfo=-1, **kw)
+    with h5py.File("D.h5", "r") as f:
+        np.testing.assert_allclose(f["D1/d_std"][:], np.full((3, 2), expected), rtol=1e-6)
+
+
+def test_geometry_storage():
+    x = 550000.123456789 + np.arange(4)
+    ig.save_data_gaussian(np.ones((4, 2)), f_data_h5="D.h5", UTMX=x, UTMY=x, LINE=np.ones(4), ELEVATION=x,
+                          showInfo=-1)
+    ig.merge_data(["D.h5", "D.h5"], f_gex="../data.dir/x.y.gex", f_data_merged_h5="DM.h5")
+    for name, n in (("D.h5", 4), ("DM.h5", 8)):
+        with h5py.File(name, "r") as f:
+            for key in ("UTMX", "UTMY", "ELEVATION"):
+                assert f[key].compression == "gzip" and f[key].dtype == np.float64
+                np.testing.assert_array_equal(f[key][:4, 0], x)
+                assert f[key].shape == (n, 1)
+
+
+def test_merge_data_default_name(tmp_path):
+    ig.save_data_gaussian(np.ones((4, 2)), f_data_h5="D.h5", showInfo=-1)
+    f = ig.merge_data(["D.h5", "D.h5"], f_gex=str(tmp_path / "a.b" / ".." / "x.y.gex").replace("a.b/../", ""))
+    assert f.endswith("x.y_merged.h5")
+
+
+def test_multinomial_never_overwrites():
+    with h5py.File("D.h5", "w") as f:
+        for i in range(1, 100):
+            f.create_group("D%d" % i).attrs["keep"] = 1
+    id_, _ = ig.save_data_multinomial(np.full((4, 2, 3), 0.5), f_data_h5="D.h5", showInfo=-1)
+    assert id_ == 100
+    with h5py.File("D.h5", "r") as f:
+        assert f["D99"].attrs["keep"] == 1
+
+
+def _prior5():
+    M = np.arange(10.0).reshape(5, 2)
+    ig.save_prior_model("P.h5", M, im=1, x=[0, 1], showInfo=-1)
+    ig.save_prior_data("P.h5", 2 * M, id=1, showInfo=-1)
+    return M
+
+
+@pytest.mark.parametrize("loadtomem", [False, True])
+@pytest.mark.parametrize("idx", [[3, 0, 3], [-1, 1]])
+def test_copy_prior_keeps_the_order_of_idx(idx, loadtomem):
+    M = _prior5()
+    ig.copy_prior("P.h5", "P2.h5", idx=idx, loadtomem=loadtomem)
+    with h5py.File("P2.h5", "r") as f:
+        np.testing.assert_array_equal(f["M1"][:], M[idx])
+        np.testing.assert_array_equal(f["D1"][:], 2 * M[idx])
+
+
+def test_load_prior_limits_and_messages(capsys):
+    M = _prior5()
+    assert ig.load_prior_model("P.h5", N_use=100)[0][0].shape == (5, 2)
+    np.testing.assert_array_equal(ig.load_prior_model("P.h5", idx=[4, 1])[0][0], M[[4, 1]])
+    np.testing.assert_array_equal(ig.load_prior_data("P.h5", idx=[4, 1])[0][0], 2 * M[[4, 1]])
+    assert "must be equal" not in capsys.readouterr().out
+
+
+def test_copy_hdf5_file_with_n():
+    _prior5()
+    ig.copy_hdf5_file("P.h5", "P2.h5", N=3)
+    with h5py.File("P2.h5", "r") as f:
+        assert f["M1"].shape == (3, 2)
+    ig.save_data_gaussian(np.ones((4, 2)), f_data_h5="D.h5", showInfo=-1)
+    with pytest.raises(ValueError, match="prior files"):
+        ig.copy_hdf5_file("D.h5", "D2.h5", N=2)
+    ig.copy_hdf5_file("D.h5", "D2.h5", N=4)
+
+
+def test_file_type_with_many_models():
+    with h5py.File("P.h5", "w") as f:
+        f["M10"] = np.ones((3, 2))
+    assert ig.hdf5_info("P.h5", verbose=False)["file_type"] == "PRIOR"
+
+
+def test_post_to_csv_without_statistics():
+    M = np.random.default_rng(0).normal(size=(300, 4))
+    f_post, _ = _invert(0, M, M, updatePostStat=False)
+    with pytest.raises(KeyError, match="integrate_posterior_stats"):
+        ig.post_to_csv(f_post, "/M1")
+
+
+def test_borehole_class_ids():
+    from integrate.integrate_io import _borehole_drop_invalid_class
+    W = dict(class_obs=[1.0, 2.0], depth_top=[0, 1], depth_bottom=[1, 2], range_data=[4, 9])
+    _borehole_drop_invalid_class(W)
+    assert W["class_obs"] == [1, 2] and all(type(c) is int for c in W["class_obs"])
+    W["class_obs"] = [1, None]
+    with pytest.warns(RuntimeWarning):
+        _borehole_drop_invalid_class(W)
+    assert W == dict(class_obs=[1], depth_top=[0], depth_bottom=[1], range_data=[4, 9])

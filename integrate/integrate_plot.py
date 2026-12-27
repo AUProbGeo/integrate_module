@@ -1125,9 +1125,6 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
     X, Y, LINE, ELEVATION = get_geometry(f_data_h5)
     clim=(T_min,T_max)
         
-    wx = 10
-    wy = (np.max(Y)-np.min(Y))/(np.max(X)-np.min(X)) * wx
-    #print('Plot size: wx=%f, wy=%f' % (wx, wy))
 
 
     with h5py.File(f_post_h5,'r') as f_post:
@@ -1199,7 +1196,10 @@ def plot_T_EV(f_post_h5, i1=1, i2=1e+9, T_min=1, T_max=100, pl='all', hardcopy=F
         if CHI2 is not None:
             from matplotlib.colors import LinearSegmentedColormap, Normalize
             CHI2_plot = np.nansum(CHI2, axis=1) if len(CHI2.shape) == 2 else CHI2
-            if CHI2_max > 1.0:
+            if CHI2_min >= 1.0:
+                chi2_colors = ['white', 'red']
+                chi2_positions = [0.0, 1.0]
+            elif CHI2_max > 1.0:
                 white_pos = (1.0 - CHI2_min) / (CHI2_max - CHI2_min)
                 chi2_colors = ['green', 'white', 'red']
                 chi2_positions = [0.0, white_pos, 1.0]
@@ -1303,9 +1303,7 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
     print('f_data_h5=%s' % f_data_h5)        
     X, Y, LINE, ELEVATION = get_geometry(f_data_h5)
     
-    wx = 10
-    wy = (np.max(Y)-np.min(Y))/(np.max(X)-np.min(X)) * wx
-    #print('Plot size: wx=%f, wy=%f' % (wx, wy))
+    wx, wy = _map_figsize(X, Y, 10)
     nd = X.shape[0]
 
     if len(ii)==0:
@@ -1320,6 +1318,10 @@ def plot_geometry(f_data_h5, i1=0, i2=0, ii=np.array(()), pl='ELEVATION', hardco
         if i2>nd-1:
             i2=nd
         ii = np.arange(i1,i2)
+    else:
+        # used in the file names
+        ii = np.asarray(ii)
+        i1, i2 = int(np.min(ii)), int(np.max(ii))+1
 
     markersize = kwargs.pop('markersize', .1)
 
@@ -1485,6 +1487,67 @@ def _profile_mesh(xaxis, ii, X, Y, ELEVATION, z):
     Xc = np.tile(x_edges, (len(z), 1))
     Zc = np.append(surface, surface[-1])[None, :] - z[:, None]
     return x, Xc, Zc
+
+
+# Panels of plot_profile_discrete and plot_profile_continuous
+_PANELS_DISCRETE = ('mode', 'realization', 'prob', 'entropy', 'stats', 'temperature', 't')
+_PANELS_CONTINUOUS = ('value', 'median', 'mean', 'harmonicmean', 'realization', 'std', 'uncertainty',
+                      'stats', 'temperature', 't')
+
+
+def _profile_panels(panels, allowed, Mstr):
+    """
+    Panel names in lower case. Raises ValueError for a name that no profile plot has, and
+    if none of the panels is in ``allowed`` (the panels of this type of model).
+    """
+    panels = [p.lower() for p in ([panels] if isinstance(panels, str) else panels)]
+    unknown = [p for p in panels if p not in _PANELS_DISCRETE + _PANELS_CONTINUOUS]
+    if len(unknown) > 0 or not any(p in allowed for p in panels):
+        raise ValueError('plot_profile: panels=%s cannot be shown for %s, use: %s'
+                         % (unknown if len(unknown) > 0 else panels, Mstr, ', '.join(allowed)))
+    return panels
+
+
+def _align_stats_panel(fig, ax):
+    """
+    Make the stats panel (last axes) as wide as the profile above it, by an invisible
+    colorbar like that of the last profile panel with one.
+    """
+    from matplotlib.collections import QuadMesh
+    meshes = [c for a in ax[:-1] for c in a.collections if isinstance(c, QuadMesh)]
+    if len(meshes) == 0:
+        return
+    cbar = fig.colorbar(meshes[-1], ax=ax[-1])
+    cbar.solids.set(alpha=0)
+    cbar.outline.set_visible(False)
+    cbar.ax.set_yticks([])
+    cbar.set_label('')
+
+
+def _class_attributes(f_prior, Mstr):
+    """
+    ``(class_id, class_name)`` of a discrete model in an open prior file: an array and a
+    list of str. Without the attributes: the values in the model, and the ids as names.
+    """
+    attrs = f_prior[Mstr].attrs
+    if 'class_id' in attrs:
+        class_id = np.asarray(attrs['class_id']).flatten()
+    else:
+        class_id = np.unique(f_prior[Mstr][:])
+        class_id = class_id[np.isfinite(class_id)]
+    class_name = []
+    if 'class_name' in attrs:
+        class_name = [r.decode('utf-8') if isinstance(r, bytes) else str(r)
+                      for r in np.asarray(attrs['class_name']).flatten()]
+    if len(class_name) != len(class_id):
+        class_name = ['%g' % c for c in class_id]
+    return class_id, class_name
+
+
+def _map_figsize(X, Y, wx):
+    """Figure size (wx, wy) with the aspect ratio of the survey; square if it is a line or a point."""
+    dx, dy = float(np.ptp(X)), float(np.ptp(Y))
+    return (wx, wx * dy / dx) if dx > 0 and dy > 0 else (wx, wx)
 
 
 def _profile_selection(ii, i1, i2, nd, xaxis, X, Y, i_plot_realization=None):
@@ -1767,15 +1830,25 @@ def plot_profile(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=0, xaxis='index',
         print('Plot profile for all model parameters')
 
         with h5py.File(f_prior_h5,'r') as f_prior:
-            for key in f_prior.keys():
-                im = int(key[1:])
-                try:
-                    if key[0]=='M':
-                        plot_profile(f_post_h5, i1, i2, ii, im=im, xaxis=xaxis, gap_threshold=gap_threshold, panels=panels, **kwargs)
-                except Exception as e:
-                    print('Error in plot_profile for key=%s: %s' % (key, str(e)))
-                    import traceback
-                    traceback.print_exc()
+            ims = sorted(int(key[1:]) for key in f_prior.keys() if re.fullmatch(r'M\d+', key))
+            discrete = {im: bool(f_prior['M%d' % im].attrs['is_discrete']) for im in ims}
+        f_png = kwargs.pop('f_png', None)
+        names = None
+        if panels is not None:
+            names = _profile_panels(panels, _PANELS_DISCRETE + _PANELS_CONTINUOUS, 'any model')
+        for im in ims:
+            allowed = _PANELS_DISCRETE if discrete[im] else _PANELS_CONTINUOUS
+            if names is not None and not any(p in allowed for p in names):
+                continue        # none of the panels exists for this type of model
+            if f_png:
+                # one file per model
+                kwargs['f_png'] = '%s_M%d%s' % (os.path.splitext(f_png)[0], im, os.path.splitext(f_png)[1])
+            try:
+                plot_profile(f_post_h5, i1, i2, ii, im=im, xaxis=xaxis, gap_threshold=gap_threshold, panels=panels, **kwargs)
+            except Exception as e:
+                print('Error in plot_profile for M%d: %s' % (im, str(e)))
+                import traceback
+                traceback.print_exc()
         return
 
 
@@ -1999,9 +2072,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
     # Default to showing all panels
     if panels is None:
         panels = ['mode', 'entropy', 'stats']
-
-    # Normalize panel names to lowercase
-    panels = [p.lower() for p in panels]
+    panels = _profile_panels(panels, _PANELS_DISCRETE, '/M%d' % im)
 
     # Determine which panels to show
     show_realization = 'realization' in panels
@@ -2038,21 +2109,12 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         cbar_label = _axis_label(f_prior, Mstr.lstrip('/'), name)
         # clim in kwargs is only used if the prior has no clim
         has_clim = 'clim' in f_prior[Mstr].attrs
-        if 'class_id' in f_prior[Mstr].attrs.keys():
-            class_id = f_prior[Mstr].attrs['class_id'][:].flatten()
-        else:   
-            print('No class_id found')
-        if 'class_name' in f_prior[Mstr].attrs.keys():
-            class_name = [r.decode('utf-8') if isinstance(r, bytes) else str(r)
-                          for r in f_prior[Mstr].attrs['class_name'][:].flatten()]
-        else:
-            class_name = []
+        if not is_discrete:
+            raise ValueError("%s is a continuous model, use plot_profile_continuous or plot_profile" % Mstr)
+        class_id, class_name = _class_attributes(f_prior, Mstr)
     clim, cmap = h5_get_clim_cmap(f_prior_h5, Mstr)
     if not has_clim and kwargs.get('clim', None) is not None:
         clim = kwargs['clim']
-
-    if not is_discrete:
-        print("%s refers to a continuous model. Use plot_profile_continuous instead" % Mstr)
 
     with h5py.File(f_post_h5,'r') as f_post:
         Mode=f_post[Mstr+'/Mode'][:].T
@@ -2318,17 +2380,8 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
 
     plt.tight_layout()
 
-    # Create an invisible colorbar for the last subplot to maintain alignment
-    if show_stats and show_entropy:
-        try:
-            cbar4 = fig.colorbar(im2, ax=ax[2])
-            cbar4.solids.set(alpha=0)
-            cbar4.outline.set_visible(False)
-            cbar4.ax.set_yticks([])  # Hide the colorbar ticks
-            cbar4.ax.set_yticklabels([])  # Hide the colorbar ticks labels
-        except:
-            pass  # If im2 doesn't exist, skip colorbar
-
+    if show_stats:
+        _align_stats_panel(fig, ax)
 
     # get filename without extension
     if kwargs['hardcopy']:
@@ -2552,9 +2605,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
     # Default to showing all panels
     if panels is None:
         panels = ['value', 'std', 'stats']
-
-    # Normalize panel names to lowercase
-    panels = [p.lower() for p in panels]
+    panels = _profile_panels(panels, _PANELS_CONTINUOUS, '/M%d' % im)
 
     # Infer key from panel name if not explicitly provided
     if 'key' not in kwargs:
@@ -2564,6 +2615,10 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             key = 'Mean'
         elif 'harmonicmean' in panels:
             key = 'HarmonicMean'
+    keys = {'mean': 'Mean', 'median': 'Median', 'harmonicmean': 'HarmonicMean'}
+    if str(key).lower() not in keys:
+        raise ValueError("plot_profile: unknown key %r, use 'Mean', 'Median' or 'HarmonicMean'" % (key,))
+    key = keys[key.lower()]
 
     # Determine which panels to show
     show_realization = 'realization' in panels
@@ -2611,10 +2666,8 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         
         ## cmap
         if 'cmap' in kwargs and kwargs['cmap'] is not None:
-            print('using cmap from kwargs')
             cmap = kwargs['cmap']
         elif 'cmap' in f_prior[Mstr].attrs.keys():
-            print('Getting cmap from attribute')
             cmap = f_prior[Mstr].attrs['cmap'][:]
             from matplotlib.colors import ListedColormap
             cmap = ListedColormap(cmap.T)
@@ -2623,7 +2676,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             cmap = cmap_def
 
     if is_discrete:
-        print("%s refers to a discrete model. Use plot_profile_discrete instead" % Mstr)
+        raise ValueError("%s is a discrete model, use plot_profile_discrete or plot_profile" % Mstr)
 
 
     with h5py.File(f_post_h5,'r') as f_post:
@@ -2875,6 +2928,20 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         ax[1].set_title(name)
         ax[1].set_ylabel(name)
         ax[0].axis('off')
+        ax[1].axis('on')
+
+    if show_realization and nm<=1:
+        real_data = _profile_realization(f_post_h5, f_prior_h5, Mstr, ii,
+                                         i_plot_realization=i_plot_realization, seed=seed,
+                                         plot_prior=plot_prior, i_use_key=i_use_key,
+                                         i_realization=i_realization)
+        ax[1].plot(x_axis_values, np.ravel(real_data), 'k.', markersize=2)
+        ax[1].grid(True)
+        ax[1].set_xlim(x_axis_values.min(), x_axis_values.max())
+        ax[1].set_title('%s %s' % ('Prior realization' if plot_prior else 'Realization', name))
+        ax[1].set_ylabel(name)
+        ax[0].axis('off')
+        ax[1].axis('on')
 
     ## Remove x-tick labels from non-bottom panels
     if show_value or show_realization:
@@ -2947,17 +3014,8 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
 
     plt.tight_layout()
 
-    if show_stats and nm>1:
-        # Create an invisible colorbar for the last subplot to maintain alignment
-        try:
-            cbar4 = fig.colorbar(im3, ax=ax[2])
-            cbar4.solids.set(alpha=0)
-            cbar4.outline.set_visible(False)
-            cbar4.ax.set_yticks([])  # Hide the colorbar ticks
-            cbar4.ax.set_yticklabels([])  # Hide the colorbar ticks labels
-        except:
-            pass  # If im3 doesn't exist (std panel not shown), skip colorbar
-
+    if show_stats:
+        _align_stats_panel(fig, ax)
 
     # get filename without extension
     if kwargs['hardcopy']:
@@ -3086,8 +3144,7 @@ def plot_data_xy(f_data_h5, Dkey='D1', data_key='d_obs', data_channel=0, uselog=
         raise ValueError(f"Unsupported data dimensions: {data.shape}")
     
     # Calculate figure ratio and create plot
-    ratio = (X.max()-X.min())/(Y.max()-Y.min())
-    fig, ax = plt.subplots(figsize=(12, 12/ratio))
+    fig, ax = plt.subplots(figsize=_map_figsize(X, Y, 12))
     
     # Create title
     if name_attr is not None:
@@ -3170,7 +3227,8 @@ def plot_discrete_data_entropy(f_data_h5, id_list=None, depth_reduce='min', **kw
                                   showInfo=kwargs.pop('showInfo', 1))
 
     ids_str = ','.join(str(i) for i in (id_list if isinstance(id_list, list) else [id_list]))
-    kwargs.setdefault('title', 'Minimum discrete data entropy (D%s)' % ids_str)
+    kwargs.setdefault('title', '%s discrete data entropy (D%s)'
+                      % ({'min': 'Minimum', 'mean': 'Mean'}.get(depth_reduce, depth_reduce), ids_str))
     kwargs.setdefault('colorbar_label', 'Entropy')
     _cmap, _clim = get_colormap_and_limits('discrete_data_entropy')
     kwargs.setdefault('cmap', _cmap)
@@ -3765,6 +3823,8 @@ def plot_data_prior_post(f_post_h5, i_plot=-1, nr=200, id=0, ylim=None, Dkey=[],
                     plt.title(kwargs['title'], **title_fs_kw)
                 else:
                     plt.title('Data set %s, Observation # %d' % (Dkey, i_plot+1), **title_fs_kw)
+            elif 'title' in kwargs:
+                plt.title(kwargs['title'], **title_fs_kw)
 
 
             #plt.legend()
@@ -4061,17 +4121,8 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
 
         is_discrete = f_prior['/%s'%Mkey].attrs['is_discrete']
 
-        if 'class_id' in f_prior[Mkey].attrs.keys():
-            _class_id = f_prior[Mkey].attrs['class_id'][:].flatten()
-        else:
-            _class_id = None
-        if 'class_name' in f_prior[Mkey].attrs.keys():
-            _class_name = [
-                r.decode('utf-8') if isinstance(r, bytes) else str(r)
-                for r in f_prior[Mkey].attrs['class_name'][:].flatten()
-            ]
-        else:
-            _class_name = []
+        if is_discrete:
+            class_id, class_name = _class_attributes(f_prior, Mkey)
 
     # Determine whether to use log scale
     if use_log is None:
@@ -4199,8 +4250,8 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
 
         if ax_right is not None:
             X,Y = np.meshgrid(np.arange(1,nr+1),z)
-            ax_right.invert_yaxis()
             if Nm>1:
+                ax_right.invert_yaxis()
                 if use_log_scale:
                     m2 = ax_right.pcolor(X,Y,M[0:nr,:].T,
                                     cmap=cmap,
@@ -4234,12 +4285,6 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
     else:
         # DISCRETE
 
-        class_id = _class_id
-        class_name = _class_name
-        if class_id is None:
-            class_id = np.unique(M)
-        if class_name is None or len(class_name) != len(class_id):
-            class_name = ['%g' % c for c in class_id]
         n_class = len(class_name)
 
         show_histogram = (Nm > 1)
@@ -4288,6 +4333,8 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
             ax_middle.set_xlabel('Probability', **fs_kw)
             ax_middle.set_ylabel('Depth (m)', **fs_kw)
             ax_middle.grid(True, alpha=0.3)
+            if ax_right is None:
+                ax_middle.legend(loc='best', fontsize=legend_fs)     # else the colorbar names the classes
         elif ax_middle is not None:
 
             class_counts = np.zeros(n_class)
@@ -4310,8 +4357,8 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
 
         if ax_right is not None:
             X,Y = np.meshgrid(np.arange(1,nr+1),z)
-            ax_right.invert_yaxis()
             if Nm>1:
+                ax_right.invert_yaxis()
                 m2 = ax_right.pcolor(X,Y,M[0:nr,:].T,
                                 cmap=cmap,
                                 shading='auto')
@@ -4548,16 +4595,8 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         # Check if discrete
         is_discrete = f_prior['/%s' % Mkey].attrs['is_discrete']
 
-        # Load discrete attrs while file is open
-        if 'class_id' in f_prior[Mkey].attrs.keys():
-            _ps_class_id = f_prior[Mkey].attrs['class_id'][:].flatten()
-        else:
-            _ps_class_id = None
-        if 'class_name' in f_prior[Mkey].attrs.keys():
-            _ps_class_name = [r.decode('utf-8') if isinstance(r, bytes) else str(r)
-                              for r in f_prior[Mkey].attrs['class_name'][:].flatten()]
-        else:
-            _ps_class_name = []
+        if is_discrete:
+            class_id, class_name = _class_attributes(f_prior, Mkey)
 
     # Determine whether to use log scale
     if use_log is None:
@@ -4697,8 +4736,8 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         ax_right = fig.add_subplot(gs[idx_right])
 
         X, Y = np.meshgrid(np.arange(1, nr_actual + 1), z)
-        ax_right.invert_yaxis()
         if Nm > 1:
+            ax_right.invert_yaxis()
             if use_log_scale:
                 m2 = ax_right.pcolor(X, Y, M_display[:, :].T,
                                      cmap=cmap,
@@ -4732,12 +4771,6 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
     else:
         # DISCRETE
 
-        class_id = _ps_class_id
-        class_name = _ps_class_name
-        if class_id is None:
-            class_id = np.unique(M_all)
-        if class_name is None or len(class_name) != len(class_id):
-            class_name = ['%g' % c for c in class_id]
         n_class = len(class_name)
 
         import matplotlib.gridspec as gridspec
@@ -4818,8 +4851,8 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         ax_right = fig.add_subplot(gs[idx_right])
 
         X, Y = np.meshgrid(np.arange(1, nr_actual + 1), z)
-        ax_right.invert_yaxis()
         if Nm > 1:
+            ax_right.invert_yaxis()
             m2 = ax_right.pcolor(X, Y, M_display[:, :].T,
                                  cmap=cmap,
                                  shading='auto')
@@ -5020,8 +5053,8 @@ def _borehole_class_colors(W, f_prior_h5=None, Mstr='/M2', showInfo=0):
     """
     Map borehole class ids to colors and legend labels.
 
-    Uses ``class_id``/``class_name``/``cmap`` stored on ``Mstr`` in ``f_prior_h5`` when
-    available, otherwise a ``'tab10'`` colormap over the classes present in ``W``.
+    With a prior: the classes of ``Mstr`` in ``f_prior_h5``, in the colours of
+    :func:`plot_profile`. Otherwise a ``'tab10'`` colormap over the classes present in ``W``.
 
     Returns
     -------
@@ -5032,53 +5065,35 @@ def _borehole_class_colors(W, f_prior_h5=None, Mstr='/M2', showInfo=0):
     legend_classes : list
         Class ids to show in a legend (all prior classes if a prior is given).
     """
-    from matplotlib.colors import ListedColormap
+    # collect all class ids appearing in data
+    all_classes = sorted({int(c) for bh in W for c in bh.get('class_obs', [])})
 
-    class_id   = None
-    class_name = None
-    cmap_lc    = None   # ListedColormap
-
+    class_id = None
+    mkey = Mstr if Mstr.startswith('/') else '/' + Mstr
     if f_prior_h5 is not None:
         try:
             with h5py.File(f_prior_h5, 'r') as f_prior:
-                mkey = Mstr if Mstr.startswith('/') else '/' + Mstr
                 if mkey in f_prior:
-                    attrs = f_prior[mkey].attrs
-                    if 'class_id' in attrs:
-                        class_id = attrs['class_id'][:].flatten().astype(int)
-                    if 'class_name' in attrs:
-                        raw = attrs['class_name'][:].flatten()
-                        class_name = [
-                            r.decode('utf-8') if isinstance(r, bytes) else str(r)
-                            for r in raw
-                        ]
-                    if 'cmap' in attrs:
-                        cmap_arr = attrs['cmap'][:]   # shape (3, n_colors)
-                        cmap_lc  = ListedColormap(cmap_arr.T)
-                    if showInfo > 0:
-                        print(f'_borehole_class_colors: read {len(class_id) if class_id is not None else 0}'
-                              f' classes from {f_prior_h5}:{mkey}')
+                    class_id, class_name = _class_attributes(f_prior, mkey)
+                    class_id = class_id.astype(int)
         except Exception as e:
             if showInfo > 0:
                 print(f'_borehole_class_colors: could not read prior attributes: {e}')
 
-    # collect all class ids appearing in data
-    all_classes = sorted({int(c) for bh in W for c in bh.get('class_obs', [])})
-
-    if class_id is not None and cmap_lc is not None:
-        # map each class_id to its colour in the stored cmap
-        color_map = {int(cid): cmap_lc(i / max(len(class_id) - 1, 1))
-                     for i, cid in enumerate(class_id)}
+    if class_id is not None:
+        if showInfo > 0:
+            print(f'_borehole_class_colors: read {len(class_id)} classes from {f_prior_h5}:{mkey}')
+        # the colours of plot_profile
+        clim, cmap = h5_get_clim_cmap(f_prior_h5, mkey)
+        cmap = matplotlib.colormaps[cmap] if isinstance(cmap, str) else cmap
+        norm = plt.Normalize(vmin=clim[0]-.5, vmax=clim[1]+.5)
+        color_map = {int(cid): cmap(norm(cid)) for cid in class_id}
+        # name + id, e.g. "Sand (2)"
+        label_map = {int(cid): f'{nm} ({cid})' if nm != str(cid) else nm
+                     for cid, nm in zip(class_id, class_name)}
     else:
         tab10 = matplotlib.colormaps['tab10']
         color_map = {cid: tab10(i % 10) for i, cid in enumerate(all_classes)}
-
-    # When prior info is available: show name + id, e.g. "Sand (2)"
-    # Otherwise: just the numeric id
-    if class_id is not None and class_name is not None:
-        label_map = {int(cid): f'{nm} ({cid})'
-                     for cid, nm in zip(class_id, class_name)}
-    else:
         label_map = {cid: str(cid) for cid in all_classes}
 
     # When a prior is provided use ALL its classes in the legend so the
@@ -5090,6 +5105,14 @@ def _borehole_class_colors(W, f_prior_h5=None, Mstr='/M2', showInfo=0):
         legend_classes = all_classes
 
     return color_map, label_map, legend_classes
+
+
+def _borehole_elevation(bh):
+    """Elevation (float) of a borehole; 0 if it is missing (None, NaN or -9999)."""
+    elev = bh.get('elevation', None)
+    if elev is None or not np.isfinite(float(elev)) or float(elev) == -9999.0:
+        return 0.0
+    return float(elev)
 
 
 def _first_discrete_model(f_prior_h5):
@@ -5153,7 +5176,7 @@ def _overlay_boreholes_on_profile(ax, BHOLES, ii, X, Y, ELEVATION, x_axis_values
 
         x = x_axis_values[j]
         elev = bh.get('elevation', None)
-        if elev is None or not np.isfinite(float(elev)) or float(elev) in (0.0, -9999.0):
+        if _borehole_elevation(bh) == 0.0:
             elev = ELEVATION[ii[j]]
         elev = float(elev)
 
@@ -5201,7 +5224,7 @@ def plot_boreholes(W, f_prior_h5=None, Mstr='/M2', hardcopy=False, **kwargs):
         metres above sea level), the function switches to **elevation mode**:
         the shared Y-axis shows absolute elevation instead of depth, and every
         borehole is vertically positioned at its ground-surface elevation.
-        Boreholes without an ``elevation`` key (or with ``elevation=0``) are
+        Boreholes without an ``elevation`` (missing, None, NaN or -9999) are
         treated as if they sit at elevation 0 m a.s.l.
 
     f_prior_h5 : str, optional
@@ -5285,7 +5308,7 @@ def plot_boreholes(W, f_prior_h5=None, Mstr='/M2', hardcopy=False, **kwargs):
 
     # --- split over several figures, sharing one y-axis range ---
     if n_per_figure is not None and n_wells > n_per_figure:
-        elevations = [float(bh.get('elevation', 0)) for bh in W]
+        elevations = [_borehole_elevation(bh) for bh in W]
         if any(e != 0.0 for e in elevations):
             y_range = (min(e - max(bh.get('depth_bottom', [0]))
                            for e, bh in zip(elevations, W)),
@@ -5322,7 +5345,7 @@ def plot_boreholes(W, f_prior_h5=None, Mstr='/M2', hardcopy=False, **kwargs):
         fname   = 'boreholes_%d_%d' % (i_start, i_end)
 
     # --- resolve per-borehole elevations ---
-    elevations    = [float(bh.get('elevation', 0)) for bh in W]
+    elevations    = [_borehole_elevation(bh) for bh in W]
     use_elevation = any(e != 0.0 for e in elevations)
 
     # --- class -> color / label mapping (from prior if available) ---
@@ -5603,7 +5626,7 @@ def post_to_voronoi_columns(f_post_h5, ii=None, im=1, key=None, r_max=150, iz_st
         Maximum depth [m] (default: the full depth of the prior).
     log : bool, optional
         The values are shown on a log10 scale. Default: True for a continuous model and a positive
-        statistic other than Std, LogStd and Entropy.
+        statistic other than Std, LogStd, Entropy and KL.
     f_data_h5, f_prior_h5 : str, optional
         DATA / PRIOR files, overriding the attributes of the POST file.
 
@@ -5637,6 +5660,9 @@ def post_to_voronoi_columns(f_post_h5, ii=None, im=1, key=None, r_max=150, iz_st
         if key is None:
             key = 'Median' if f'/M{im}/Median' in f else 'Mode'
         M = f[f'/M{im}/{key}'][:]
+    if M.ndim > 2:
+        raise ValueError(f'post_to_voronoi_columns: /M{im}/{key} has more than one value per layer '
+                         f'(shape {M.shape}) and cannot be shown')
     with h5py.File(f_prior_h5, 'r') as f:
         z = np.asarray(f[f'/M{im}'].attrs['x']).flatten().astype(float)
         is_discrete = bool(f[f'/M{im}'].attrs.get('is_discrete', 0))
@@ -5694,12 +5720,12 @@ def post_to_voronoi_columns(f_post_h5, ii=None, im=1, key=None, r_max=150, iz_st
     v = values[keep][np.isfinite(values[keep])]
 
     if log is None:
-        log = (not is_discrete) and key not in ('Std', 'LogStd', 'Entropy') and bool(np.all(v > 0))
+        log = (not is_discrete) and key not in ('Std', 'LogStd', 'Entropy', 'KL') and bool(np.all(v > 0))
     elif log and np.any(v <= 0):
         raise ValueError(f'post_to_voronoi_columns: log=True, but /M{im}/{key} has values <= 0')
 
     # Colour scale: the prior's for statistics in model units, else the value range
-    if key in ('Std', 'LogStd', 'Entropy'):
+    if key in ('Std', 'LogStd', 'Entropy', 'KL'):
         clim = [float(np.min(v)), float(np.max(v))]
         cmap = 'gray_r' if key == 'Entropy' else 'viridis'
     else:

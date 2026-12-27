@@ -12,7 +12,8 @@ import os
 
 import numpy as np
 
-from integrate.em_system import (_butter_rows, _polygon_area, bin_heights,  # shared helpers
+from integrate.em_system import (_butter_rows, _polygon_area, bin_heights, check_prior_data_input,  # shared helpers
+                                 gex_path, prior_data_exists,
                                  _rx_coil_filter_by_coil, rx_coil_lowpass)
 
 _IMPORT_HINT = (
@@ -39,6 +40,7 @@ def _load_gex(gex):
     libaarhusxyz.GEX prints one "header [...] parsed" line per section; that
     chatter is swallowed here since it cannot be turned off in the library.
     """
+    gex = gex_path(gex)
     if isinstance(gex, str):
         try:
             import contextlib, io
@@ -95,9 +97,21 @@ class _DictGex:
 
 
 def _gex_signature(g):
+    """Hash of all values in the GEX (str(dict) would shorten long arrays)."""
     import hashlib
-    d = getattr(g, "gex_dict", {})
-    return hashlib.md5(repr(sorted(str(d).encode())[:0] or str(d)).encode()).hexdigest()
+
+    def plain(v):
+        if isinstance(v, dict):
+            return [(str(k), plain(v[k])) for k in sorted(v, key=str)]
+        if hasattr(v, "to_numpy"):
+            v = v.to_numpy()
+        if hasattr(v, "tolist"):
+            return v.tolist()
+        if isinstance(v, (list, tuple)):
+            return [plain(x) for x in v]
+        return v
+
+    return hashlib.md5(repr(plain(getattr(g, "gex_dict", {}))).encode()).hexdigest()
 
 
 from collections import OrderedDict
@@ -566,7 +580,7 @@ def gex_to_anemone_system(gex, showInfo=0, file_sr2=None, sr_filters=False,
     ys = np.append(tx_pts[:, 1], tx_pts[0, 1])
     tx_area_poly = _polygon_area(tx_pts[:, 0], tx_pts[:, 1])
     tx_area_gex = float(G.get("TxLoopArea", tx_area_poly))
-    if showInfo and abs(tx_area_poly - tx_area_gex) / max(tx_area_gex, 1e-9) > 0.05:
+    if showInfo > 0 and abs(tx_area_poly - tx_area_gex) / max(tx_area_gex, 1e-9) > 0.05:
         print(f"gex_to_anemone_system: polygon area {tx_area_poly:.3g} vs "
               f"TxLoopArea {tx_area_gex:.3g}")
 
@@ -1044,6 +1058,7 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
     # progress bar, same convention as ga-aem/simpeg (disabled when showInfo < 0);
     # advanced once per anemone batch, so the forward itself is unchanged
     from tqdm import tqdm
+    from integrate.integrate import _report_progress
     pbar = tqdm(total=nd, mininterval=1, disable=(showInfo < 0), desc='anemone', leave=False)
     t0 = time.time()
     forward_anemone.last_rescale_check = None
@@ -1067,8 +1082,16 @@ def forward_anemone(M=np.array(()), thickness=np.array(()), file_gex=None,
         dev = torch.device(device)
         M_t = torch.as_tensor(M_c, dtype=torch.float64).to(dev)
         T_t = torch.as_tensor(T_c, dtype=torch.float64).to(dev)
+        done = [0]
+
+        def progress(n):
+            pbar.update(n)
+            done[0] += n
+            _report_progress(progress_callback, done[0], nd, "computing",
+                             "Forward modeling (%d/%d soundings)" % (done[0], nd))
+
         raw = np.asarray(_run_batched(fwr, M_t, T_t, batch_size, torch,
-                                      progress=pbar.update),
+                                      progress=progress),
                          dtype=float)
         cols = []
         for s, sc in zip(slices, scale):
@@ -1304,8 +1327,8 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
     if N == 0 or N > N_in:
         N = N_in
 
-    if file_gex is not None and not os.path.isfile(file_gex):
-        print("ERROR: file_gex=%s does not exist" % file_gex)
+    file_gex = gex_path(file_gex)
+    check_prior_data_input(file_gex)
 
     if doMakePriorCopy:
         if not f_prior_data_h5:
@@ -1321,6 +1344,9 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
 
     Mname, Dname = "/M%d" % im, "/D%d" % id
     Mheight = "/M%d" % im_height
+
+    if prior_data_exists(f_prior_data_h5, id, force_replace):
+        return f_prior_data_h5
 
     with h5py.File(f_prior_data_h5, "r") as f:
         zattr = f[Mname].attrs["x" if "x" in f[Mname].attrs else "z"]
@@ -1359,12 +1385,7 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
                                                         "residual": {}})
     with h5py.File(f_prior_data_h5, "a") as f:
         if Dname in f:
-            if force_replace:
-                del f[Dname]
-            else:
-                print("Key '%s' already exists in %s. Use force_replace=True."
-                      % (Dname, f_prior_data_h5))
-                return f_prior_data_h5
+            del f[Dname]
 
     # Compressed, at most float_bits precision (float32 by default), see ig.save_prior_data
     a = {}
@@ -1378,7 +1399,11 @@ def prior_data_anemone(f_prior_h5, file_gex=None, N=0, doMakePriorCopy=True,
     a["device"] = str(device)
     a["batch_size"] = int(batch_size or 0)
     a["calibration"] = str(cal.get("mode") or "gex")
-    a["anemone_version"] = str(getattr(anemone, "__version__", "unknown"))
+    try:
+        from importlib.metadata import version
+        a["anemone_version"] = version("anemone-core")
+    except ImportError:      # PackageNotFoundError
+        a["anemone_version"] = "unknown"
     sr2_used = getattr(forward_anemone, "last_sr2", None)
     if sr2_used:
         a["sr2"] = str(sr2_used)

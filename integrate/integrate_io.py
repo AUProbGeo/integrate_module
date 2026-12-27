@@ -380,6 +380,8 @@ def load_prior_model(f_prior_h5, im_use=[], idx=[], N_use=0, Randomize=False):
 
         N = f_prior['/M1'].shape[0]
         if N_use == 0:
+            N_use = N if len(idx)==0 else len(idx)
+        if N_use > N:
             N_use = N
 
         if len(idx)==0:
@@ -632,7 +634,7 @@ def load_prior_data(f_prior_h5, id_use=[], idx=[], N_use=0, Randomize=False, **k
         # smallest one rather than assuming /D1 sets the size.
         N = min(f_prior['/D%d' % id].shape[0] for id in id_use)
         if N_use == 0:
-            N_use = N    
+            N_use = N if len(idx)==0 else len(idx)
         if N_use>N:
             N_use = N
 
@@ -974,8 +976,7 @@ def load_data(f_data_h5, id_arr=[], ii=None, **kwargs):
 
     import h5py
         
-    if not isinstance(id_arr, list):
-        id_arr = [id_arr]
+    id_arr = [int(i) for i in np.atleast_1d(id_arr)]
 
     if showInfo > 0:
         print('Loading data from %s. ' % f_data_h5, end='')
@@ -2486,8 +2487,7 @@ def post_to_csv(f_post_h5='', Mstr='/M1'):
 
             # Check that Dstr exist in f_poyt_h5
             if Mstr not in f_post:
-                print("ERROR: %s not in %s" % (Mstr, f_post_h5))
-                sys.exit(1)
+                raise KeyError("%s not in %s: run integrate_posterior_stats first" % (Mstr, f_post_h5))
 
             D_mul = []
             D_name = []
@@ -2621,6 +2621,14 @@ def copy_hdf5_file(input_filename, output_filename, N=None, loadToMemory=True, c
     float_bits = kwargs.get('float_bits', None)
 
     _check_output_not_input(output_filename, input_filename, 'copy_hdf5_file')
+
+    if N is not None:
+        with h5py.File(input_filename, 'r') as f:
+            groups = [name for name in f if isinstance(f[name], h5py.Group)]
+            n_rows = [f[name].shape[0] for name in f if name not in groups and f[name].ndim > 0]
+        if len(groups) > 0 and len(n_rows) > 0 and N < n_rows[0]:
+            raise ValueError('copy_hdf5_file: N=%d can only be used for prior files, but %s has the '
+                             'group(s) %s' % (N, input_filename, ', '.join(groups)))
 
     # Check and close any open HDF5 file handles for these files
     try:
@@ -2837,7 +2845,10 @@ def copy_prior(input_filename, output_filename, idx=None, N_use=None, loadtomem=
                                     print(f"Loading '{name}' to memory before slicing.", end='')
                                 data = dataset[:][idx]
                             else:
-                                data = dataset[idx]
+                                # h5py needs increasing indices without duplicates
+                                i_read, inverse = np.unique(np.arange(dataset.shape[0])[idx],
+                                                            return_inverse=True)
+                                data = dataset[i_read][inverse]
                         else:
                             # Copy all data
                             data = dataset[:]
@@ -3345,7 +3356,7 @@ def file_checksum(file_path):
     return hasher.hexdigest()
 
 
-def download_file(url, download_dir, use_checksum=False, **kwargs):
+def download_file(url, download_dir, **kwargs):
     """
     Download a file from a URL to a specified directory.
 
@@ -3353,8 +3364,6 @@ def download_file(url, download_dir, use_checksum=False, **kwargs):
     :type url: str
     :param download_dir: The directory to save the downloaded file.
     :type download_dir: str
-    :param use_checksum: Whether to verify the file checksum after download.
-    :type use_checksum: bool
     :param kwargs: Additional keyword arguments.
     :return: None
     """
@@ -3391,23 +3400,6 @@ def download_file(url, download_dir, use_checksum=False, **kwargs):
     if showInfo>-1:
         print(f'Downloaded {file_name}')
 
-    # Check if checksum verification is enabled
-    if use_checksum:
-        # Calculate the MD5 checksum of the downloaded file
-        downloaded_checksum = file_checksum(file_path)
-
-        # Get the remote file checksum
-        remote_checksum = head_response.headers.get('Content-MD5')
-
-        # Compare checksums
-        if downloaded_checksum != remote_checksum:
-            print(f'Checksum verification failed for {file_name}. Downloaded file may be corrupted.')
-            os.remove(file_path)
-        else:
-            print(f'Checksum verification successful for {file_name}.')
-    else:
-        pass
-        # print(f'Checksum verification disabled for {file_name}.')
 
 def download_file_old(url, download_dir, **kwargs):
     """
@@ -3803,12 +3795,11 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
     D_obs : numpy.ndarray
         Observed data measurements with shape (N_stations, N_channels).
         Each row represents a measurement location, each column a data channel.
-    D_std : list, optional
-        Standard deviations of observed data, same shape as D_obs.
-        If empty, computed from d_std parameter (default is []).
-    d_std : list, optional
-        Default standard deviation values or multipliers for uncertainty
-        calculation when D_std is not provided (default is []).
+    D_std : array_like, optional
+        Standard deviation of the data, same shape as D_obs ([1, Nd] or one value: the
+        same for all soundings). If not given, ``|d_std * D_obs|`` is used.
+    d_std : float or array_like, optional
+        Relative standard deviation, used if D_std is not given. Default is 0.01 (1 %).
     Cd : list, optional
         Full covariance matrices for measurement uncertainties.
         If provided, takes precedence over D_std (default is []).
@@ -3923,10 +3914,13 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
     #if D_obs.shape[0] == 1 and D_obs.shape[1] > 1:
     #    D_obs = D_obs.T
 
-    if len(D_std)==0:
-        if len(d_std)==0:
+    if np.size(D_std)==0:
+        if np.size(d_std)==0:
             d_std = 0.01
         D_std = np.abs(d_std * D_obs)
+    elif np.size(D_std)==1:
+        # one value for all data
+        D_std = np.full(D_obs.shape, np.ravel(D_std)[0], dtype=float)
     else:
         # Ensure D_std is 2D with same shape as D_obs
         D_std = np.atleast_2d(D_std)
@@ -3970,22 +3964,22 @@ def save_data_gaussian(D_obs, D_std = [], d_std=[], Cd=[], id=1, id_prior=None, 
                 if showInfo>0:
                     print('Creating %s:/UTMX' % f_data_h5) 
                 UTMX_default = np.atleast_2d(np.arange(ns)).T
-                f.create_dataset('UTMX' , data=UTMX_default) 
+                write_hdf5_dataset(f, 'UTMX', UTMX_default)
             if 'UTMY' not in f:
                 if showInfo>0:
                     print('Creating %s:/UTMY' % f_data_h5)
                 UTMY_default = f['UTMX'][:]*0
-                f.create_dataset('UTMY', data=UTMY_default)
+                write_hdf5_dataset(f, 'UTMY', UTMY_default)
             if 'LINE' not in f:
                 if showInfo>0:
                     print('Creating %s:/LINE' % f_data_h5)
                 LINE_default = f['UTMX'][:]*0+1
-                f.create_dataset('LINE', data=LINE_default)
+                write_hdf5_dataset(f, 'LINE', LINE_default)
             if 'ELEVATION' not in f:
                 if showInfo>0:
                     print('Creating %s:/ELEVATION' % f_data_h5)
                 ELEVATION_default = f['UTMX'][:]*0
-                f.create_dataset('ELEVATION', data=ELEVATION_default)
+                write_hdf5_dataset(f, 'ELEVATION', ELEVATION_default)
 
     # check if group 'D{id}/' exists and remove it if it does
     with h5py.File(f_data_h5, 'a') as f:
@@ -4429,9 +4423,9 @@ def xyz_to_h5(file_xyz, file_gex, f_data_h5=None,i_lm_skip=None, i_hm_skip=None,
 
     # store gate index arrays (0-indexed; mirrors MATLAB i_lm / i_hm)
     with h5py.File(f_data_h5, 'a') as hf:
-        hf.create_dataset('/D1/i_lm', data=np.arange(i_lm_start, i_lm_end))
+        write_hdf5_dataset(hf, '/D1/i_lm', np.arange(i_lm_start, i_lm_end))
         if n_channels >= 2:
-            hf.create_dataset('/D1/i_hm', data=np.arange(i_hm_start, i_hm_end))
+            write_hdf5_dataset(hf, '/D1/i_hm', np.arange(i_hm_start, i_hm_end))
 
     # --- write altitude / rx_altitude / tx_altitude (if given) as their own Gaussian data blocks ---
     def _resolve_std(obs, std_arg):
@@ -4527,14 +4521,12 @@ def save_data_multinomial(D_obs, i_use=None, id=[],  id_prior=None, f_data_h5='d
             print("Assuming input has shape (ns, nclass) and setting nm=1")
         D_obs = D_obs[:, :, np.newaxis]
 
-    # f_data_h5 is a HDF5 file group "/D1/", "/D2".
-    # FInd the is with for the maximum '/D*' group
+    # Use the first id without a group '/D1', '/D2', ...
     if not id:
         with h5py.File(f_data_h5, 'a') as f:
-            for id in range(1, 100):
-                D_str = 'D%d' % id
-                if D_str not in f:
-                    break
+            id = 1
+            while 'D%d' % id in f:
+                id += 1
         if showInfo>0:
             print('Using id=%d' % id)
 
@@ -4673,13 +4665,11 @@ def check_data(f_data_h5='data.h5', **kwargs):
                 if coord_name in f:
                     if showInfo > 0:
                         print('Updating %s' % coord_name)
-                    # Delete existing dataset and recreate with new data
-                    del f[coord_name]
-                    f.create_dataset(coord_name, data=coord_data_2d)
+                    write_hdf5_dataset(f, coord_name, coord_data_2d)
                 else:
                     if showInfo > 0:
                         print('Creating %s' % coord_name)
-                    f.create_dataset(coord_name, data=coord_data_2d)
+                    write_hdf5_dataset(f, coord_name, coord_data_2d)
             else:
                 # No coordinate data provided - create defaults only if missing
                 if coord_name not in f:
@@ -4713,7 +4703,7 @@ def check_data(f_data_h5='data.h5', **kwargs):
                     elif coord_name == 'ELEVATION':
                         default_data = np.zeros((ns, 1))
                     
-                    f.create_dataset(coord_name, data=default_data)
+                    write_hdf5_dataset(f, coord_name, default_data)
                 else:
                     if showInfo > 0:
                         print('%s already exists - leaving unchanged' % coord_name)
@@ -4840,7 +4830,7 @@ def _merge_data_per_file(f_data, f_data_merged_h5, delta_line=0, showInfo=0):
 
     with h5py.File(f_data_merged_h5, 'w') as f:
         for k, name in enumerate(('UTMX', 'UTMY', 'LINE', 'ELEVATION')):
-            f.create_dataset(name, data=np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
+            write_hdf5_dataset(f, name, np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
         for k, group in enumerate(groups):
             data, attrs = group['data'], group['attrs']
             rows = slice(offsets[k], offsets[k + 1])
@@ -4928,7 +4918,7 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompa
         if data_type_per_file and len(f_gex) == 0:
             f_data_merged_h5 = 'DATA_merged_N%d.h5' % len(f_data)
         else:
-            f_data_merged_h5 = f_gex.split('.')[0] + '_merged.h5'
+            f_data_merged_h5 = os.path.splitext(f_gex)[0] + '_merged.h5'
 
     _check_output_not_input(f_data_merged_h5, f_data, 'merge_data')
 
@@ -4971,7 +4961,7 @@ def merge_data(f_data, f_gex='', delta_line=0, f_data_merged_h5='', skip_incompa
 
     with h5py.File(f_data_merged_h5, 'w') as f:
         for k, name in enumerate(('UTMX', 'UTMY', 'LINE', 'ELEVATION')):
-            f.create_dataset(name, data=np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
+            write_hdf5_dataset(f, name, np.concatenate([g[k] for g in geometry]).reshape(-1, 1))
         for key in keys:
             data, attrs = merged[key]
             f.create_group(key)
@@ -6278,7 +6268,7 @@ def _detect_file_type(f, datasets):
     has_data_groups = any(ds.startswith('D') and '/' in ds for ds in datasets)
 
     # Check for PRIOR file characteristics
-    has_model = any(ds.startswith('M') and len(ds) == 2 for ds in datasets)
+    has_model = any(re.fullmatch(r'M\d+', ds) for ds in datasets)
 
     # Check for POST file characteristics
     has_post = any(ds in datasets for ds in ['i_use', 'T', 'EV'])
@@ -6954,10 +6944,9 @@ def _borehole_drop_invalid_class(W):
     Remove layers whose ``class_obs`` is not an integer (e.g. ``null``) from
     borehole dict ``W`` in place, with a warning per removed layer.
 
-    Every list in ``W`` with one entry per layer (same length as
-    ``class_obs``, e.g. ``depth_top``, ``depth_bottom``, ``class_prob``) is
-    trimmed, so the lists stay aligned. Integer-valued floats (``3.0``) are
-    kept and converted to ``int``.
+    The lists with one entry per layer (``class_obs``, ``depth_top``,
+    ``depth_bottom``, ``class_prob``) are trimmed, so they stay aligned.
+    Integer-valued floats (``3.0``) are kept and converted to ``int``.
     """
     import warnings
     class_obs = W.get('class_obs')
@@ -6976,10 +6965,10 @@ def _borehole_drop_invalid_class(W):
         warnings.warn(f"read_borehole: borehole {W.get('name', '?')!r}: layer {i} "
                       f"({top}-{bot} m) has class_obs={c!r}, which is not an "
                       f"integer; layer removed", RuntimeWarning, stacklevel=3)
-    if len(keep) == n:
-        return
-    for k, v in W.items():
-        if isinstance(v, list) and len(v) == n:
-            W[k] = [v[i] for i in keep]
+    if len(keep) < n:
+        for k in ('class_obs', 'depth_top', 'depth_bottom', 'class_prob'):
+            v = W.get(k)
+            if isinstance(v, list) and len(v) == n:
+                W[k] = [v[i] for i in keep]
     W['class_obs'] = [int(c) for c in W['class_obs']]
 

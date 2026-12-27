@@ -363,7 +363,8 @@ def integrate_rejection_range_jax(
                     per data type)
     T_N_above     : int               — passed to logl_T_est (top-k for T est.)
     T_P_acc_level : float             — passed to logl_T_est (target P_acc)
-    progress_callback : callable      — optional (current, total) callback
+    progress_callback : callable      — optional callback(current, total, info_dict),
+                    as in integrate_rejection_range
     Nbatch        : int or None       — data points per JAX batch. If None
                     (default), it is guessed from the free device memory (see
                     _auto_Nbatch), at most 64. If set, it is used as given.
@@ -675,7 +676,12 @@ def integrate_rejection_range_jax(
                 N_UNIQUE_all[j] = len(np.unique(i_use))
 
         if progress_callback is not None:
-            progress_callback(batch_end, nump)
+            try:
+                progress_callback(batch_end, nump,
+                                  {'phase': 'sampling',
+                                   'status': 'Rejection sampling (%d/%d data points)' % (batch_end, nump)})
+            except Exception:
+                pass
 
     out = (
         i_use_all, T_all, EV_all, EV_post_all, EV_post_all_mean,

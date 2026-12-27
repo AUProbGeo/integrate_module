@@ -48,7 +48,6 @@ For more information, see the INTEGRATE documentation.
         """
     )
 
-    # Required arguments (unless --version is used)
     parser.add_argument('files',
                        nargs='*',
                        help='HDF5 file(s) to analyze')
@@ -63,20 +62,12 @@ For more information, see the INTEGRATE documentation.
                        help='Only show summary information (no detailed output)')
 
     parser.add_argument('--version', '-v',
-                       action='store_true',
+                       action='version',
+                       version=f'INTEGRATE version: {ig.__version__}',
                        help='Show version information')
 
     # Parse arguments
     args = parser.parse_args()
-
-    # Handle version request
-    if args.version:
-        try:
-            from integrate import __version__
-            print(f"INTEGRATE version: {__version__}")
-        except (ImportError, AttributeError):
-            print("INTEGRATE version: unknown")
-        return 0
 
     # Validate that files are provided
     if not args.files:
@@ -102,9 +93,12 @@ For more information, see the INTEGRATE documentation.
         try:
             # Analyze the file
             info = ig.hdf5_info(file_path, verbose=not args.quiet, load_data=args.load_data)
+            if not info:
+                all_success = False
+                continue
 
             # Print summary if in quiet mode
-            if args.quiet and info:
+            if args.quiet:
                 print(f"{os.path.basename(file_path):50s} | "
                       f"Type: {info['file_type']:8s} | "
                       f"Datasets: {len(info['datasets']):3d} | "

@@ -484,7 +484,20 @@ def prior_model_layered_lithology(lith_prior='sand_clay_paleogene', res_model='b
     _report_progress(progress_callback, N, N, 'saving', 'Saving prior model to %s' % f_prior_h5)
 
     # /M1 resistivity, /M2 lithology, /M3 water level (if any) and the Excel tables as attributes
-    save_prior_to_hdf5(f_prior_h5, ms, ns, ws, info, cmaps, z_vec, z_max, dz, flags, f_xlsx)
+    # geoprior1d writes uncompressed; copy its file with the storage settings of INTEGRATE
+    save_kwargs = {k: kwargs[k] for k in ('compression', 'compression_opts', 'float_bits')
+                   if k in kwargs}
+    f_tmp_h5 = f_prior_h5 + '.tmp.h5'
+    try:
+        save_prior_to_hdf5(f_tmp_h5, ms, ns, ws, info, cmaps, z_vec, z_max, dz, flags, f_xlsx)
+        with h5py.File(f_tmp_h5, 'r') as f_in, h5py.File(f_prior_h5, 'w') as f_out:
+            f_out.attrs.update(f_in.attrs)
+            for key in f_in:
+                dset = ig.write_hdf5_dataset(f_out, key, f_in[key][:], **save_kwargs)
+                dset.attrs.update(f_in[key].attrs)
+    finally:
+        if os.path.exists(f_tmp_h5):
+            os.remove(f_tmp_h5)
 
     rho_clim, rho_cmap = _resistivity_clim_cmap()
     with h5py.File(f_prior_h5, 'a') as f:
@@ -497,8 +510,6 @@ def prior_model_layered_lithology(lith_prior='sand_clay_paleogene', res_model='b
         f.attrs['res_model'] = str(res_model)
         f.attrs['f_xlsx'] = os.path.basename(f_xlsx)
 
-    save_kwargs = {k: kwargs[k] for k in ('compression', 'compression_opts', 'float_bits')
-                   if k in kwargs}
     ws = np.asarray(ws, dtype=float)
     if water_table is None:
         # Keep the models contiguous (M1..M4): no water table means fully saturated.
