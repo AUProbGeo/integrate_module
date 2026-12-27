@@ -58,12 +58,12 @@ def test_discrete_model_without_class_id():
     assert list(ig.h5_get_clim_cmap("PRIOR.h5", "/M2")[0]) == [0.5, 3.5]
 
 
-def test_continuous_default_is_unchanged():
+def test_continuous_default_is_that_of_resistivity():
     import h5py
     build()
     with h5py.File("PRIOR.h5", "a") as f:
         del f["M1"].attrs["clim"]
-    assert list(ig.h5_get_clim_cmap("PRIOR.h5", "/M1")[0]) == [10, 500]
+    assert list(ig.h5_get_clim_cmap("PRIOR.h5", "/M1")[0]) == [0.1, 2600]
 
 
 @pytest.mark.parametrize("im,key,label", [(2, "P", "P(till)"), (2, "Entropy", "Entropy"), (1, "LogStd", "LogStd")])

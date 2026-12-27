@@ -306,6 +306,77 @@ def test_voronoi_columns_of_kl_and_p():
     ig.integrate_posterior_stats("POST.h5", computeKL=True, showInfo=-1)
     col = ig.post_to_voronoi_columns("POST.h5", im=1, key="KL")
     v = col["values"][np.isfinite(col["values"])]
-    assert not col["log"] and col["clim"] == [v.min(), v.max()]
+    assert not col["log"] and col["clim"] == [0, np.percentile(v, 99)]
     with pytest.raises(ValueError, match="more than one value"):
         ig.post_to_voronoi_columns("POST.h5", im=2, key="P")
+
+
+# --- the same defaults in all plots ------------------------------------------
+
+def test_no_files_without_hardcopy(tmp_path):
+    build()
+    before = set(tmp_path.iterdir())
+    ig.plot_data("DATA.h5")
+    ig.plot_data_prior("PRIOR.h5", "DATA.h5")
+    ig.plot_prior_stats("PRIOR.h5")
+    ig.plot_post_stats("POST.h5", i_plot=1)
+    ig.plot_cumulative_probability_profile(np.full((2, 5), 0.5))
+    assert set(tmp_path.iterdir()) == before
+
+
+def test_same_colours_without_clim_and_cmap():
+    build()
+    with h5py.File("PRIOR.h5", "a") as f:
+        del f["M1"].attrs["clim"]
+    colours = []
+    for call in (lambda: ig.plot_profile("POST.h5", im=1), lambda: ig.plot_feature_2d("POST.h5", im=1, iz=1),
+                 lambda: ig.plot_prior_stats("PRIOR.h5", im=1, panels="reals")):
+        plt.close("all")
+        call()
+        mappable = [c for c in plt.gcf().axes[0].collections if c.get_array() is not None][-1]
+        assert tuple(mappable.get_clim()) == (0.1, 2600)
+        colours.append(mappable.to_rgba([1.0, 30.0, 900.0]))
+    np.testing.assert_allclose(colours[1], colours[0])
+    np.testing.assert_allclose(colours[2], colours[0])
+
+
+@pytest.mark.parametrize("clim", [None, [1, 3], [0.5, 3.5]])
+def test_class_colour_bar_has_equal_bands(clim):
+    build(**({} if clim is None else dict(clim=clim)))
+    ig.plot_profile("POST.h5", im=2, panels=["mode"])
+    assert plt.gcf().axes[0].collections[0].get_clim() == (0.5, 3.5)
+
+
+def test_colour_arguments_of_the_class_profile():
+    build(clim=[0.5, 3.5], cmap=np.eye(3))
+    ig.plot_profile("POST.h5", im=2, panels=["mode"], clim=[0, 5], cmap="viridis")
+    mesh = plt.gcf().axes[0].collections[0]
+    assert mesh.get_clim() == (0, 5) and mesh.get_cmap().name == "viridis"
+
+
+def test_linear_colour_scale_for_limits_below_zero():
+    build()
+    ig.plot_profile("POST.h5", im=1, clim=[-5, 5])
+    norm = plt.gcf().axes[0].collections[0].norm
+    assert norm(0.0) == 0.5
+
+
+def test_depth_attribute_is_the_same_in_all_plots():
+    pytest.importorskip("shapely")
+    build()
+    with h5py.File("PRIOR.h5", "a") as f:
+        f["M1"].attrs["z"] = Z * 2
+    ig.plot_profile("POST.h5", im=1, panels=["median"])
+    y = meshes(plt.gcf())[0][1][:, 0, 1]
+    np.testing.assert_allclose(y[0] - y[:4], Z * 2)
+    plt.close("all")
+    ig.plot_prior_stats("PRIOR.h5", im=1, panels="stats")
+    np.testing.assert_allclose(plt.gca().lines[0].get_ydata(), Z * 2)
+    np.testing.assert_allclose(ig.post_to_voronoi_columns("POST.h5", im=1)["z"][:4], Z * 2)
+
+
+def test_data_map_in_metres():
+    build()
+    ig.plot_data_xy("DATA.h5")
+    ax = plt.gcf().axes[0]
+    assert ax.get_xlabel() == "X (m)" and ax.get_xlim()[1] > 100

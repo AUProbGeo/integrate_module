@@ -23,7 +23,7 @@ def lines(color):
 
 def test_plot_data_prior_file_names(tmp):
     build()
-    assert ig.plot_data_prior("PRIOR.h5", "DATA.h5")
+    assert ig.plot_data_prior("PRIOR.h5", "DATA.h5", hardcopy=True)
     assert os.path.isfile("DATA_PRIOR_id1_d_obs_prior_data.png")      # name unchanged
     os.makedirs("a/b")
     os.makedirs("c")
@@ -31,7 +31,7 @@ def test_plot_data_prior_file_names(tmp):
     os.rename("DATA.h5", "c/DATA.h5")
     for d in ("", str(tmp) + "/"):                                    # relative and absolute
         png = "c/DATA_PRIOR_id1_d_obs_prior_data.png"
-        assert ig.plot_data_prior(d + "a/b/PRIOR.h5", d + "c/DATA.h5")
+        assert ig.plot_data_prior(d + "a/b/PRIOR.h5", d + "c/DATA.h5", hardcopy=True)
         assert os.path.isfile(png)
         os.remove(png)
 

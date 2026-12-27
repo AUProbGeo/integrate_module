@@ -117,3 +117,17 @@ These calls printed a message, or nothing, and continued. They now raise an exce
 | - | Removed: `likelihood_gaussian_diagonal_old`, `likelihood_multinomial_old`, `test_read_usf`, `prior_data` (always raised an error). |
 | A18, A19, H19, F18, F19 | Removed functions that were not exported and never called: `sample_from_posterior`, `comb_cprob`, `allocate_large_page`, `compute_P_obs_from_log`, `download_file_old`, `get_process_handle_count`, `used_gate_count`, and the second copy of `rescale_P_obs_temperature` in `integrate.integrate`. |
 | A20, H20, F20 | Give a `DeprecationWarning`: `get_hypothesis_probability` (use `compute_hypothesis_probability`), `hdf5_scan` (use `hdf5_info`), `read_usf_mul` (use `read_usf`), `read_gex2` (use `read_gex`), `sample_posterior_multiple_hypotheses`, `describe_gex2`. |
+
+## Plot defaults
+
+| ID | Before | Now |
+|---|---|---|
+| P52 | `plot_data`, `plot_data_prior`, `plot_prior_stats`, `plot_post_stats` and `plot_cumulative_probability_profile` saved a PNG by default. | `hardcopy=False` in all plots. |
+| P48 | A continuous model without `clim` and `cmap` had other colours in maps and statistics (jet, 10-500) than in profiles. | The resistivity colours and 0.1-2600 in all plots (`h5_get_clim_cmap`). |
+| P49 | Colour bars of class models were padded twice, so the bands had different heights. | Half a class outside the first and last class. |
+| P50 | In class profiles, `clim` was only used if the prior had none, and `cmap` was ignored. | The arguments are used, as in continuous profiles. |
+| P55 | Profiles used the depth attribute `z`, other plots `x`. KL had three colour scales. | `z` if it exists, else `x`. KL from 0 to its 99th percentile. |
+| P56 | `plot_data_xy` used km. The continuous profile was always logarithmic. | Metres, as other maps. Linear if the lower colour limit is not positive. |
+| P54 | `plot_posterior_cumulative_thickness(property='relstd')` was labelled in metres. | Labelled as a relative standard deviation. |
+
+`i1`/`i2` (P51), return values and `plt.show()` (P53) are unchanged.

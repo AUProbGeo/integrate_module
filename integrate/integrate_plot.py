@@ -543,7 +543,7 @@ def plot_posterior_cumulative_thickness(f_post_h5, im=2, icat=[0], property='med
         thick_std_rel = thick_std / thick_median
         plt.scatter(X, Y, c=thick_std_rel, cmap='gray_r', s=s, vmin=0, vmax=2)
 
-    plt.colorbar().set_label('Thickness (m)')
+    plt.colorbar().set_label('Relative standard deviation (std/median)' if property == 'relstd' else 'Thickness (m)')
     title_txt = 'Cumulative Thickness - %s - %s ' % (property, class_names)
     if usePrior:
         title_txt = title_txt + ' - Prior'
@@ -635,7 +635,7 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     clim : list or None, optional
         Color scale limits as [min, max]. If None (default): all class ids for
         Mode and realizations of a discrete parameter, [0, 1] for P, Entropy and
-        LogStd, the range of the values for KL, else the limits of the model
+        LogStd, 0 to the 99th percentile for KL, else the limits of the model
         parameter in the prior file. When explicitly provided, disables the
         discrete colorbar with class labels.
     i_use_key : str, optional
@@ -895,6 +895,10 @@ def plot_feature_2d(f_post_h5, key='', i1=1, i2=1e+9, im=1, iz=0, elevation=None
     if key in own_scale:
         uselog = False
         cmap_default, clim_default = own_scale[key]
+        if key == 'KL':
+            with h5py.File(f_post_h5, 'r') as f_post:
+                if '%s/KL' % dstr in f_post:
+                    clim_default = _kl_clim(f_post['%s/KL' % dstr][:])
         if key == 'P':
             cbar_label = 'P(%s)' % (class_name[ic] if class_name is not None and ic < len(class_name) else 'class %d' % ic)
         else:
@@ -1561,6 +1565,36 @@ def _class_attributes(f_prior, Mstr):
     return class_id, class_name
 
 
+def _class_clim(clim, class_id):
+    """Color limits ``clim`` (or None), widened to half a class outside the first and last class."""
+    lo, hi = float(np.min(class_id)) - 0.5, float(np.max(class_id)) + 0.5
+    if clim is None:
+        return [lo, hi]
+    return [min(float(clim[0]), lo), max(float(clim[1]), hi)]
+
+
+def _kl_clim(KL):
+    """Color limits of the KL divergence of one model: 0 to the 99th percentile."""
+    KL = np.asarray(KL, dtype=float)
+    top = float(np.percentile(KL[np.isfinite(KL)], 99)) if np.isfinite(KL).any() else 0.0
+    return [0.0, top if top > 0 else 1.0]
+
+
+def _model_depth(f_prior, Mstr):
+    """Depth of the model parameters in an open prior file: attribute 'z', else 'x', else the index."""
+    dataset = f_prior[Mstr]
+    for name in ('z', 'x'):
+        if name in dataset.attrs:
+            return np.asarray(dataset.attrs[name], dtype=float).flatten()
+    return np.arange(dataset.shape[1], dtype=float)
+
+
+def _value_norm(clim):
+    """Logarithmic color scale, or linear if the limits are not positive."""
+    from matplotlib.colors import LogNorm
+    return LogNorm() if clim[0] > 0 else plt.Normalize()
+
+
 def _map_figsize(X, Y, wx):
     """Figure size (wx, wy) with the aspect ratio of the survey; square if it is a line or a point."""
     dx, dy = float(np.ptp(X)), float(np.ptp(Y))
@@ -2108,10 +2142,7 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         print("Plotting profile %s from %s" % (Mstr, f_post_h5))
 
     with h5py.File(f_prior_h5,'r') as f_prior:
-        try:
-            z = f_prior[Mstr].attrs['z'][:].flatten()
-        except:
-            z = f_prior[Mstr].attrs['x'][:].flatten()
+        z = _model_depth(f_prior, Mstr)
         is_discrete = f_prior[Mstr].attrs['is_discrete']
         if 'name' in f_prior[Mstr].attrs.keys():
             name = f_prior[Mstr].attrs['name']
@@ -2120,14 +2151,14 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         else:
             name = 'M%d' % im
         cbar_label = _axis_label(f_prior, Mstr.lstrip('/'), name)
-        # clim in kwargs is only used if the prior has no clim
-        has_clim = 'clim' in f_prior[Mstr].attrs
         if not is_discrete:
             raise ValueError("%s is a continuous model, use plot_profile_continuous or plot_profile" % Mstr)
         class_id, class_name = _class_attributes(f_prior, Mstr)
     clim, cmap = h5_get_clim_cmap(f_prior_h5, Mstr)
-    if not has_clim and kwargs.get('clim', None) is not None:
-        clim = kwargs['clim']
+    if kwargs.get('clim', None) is not None:
+        clim = _class_clim(kwargs['clim'], class_id)
+    if kwargs.get('cmap', None) is not None:
+        cmap = kwargs['cmap']
 
     with h5py.File(f_post_h5,'r') as f_post:
         Mode=f_post[Mstr+'/Mode'][:].T
@@ -2224,8 +2255,8 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
 
         im1 = ax[0].pcolormesh(DDc, ZZc, real_data,
                 cmap=cmap,
-                vmin=clim[0]-.5,
-                vmax=clim[1]+.5,
+                vmin=clim[0],
+                vmax=clim[1],
                 shading='auto')
 
         if alpha > 0:
@@ -2250,8 +2281,8 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
         # Apply pcolormesh
         im1 = ax[0].pcolormesh(DDc, ZZc, mode_data,
                 cmap=cmap,
-                vmin=clim[0]-.5,
-                vmax=clim[1]+.5,
+                vmin=clim[0],
+                vmax=clim[1],
                 shading='auto')
 
         # Apply entropy-based transparency if alpha > 0
@@ -2300,13 +2331,14 @@ def plot_profile_discrete(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xaxis
             if gap_alpha is not None:
                 panel_data = np.ma.masked_where(gap_alpha == 0.0, panel_data)
             kl_cmap, _ = get_colormap_and_limits('entropy')
+            kl_min, kl_max = _kl_clim(KL)
             im2 = ax[1].pcolormesh(DDc, ZZc, panel_data,
                     cmap=kl_cmap,
-                    vmin=0, vmax=1,
+                    vmin=kl_min, vmax=kl_max,
                     shading='auto')
             ax[1].set_title('KL Divergence')
             ax[1].set_ylabel('Elevation (m)')
-            fig.colorbar(im2, ax=ax[1], label='KL Divergence (normalised)')
+            fig.colorbar(im2, ax=ax[1], label='KL Divergence')
         else:
             entropy_data = Entropy[:,ii]
             if gap_alpha is not None:
@@ -2539,9 +2571,6 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
 
     >>> plot_profile_continuous(f_post_h5, im=1, panels=['median', 'std', 'stats'], BHOLES=BHOLES, bhole_im=2)
     """
-    from matplotlib.colors import LogNorm
-
-    cmap_def, clim_def = get_colormap_and_limits('resistivity')
 
     kwargs.setdefault('hardcopy', False)
     kwargs.setdefault('cmap', None)
@@ -2609,34 +2638,17 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         print("Plotting profile %s from %s" % (Mstr, f_post_h5))
 
     with h5py.File(f_prior_h5,'r') as f_prior:
-        if 'z' in f_prior[Mstr].attrs.keys():
-            z = f_prior[Mstr].attrs['z'][:].flatten()
-        elif 'x' in f_prior[Mstr].attrs.keys():
-            z = f_prior[Mstr].attrs['x'][:].flatten()
-        else:
-            z=np.array(0)
+        z = _model_depth(f_prior, Mstr)
         is_discrete = f_prior[Mstr].attrs['is_discrete']
 
-        ## climits
-        if 'clim' in kwargs and kwargs['clim'] is not None:
-            clim = kwargs['clim']
-        elif 'clim' in f_prior[Mstr].attrs.keys():
-            clim = f_prior[Mstr].attrs['clim'][:].flatten()
-        else:
-            clim = clim_def
-        
-        ## cmap
-        if 'cmap' in kwargs and kwargs['cmap'] is not None:
-            cmap = kwargs['cmap']
-        elif 'cmap' in f_prior[Mstr].attrs.keys():
-            cmap = f_prior[Mstr].attrs['cmap'][:]
-            from matplotlib.colors import ListedColormap
-            cmap = ListedColormap(cmap.T)
-        else:
-            cmap = cmap_def
 
     if is_discrete:
         raise ValueError("%s is a discrete model, use plot_profile_discrete or plot_profile" % Mstr)
+    clim, cmap = h5_get_clim_cmap(f_prior_h5, Mstr)
+    if kwargs['clim'] is not None:
+        clim = kwargs['clim']
+    if kwargs['cmap'] is not None:
+        cmap = kwargs['cmap']
 
 
     with h5py.File(f_post_h5,'r') as f_post:
@@ -2750,7 +2762,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         im_r = ax[isp].pcolormesh(DDc, ZZc, real_data,
                 cmap=cmap,
                 shading='auto',
-                norm=LogNorm())
+                norm=_value_norm(clim))
         im_r.set_clim(clim[0],clim[1])
         if alpha>0:
             im_r.set_alpha(A[:,ii])
@@ -2769,7 +2781,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         im1 = ax[isp].pcolormesh(DDc, ZZc, mean_data,
                 cmap=cmap,
                 shading='auto',
-                norm=LogNorm())
+                norm=_value_norm(clim))
         im1.set_clim(clim[0],clim[1])
         # Apply uncertainty-based transparency if enabled
         if alpha>0:
@@ -2789,7 +2801,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
         im2 = ax[isp].pcolormesh(DDc, ZZc, median_data,
                 cmap=cmap,
                 shading='auto',
-                norm=LogNorm())  # Set color scale to logarithmic
+                norm=_value_norm(clim))
         im2.set_clim(clim[0],clim[1])
         # Apply uncertainty-based transparency if enabled
         if alpha>0:
@@ -2809,7 +2821,7 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             im_hm = ax[isp].pcolormesh(DDc, ZZc, hm_data,
                     cmap=cmap,
                     shading='auto',
-                    norm=LogNorm())
+                    norm=_value_norm(clim))
             im_hm.set_clim(clim[0],clim[1])
             if alpha>0:
                 im_hm.set_alpha(A[:,ii])
@@ -2836,15 +2848,15 @@ def plot_profile_continuous(f_post_h5, i1=1, i2=1e+9, ii=np.array(()), im=1, xax
             kl_data = KL[:,ii]
             if gap_alpha is not None:
                 kl_data = np.ma.masked_where(gap_alpha == 0.0, kl_data)
-            vmax_kl = np.nanpercentile(kl_data, 99)
+            kl_min, kl_max = _kl_clim(KL)
             kl_cmap, _ = get_colormap_and_limits('entropy')
             im3 = ax[isp].pcolormesh(DDc, ZZc, kl_data,
                         cmap=kl_cmap,
-                        vmin=0, vmax=vmax_kl,
+                        vmin=kl_min, vmax=kl_max,
                         shading='auto')
             ax[isp].set_title('KL Divergence %s' % name)
             ax[isp].set_ylabel('Elevation (m)')
-            fig.colorbar(im3, ax=ax[isp], label='KL Divergence (bits)')
+            fig.colorbar(im3, ax=ax[isp], label='KL Divergence')
         else:
             # STD
             std_src = LogStd if LogStd is not None else Std
@@ -3065,14 +3077,13 @@ def plot_data_xy(f_data_h5, Dkey='D1', data_key='d_obs', data_channel=0, uselog=
     
     ax.set_title(title)
     
-    # X/Y in km for this function
     clim_kw = list(clim) if len(clim) == 2 else None
     fig, ax, _ = plot_xy(
-        plot_data, X=X/1000, Y=Y/1000,
+        plot_data, X=X, Y=Y,
         cmap=kwargs['cmap'], clim=clim_kw,
         uselog=uselog, title=title,
         colorbar=True, colorbar_label=cbar_label,
-        ax=ax, s=kwargs['s'], xlabel='X (km)', ylabel='Y (km)',
+        ax=ax, s=kwargs['s'],
         hardcopy=f"{os.path.splitext(f_data_h5)[0]}_{Dkey}_{data_key}_ch{data_channel}.png"
                  if kwargs['hardcopy'] else False,
     )
@@ -3166,7 +3177,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
     :type plType: str, optional
     :param uselog: Apply logarithmic scaling to data visualization (default is True)
     :type uselog: bool, optional
-    :param kwargs: ``hardcopy`` (save the figures as PNG files, default True) and ``showInfo``
+    :param kwargs: ``hardcopy`` (save the figures as PNG files, default False) and ``showInfo``
     :type kwargs: dict
     
     :returns: None (creates matplotlib plots)
@@ -3194,8 +3205,7 @@ def plot_data(f_data_h5, i_plot=[], Dkey=[], id=None, plType='imshow', uselog=Tr
 
 
     # set plot in kwarg to True if not already set
-    if 'hardcopy' not in kwargs:
-        kwargs['hardcopy'] = True
+    kwargs.setdefault('hardcopy', False)
 
     with h5py.File(f_data_h5,'r') as f_data:
 
@@ -3394,7 +3404,7 @@ def plot_data_prior(f_prior_data_h5,
         ['prior', 'data'], i.e. show both).
     **kwargs : dict
         Additional keyword arguments:
-        - hardcopy : bool, save plot as PNG file (default True)
+        - hardcopy : bool, save plot as PNG file (default False)
 
     Returns
     -------
@@ -3525,8 +3535,7 @@ def plot_data_prior(f_prior_data_h5,
     plt.tight_layout()
 
     # set plot in kwarg to True if not already set
-    if 'hardcopy' not in kwargs:
-        kwargs['hardcopy'] = True
+    kwargs.setdefault('hardcopy', False)
     if kwargs['hardcopy']:
         # in the folder of f_data_h5
         pt_tag = '_'.join(plot_type)
@@ -4090,7 +4099,7 @@ def _plot_model_stats(M, M_show, z, Mkey, label, title, clim, cmap, classes=None
 
             ax_middle.invert_yaxis()
 
-            norm = plt.Normalize(vmin=clim[0]-.5, vmax=clim[1]+.5)
+            norm = plt.Normalize(vmin=clim[0], vmax=clim[1])
 
             for c in range(n_class):
                 class_val = class_id[c]
@@ -4110,7 +4119,7 @@ def _plot_model_stats(M, M_show, z, Mkey, label, title, clim, cmap, classes=None
                 class_val = class_id[c]
                 class_counts[c] = np.sum(M == class_val) / N
 
-            norm = plt.Normalize(vmin=clim[0]-.5, vmax=clim[1]+.5)
+            norm = plt.Normalize(vmin=clim[0], vmax=clim[1])
             colors = [cmap(norm(class_id[c])) for c in range(n_class)]
 
             ax_middle.barh(np.arange(n_class) + 1, class_counts, color=colors)
@@ -4130,7 +4139,7 @@ def _plot_model_stats(M, M_show, z, Mkey, label, title, clim, cmap, classes=None
                 m2 = ax_right.pcolor(X,Y,M_show.T,
                                 cmap=cmap,
                                 shading='auto')
-                m2.set_clim(clim[0]-.5,clim[1]+.5)
+                m2.set_clim(clim[0],clim[1])
                 cbar1 = fig.colorbar(m2, ax=ax_right, label='%s : %s' %(Mkey[1::],label))
                 cbar1.set_ticks(class_id)
                 cbar1.set_ticklabels(class_name)
@@ -4194,7 +4203,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
         parameter (e.g. ``'stats'`` for a scalar) are silently skipped.
         Default is all three.
     hardcopy : bool, optional
-        Save plots as PNG files (default True).
+        Save plots as PNG files (default False).
 
     Returns
     -------
@@ -4272,10 +4281,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
             name = Mkey
         label = _axis_label(f_prior, Mkey, name)
 
-        if 'x' in f_prior['/%s'%Mkey].attrs.keys():
-            z = f_prior['/%s'%Mkey].attrs['x']
-        else:
-            z = f_prior['/%s'%Mkey].attrs['z']
+        z = _model_depth(f_prior, Mkey)
 
 
         # update nr if it is larger than the number of realizations in f_prior[Mkey]
@@ -4299,8 +4305,7 @@ def plot_prior_stats(f_prior_h5, Mkey=[], nr=100, use_log=None, showInfo=0, im=N
                       use_log=use_log, fontsize=kwargs.get('fontsize', None), showInfo=showInfo,
                       caller='plot_prior_stats')
 
-    if 'hardcopy' not in kwargs:
-        kwargs['hardcopy'] = True
+    kwargs.setdefault('hardcopy', False)
     if kwargs['hardcopy']:
         # strip the filename from f_data_h5
         plt.savefig('%s_%s.png' % (os.path.splitext(f_prior_h5)[0],Mkey[1::]), bbox_inches='tight')
@@ -4338,7 +4343,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         Verbosity level for diagnostic output. If > 0, prints data range and
         auto-selected scale choice (default is 0).
     hardcopy : bool, optional
-        Save plots as PNG files (default True).
+        Save plots as PNG files (default False).
 
     Returns
     -------
@@ -4474,10 +4479,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
         label = _axis_label(f_prior, Mkey, name)
 
         # Get depth/coordinate vector
-        if 'x' in f_prior['/%s' % Mkey].attrs.keys():
-            z = f_prior['/%s' % Mkey].attrs['x']
-        else:
-            z = f_prior['/%s' % Mkey].attrs['z']
+        z = _model_depth(f_prior, Mkey)
 
         # Update nr if it is larger than the number of accepted samples
         nr_actual = np.min([nr, n_accepted])
@@ -4508,8 +4510,7 @@ def plot_post_stats(f_post_h5, i_plot=0, Mkey=[], nr=100, use_log=None, showInfo
                       use_log=use_log, stat_mean=stat_mean, stat_median=stat_median,
                       fontsize=kwargs.get('fontsize', None), showInfo=showInfo, caller='plot_post_stats')
 
-    if 'hardcopy' not in kwargs:
-        kwargs['hardcopy'] = True
+    kwargs.setdefault('hardcopy', False)
     if kwargs['hardcopy']:
         # Save with data point index in filename
         plt.savefig('%s_%s_i%d.png' % (os.path.splitext(f_post_h5)[0], Mkey[1::], i_plot), bbox_inches='tight')
@@ -4534,13 +4535,13 @@ def h5_get_clim_cmap(f_prior_h5, Mstr='/M1'):
     Returns
     -------
     clim : list
-        Color scale limits as [min_value, max_value]. If the 'clim' attribute is
-        not found: half a class outside the first and last ``class_id`` for a
-        discrete model, else [10, 500].
-    cmap : matplotlib.colors.ListedColormap or str
+        Color scale limits as [min_value, max_value]: the 'clim' attribute. If it is
+        not found: [0.1, 2600] (resistivity). For a discrete model the limits are
+        always at least half a class outside the first and last ``class_id``.
+    cmap : matplotlib.colors.ListedColormap
         Colormap object created from stored colormap array. If the 'cmap'
         attribute is not found: one 'jet' color per class for a discrete model,
-        else the string 'jet'.
+        else the resistivity colormap.
 
     Notes
     -----
@@ -4552,31 +4553,20 @@ def h5_get_clim_cmap(f_prior_h5, Mstr='/M1'):
     from matplotlib.colors import ListedColormap
     with h5py.File(f_prior_h5,'r') as f_prior:
         attrs = f_prior[Mstr].attrs
-        class_id = None
-        if attrs.get('is_discrete', 0) and not ('clim' in attrs and 'cmap' in attrs):
-            if 'class_id' in attrs:
-                class_id = np.asarray(attrs['class_id']).flatten()
-            else:
-                class_id = np.unique(f_prior[Mstr][:])
-                class_id = class_id[np.isfinite(class_id)]
-
+        cmap, clim = get_colormap_and_limits('resistivity')
         if 'clim' in attrs:
             clim = np.asarray(attrs['clim']).flatten()
-        elif class_id is not None:
-            clim = [float(np.min(class_id)) - 0.5, float(np.max(class_id)) + 0.5]
-        else:
-            clim = [10, 500]
+        if attrs.get('is_discrete', 0):
+            class_id, _ = _class_attributes(f_prior, Mstr)
+            clim = _class_clim(clim if 'clim' in attrs else None, class_id)
+            cmap = ListedColormap(plt.cm.jet(np.linspace(0, 1, int(np.ptp(class_id)) + 1)))
         if 'cmap' in attrs:
             cmap = ListedColormap(attrs['cmap'][:].T)
-        elif class_id is not None:
-            cmap = ListedColormap(plt.cm.jet(np.linspace(0, 1, int(np.ptp(class_id)) + 1)))
-        else:
-            cmap = 'jet'
 
         return clim, cmap
 
 
-def plot_cumulative_probability_profile(P_hypothesis, i1=0, i2=0, label=None, colors = None, hardcopy=True, name='cumulative_probability_profile'):
+def plot_cumulative_probability_profile(P_hypothesis, i1=0, i2=0, label=None, colors = None, hardcopy=False, name='cumulative_probability_profile'):
     """
     Plot the cumulative probability profile of different hypotheses.
     
@@ -4710,7 +4700,7 @@ def _borehole_class_colors(W, f_prior_h5=None, Mstr='/M2', showInfo=0):
         # the colours of plot_profile
         clim, cmap = h5_get_clim_cmap(f_prior_h5, mkey)
         cmap = matplotlib.colormaps[cmap] if isinstance(cmap, str) else cmap
-        norm = plt.Normalize(vmin=clim[0]-.5, vmax=clim[1]+.5)
+        norm = plt.Normalize(vmin=clim[0], vmax=clim[1])
         color_map = {int(cid): cmap(norm(cid)) for cid in class_id}
         # name + id, e.g. "Sand (2)"
         label_map = {int(cid): f'{nm} ({cid})' if nm != str(cid) else nm
@@ -5287,7 +5277,7 @@ def post_to_voronoi_columns(f_post_h5, ii=None, im=1, key=None, r_max=150, iz_st
         raise ValueError(f'post_to_voronoi_columns: /M{im}/{key} has more than one value per layer '
                          f'(shape {M.shape}) and cannot be shown')
     with h5py.File(f_prior_h5, 'r') as f:
-        z = np.asarray(f[f'/M{im}'].attrs['x']).flatten().astype(float)
+        z = _model_depth(f, f'/M{im}')
         is_discrete = bool(f[f'/M{im}'].attrs.get('is_discrete', 0))
     with h5py.File(f_data_h5, 'r') as f:
         X = f['/UTMX'][:].flatten().astype(float)
@@ -5348,7 +5338,10 @@ def post_to_voronoi_columns(f_post_h5, ii=None, im=1, key=None, r_max=150, iz_st
         raise ValueError(f'post_to_voronoi_columns: log=True, but /M{im}/{key} has values <= 0')
 
     # Colour scale: the prior's for statistics in model units, else the value range
-    if key in ('Std', 'LogStd', 'Entropy', 'KL'):
+    if key == 'KL':
+        clim = _kl_clim(M)
+        cmap = get_colormap_and_limits('entropy')[0]
+    elif key in ('Std', 'LogStd', 'Entropy'):
         clim = [float(np.min(v)), float(np.max(v))]
         cmap = 'gray_r' if key == 'Entropy' else 'viridis'
     else:
