@@ -484,6 +484,8 @@ The file-level attributes of POST.h5 record the inputs of the run:
      - Temperature settings, one value per entry of ``id_use`` (a scalar input is repeated).
    * - ``per_type_T``
      - 1 if each data type was tempered with its own temperature, 0 if one common temperature was used.
+   * - ``backend``, ``device``
+     - Rejection sampling backend (``numpy`` or ``jax``) and device (``cpu`` or ``gpu``) used.
    * - ``shared_prior``, ``f5_prior_files``
      - Written by :func:`integrate.integrate_io.merge_posterior`: 1 if the merged files used the same prior, and the prior files.
    * - ``height_edges``, ``im_height``, ``id_height``, ``id_em``, ``f5_prior_data_bin``, ``f5_post_bin``

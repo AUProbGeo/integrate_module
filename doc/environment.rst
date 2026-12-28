@@ -14,14 +14,14 @@ all of them:
 All variables are optional. They are read when the function is called, so
 they can be set from the shell before starting Python::
 
-    export REJECTION_BACKEND=jax
+    export EM_FORWARD_DEVICE=cuda
     export INTEGRATE_H5_FLOAT_BITS=16
 
 or at the top of a script (best before ``import integrate``, which is required
 for the JAX variables)::
 
     import os
-    os.environ["REJECTION_BACKEND"] = "jax"
+    os.environ["EM_FORWARD_DEVICE"] = "cuda"
     os.environ["INTEGRATE_H5_FLOAT_BITS"] = "16"
 
     import integrate as ig
@@ -101,10 +101,11 @@ See :doc:`rejection` and the GPU section of :doc:`install`.
      - Values
      - Effect
    * - ``REJECTION_BACKEND``
-     - ``numpy`` (default), ``jax``
+     - ``auto`` (default), ``numpy``, ``jax``
      - Backend used by ``integrate_rejection()`` and the
        ``integrate_rejection`` CLI when ``backend`` / ``--backend`` is not
-       given.
+       given. ``auto`` uses JAX on the GPU when that is faster, else NumPy
+       (see :doc:`rejection`).
    * - ``JAX_PLATFORMS``
      - ``cuda``, ``cpu``
      - Standard JAX variable. Forces JAX onto the GPU or CPU; if unset, JAX
@@ -128,7 +129,10 @@ A full GPU setup::
 
     export EM_FORWARD_METHOD=anemone
     export EM_FORWARD_DEVICE=cuda
-    export REJECTION_BACKEND=jax
+
+``REJECTION_BACKEND`` is best left unset: the GPU is then used for rejection
+sampling when it is faster. ``REJECTION_BACKEND=jax`` forces JAX in all cases,
+also for multinomial and full-covariance data, where it is slower than NumPy.
 
 
 Natural-language queries (LLM)

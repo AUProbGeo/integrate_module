@@ -58,7 +58,7 @@ check that the observed data fall inside the prior data cloud:
 =======================
 
 Run localized rejection sampling (see :doc:`rejection` for options such as
-per-data-type ``autoT``/``T_base`` and the ``jax`` backend):
+per-data-type ``autoT``/``T_base``, and for when the GPU is used):
 
 .. code-block:: python
 

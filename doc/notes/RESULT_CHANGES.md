@@ -108,6 +108,9 @@ These calls printed a message, or nothing, and continued. They now raise an exce
 | F16 | GA-AEM prior data have the attributes `id` and `is_log`. |
 | A10, H44 | The lithology prior and the geometry are compressed as other arrays. Coordinates are still stored as float64. |
 | A13 | Benchmarks compute the posterior statistics with the tested number of processors. |
+| - | `integrate_rejection` uses `backend='auto'` by default: JAX if there is a GPU and it suits the data, else NumPy as before. On such a computer the posterior samples differ from before (other random numbers); T and EV are the same. `backend='numpy'` or `REJECTION_BACKEND=numpy` gives the old behaviour. |
+| - | With `backend='jax'`, the result for a given `np.random.seed` no longer depends on whether JAX was imported before. |
+| - | On Linux, the workers of the NumPy backend and GA-AEM are started with 'spawn' instead of 'fork' once JAX is running, since forking could deadlock. |
 | X59 | The default LLM of `query_from_text`, `title_from_json` and `query_test_llm` is `claude-sonnet-5-6` (was 4-6), so a text can be translated to another query. The token limits are higher, since this model always thinks first. |
 
 ## Removed and deprecated

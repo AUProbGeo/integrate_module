@@ -63,6 +63,10 @@ def _ensure_bundled_ptxas():
 
 _ensure_bundled_ptxas()
 
+# Importing jax draws from numpy's global random stream (jax 0.12). Restore it, so
+# that a seed set with np.random.seed gives the same result whether or not jax was
+# imported before.
+_np_random_state = np.random.get_state()
 try:
     import jax
     import jax.numpy as jnp
@@ -79,6 +83,8 @@ try:
     _JAX_AVAILABLE = True
 except ImportError:
     _JAX_AVAILABLE = False
+finally:
+    np.random.set_state(_np_random_state)
 
 
 def _check_jax():

@@ -554,7 +554,7 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
         # 3: Compute the chunks in parallel
         forward_gaaem_chunk_partial = partial(forward_gaaem_chunk, thickness=thickness, stmfiles=stmfiles, file_gex=file_gex, Nhank=Nhank, Nfreq=Nfreq, is_log=is_log, **kwargs)
 
-        # On Windows and macOS, multiprocessing uses 'spawn' which normally
+        # On Windows and macOS (and once JAX is running), multiprocessing uses 'spawn' which normally
         # re-executes the user's __main__ script in every worker process.
         # We prevent this by setting __main__.__spec__ = SimpleNamespace(name='__main__')
         # before creating the Pool.  The spawn bootstrap then calls
@@ -567,7 +567,8 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
         if _spec_patched:
             _main_module.__spec__ = types.SimpleNamespace(name='__main__')
 
-        is_spawn = os.name == 'nt' or (os.name == 'posix' and os.uname().sysname == 'Darwin')
+        from integrate._mp import pool_start_method
+        is_spawn = pool_start_method() == 'spawn'
         try:
             if is_spawn:
                 if os.name == 'nt':
@@ -592,6 +593,9 @@ def prior_data_gaaem(f_prior_h5, file_gex=None, stmfiles=None, N=0, doMakePriorC
                         n_done += D_chunk.shape[0]
                         _report_progress(progress_callback, n_done, n_total,
                                          'computing', 'Forward modeling (%d/%d soundings)' % (n_done, n_total))
+                # let the workers exit normally, so spawned workers clean up their semaphores
+                p.close()
+                p.join()
         finally:
             if _spec_patched:
                 _main_module.__spec__ = None

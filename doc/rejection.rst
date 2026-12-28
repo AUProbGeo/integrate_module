@@ -23,7 +23,7 @@ Running from Python
 
     import integrate as ig
 
-    # Minimal call (numpy backend, autoT=1, nr=1000)
+    # Minimal call (backend chosen automatically, autoT=1, nr=1000)
     f_post_h5 = ig.integrate_rejection('prior.h5', 'data.h5')
 
     # Full options
@@ -37,7 +37,7 @@ Running from Python
         autoT=1,                  # automatic temperature estimation
         Ncpu=4,                   # CPU cores (0 = auto-detect)
         parallel=True,
-        backend='numpy',          # 'numpy' (default) or 'jax'
+        backend='numpy',          # 'auto' (default), 'numpy' or 'jax'
         showInfo=1,
     )
 
@@ -101,20 +101,43 @@ Run ``integrate_rejection --help`` for the complete list of flags (see also
 ``--auto-temp`` is off (Python: ``autoT=1``), ``--nr`` is ``400`` (Python:
 ``1000``), and ``--samples`` is ``1e8`` (Python: ``1e11``).
 
-Backends: ``numpy`` (default) vs. ``jax`` (experimental)
---------------------------------------------------------
+Backends: ``auto`` (default), ``numpy`` and ``jax``
+---------------------------------------------------
 
 Backend precedence is ``backend=`` / ``--backend`` > ``REJECTION_BACKEND`` env
-var (see :doc:`environment`) > ``'numpy'``.
+var (see :doc:`environment`) > ``'auto'``.
 
-* **``numpy`` (default)**: CPU evaluation via NumPy with ``multiprocessing``
-  (``Ncpu``/``Nchunks``). Well-tested and recommended for routine CPU use.
-* **``jax`` (experimental)**: implemented in
-  :mod:`integrate.integrate_rejection_jax`. Runs likelihood evaluation and
-  post-processing (temperature, resampling, evidence, CHI2) on-device in
-  batches (``Nbatch``, auto-sized from free memory up to 64). Requires
-  ``pip install "integrate_module[jax-cuda]"`` for GPU use (CUDA 13); main
-  speedups appear on GPU and/or large ``N``.
+* ``auto`` (default): uses ``jax`` if all of the following hold, else
+  ``numpy``:
+
+  - JAX can use an NVIDIA GPU (needs the ``jax-cuda`` extra),
+  - all data types used are Gaussian with ``d_std`` (no full covariance ``Cd``,
+    no multinomial data),
+  - at least 100000 prior realizations are used,
+  - no option that only ``numpy`` has is set: ``Ncpu``, ``Nchunks``,
+    ``parallel=False`` or ``dtype``.
+
+  If the GPU runs out of memory, a warning is given and ``numpy`` is used.
+* ``numpy``: CPU evaluation via NumPy with ``multiprocessing``
+  (``Ncpu``/``Nchunks``).
+* ``jax``: implemented in :mod:`integrate.integrate_rejection_jax`. Runs
+  likelihood evaluation and post-processing (temperature, resampling,
+  evidence, CHI2) on-device in batches (``Nbatch``, auto-sized from free memory
+  up to 64). GPU use requires ``pip install "integrate_module[jax-cuda]"``
+  (CUDA 13). Without a GPU it is about as fast as ``numpy``. Full-covariance
+  and multinomial likelihoods are computed with NumPy on one core, so for these
+  data ``numpy`` is faster, also when there is a GPU.
+
+``showInfo=1`` prints which backend ``auto`` chose and why. The backend and
+device used are stored in the attributes ``backend`` and ``device`` of
+``POST.h5``.
+
+**Reproducibility:** the temperature and evidence are the same for all backends
+(to single precision). The posterior samples are random draws, and a GPU uses
+another random generator than the CPU, so with the same ``np.random.seed`` they
+differ between computers with and without a GPU. On a GPU they also depend on
+``Nbatch``. Pass ``backend='numpy'`` (and ``Ncpu``) to get the same samples
+everywhere.
 
 **JAX first-run compile time:** JAX JIT-compiles per input shape and caches
 compiled kernels in ``~/.cache/jax_xla_gpu``, so repeated runs with the same

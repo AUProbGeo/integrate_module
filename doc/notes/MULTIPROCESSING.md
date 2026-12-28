@@ -16,7 +16,8 @@ Python's `multiprocessing` module supports three ways to start worker processes:
 | `spawn` | Windows, macOS, Linux | Fresh Python interpreter re-imports everything |
 | `forkserver` | macOS, Linux | Dedicated server process handles forking |
 
-On **Linux**, `fork` is used. Worker processes inherit the parent's full memory
+On **Linux**, `fork` is used, unless JAX is running (see
+[Spawn context choices](#spawn-context-choices)). Worker processes inherit the parent's full memory
 image and immediately execute only the assigned task function — the user's script
 is never re-run.
 
@@ -117,12 +118,25 @@ patch when running as a plain script. When the user runs `python -m mypackage`,
 
 ## Spawn context choices
 
-The three functions that create a pool use explicit contexts rather than the global default:
+The three functions that create a pool use explicit contexts rather than the global default.
+`prior_data_gaaem` and `integrate_posterior_main` get theirs from `pool_start_method()`
+(`integrate/_mp.py`):
+
+| Situation | Start method |
+|-----------|--------------|
+| Windows, macOS | `spawn` |
+| Linux | `fork` |
+| Linux, once JAX is running in the process | `spawn` |
+
+JAX is multithreaded, and forking a multithreaded process can deadlock the workers. With
+`backend='auto'` (the default of `integrate_rejection`) JAX may run without the user choosing
+it, e.g. before a NumPy inversion or a GA-AEM forward run in the same script. Both functions
+close and join the pool, so that spawned workers exit normally and clean up their semaphores.
 
 ### `prior_data_gaaem` (`integrate/gaaem_forward.py`)
 
 ```python
-is_spawn = os.name == 'nt' or (os.name == 'posix' and os.uname().sysname == 'Darwin')
+is_spawn = pool_start_method() == 'spawn'
 if is_spawn:
     if os.name == 'nt':
         Ncpu = min(Ncpu, 60)   # stay below Windows handle limit of ~63
@@ -140,10 +154,7 @@ restriction.
 ### `integrate_posterior_main` (`integrate/integrate_rejection.py`)
 
 ```python
-if os.name == 'nt' or (os.name == 'posix' and os.uname().sysname == 'Darwin'):
-    ctx = multiprocessing.get_context('spawn')
-else:
-    ctx = multiprocessing.get_context('fork')
+ctx = multiprocessing.get_context(pool_start_method())
 ```
 
 Large prior arrays (`D`) are passed to workers via **shared memory**
@@ -152,7 +163,7 @@ array serialization occurs.
 
 ### `forward_simpeg` (`integrate/simpeg_forward.py`)
 
-Fork on Linux and macOS, spawn on Windows.
+Fork on Linux and macOS, spawn on Windows. It does not check whether JAX is running.
 
 ---
 

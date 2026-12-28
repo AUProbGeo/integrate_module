@@ -471,7 +471,7 @@ with open(f_timing, 'a') as f:
     f.write('%s,%s,%d,%d,%d,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%s,%s,%s\n' % (
         time.strftime('%Y-%m-%d %H:%M:%S'), case, N, len(X), len(data_groups),
         os.environ.get('EM_FORWARD_METHOD', 'default'), os.environ.get('EM_FORWARD_DEVICE', 'default'),
-        os.environ.get('REJECTION_BACKEND', 'numpy'),
+        os.environ.get('REJECTION_BACKEND', 'auto'),
         t_prior, t_prior_data, t_inversion, t_total, prior_reused, prior_data_reused, data_type,
         '' if NDATA_min is None else NDATA_min, '' if NOISE_INFLATE is None else '%g' % NOISE_INFLATE,
         '' if OUTLIER_STD is None else '%g' % OUTLIER_STD))

@@ -165,11 +165,12 @@ For more information, see the INTEGRATE documentation.
                        help='Use N best samples for analysis (default: 0)')
 
     parser.add_argument('--backend',
-                       choices=['numpy', 'jax'],
+                       choices=['auto', 'numpy', 'jax'],
                        default=None,
-                       help="Rejection sampling backend: numpy or jax. "
+                       help="Rejection sampling backend: auto (jax if a GPU is available and "
+                            "suits the data, else numpy), numpy or jax. "
                             "If not given, uses the REJECTION_BACKEND "
-                            "environment variable if set, else numpy.")
+                            "environment variable if set, else auto.")
 
     parser.add_argument('--verbose', '-v',
                        action='store_true',
@@ -242,7 +243,7 @@ For more information, see the INTEGRATE documentation.
             print(f"  Backend: {args.backend}")
         else:
             print(f"  Backend: not specified (REJECTION_BACKEND={os.environ.get('REJECTION_BACKEND', 'unset')!r}, "
-                  f"falls back to 'numpy' if unset)")
+                  f"falls back to 'auto' if unset)")
         print("")
     
     try:

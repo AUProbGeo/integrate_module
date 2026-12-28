@@ -21,6 +21,8 @@ import h5py
 import os
 import re
 import time
+import warnings
+import importlib.util
 import multiprocessing
 from multiprocessing import shared_memory
 from threadpoolctl import threadpool_limits
@@ -30,6 +32,76 @@ import logging
 
 # Set up logging
 logger = logging.getLogger(__name__)
+
+# backend='auto': smallest number of prior realizations for which the GPU is used.
+# Below it, starting JAX takes longer than the NumPy sampler needs.
+AUTO_JAX_N_MIN = 100000
+
+
+def _jax_gpu_available():
+    """
+    True if JAX can use an NVIDIA GPU.
+
+    JAX is only imported if its CUDA plugin and an NVIDIA device are found. A
+    CPU-only computer thus never starts JAX, which would rule out forking (see
+    ``integrate._mp``).
+    """
+    platforms = os.environ.get('JAX_PLATFORMS', '').lower()
+    if platforms and not re.search('cuda|gpu', platforms):
+        return False
+    if os.environ.get('CUDA_VISIBLE_DEVICES', '0').strip() in ('', '-1'):
+        return False
+    if not any(importlib.util.find_spec('jax_cuda%d_plugin' % v) for v in (12, 13, 14)):
+        return False
+    if os.name == 'posix' and not any(os.path.exists(d) for d in ('/dev/nvidiactl', '/dev/dxg')):
+        return False   # /dev/dxg: WSL2
+    try:
+        from integrate.integrate_rejection_jax import jax
+        return jax.local_devices()[0].platform == 'gpu'
+    except Exception as e:
+        logger.debug('JAX cannot use the GPU: %s', e)
+        return False
+
+
+def _auto_backend(DATA, N, numpy_options=()):
+    """
+    Choose the rejection sampling backend for backend='auto'.
+
+    Parameters
+    ----------
+    DATA : dict
+        Observed data, from ``load_data``.
+    N : int
+        Number of prior realizations used.
+    numpy_options : sequence of str
+        Names of the options set by the user that only the NumPy backend has.
+
+    Returns
+    -------
+    backend : str
+        'jax' or 'numpy'.
+    reason : str
+        Why, for printing.
+    """
+    if len(numpy_options) > 0:
+        return 'numpy', '%s is set' % ', '.join(numpy_options)
+    if N < AUTO_JAX_N_MIN:
+        return 'numpy', 'fewer than %d prior realizations' % AUTO_JAX_N_MIN
+    for i, noise_model in enumerate(DATA['noise_model']):
+        # evaluated with serial NumPy by the JAX backend
+        if noise_model != 'gaussian':
+            return 'numpy', '%s data' % noise_model
+        if DATA['Cd'][i] is not None or DATA['d_std'][i] is None:
+            return 'numpy', 'data with a full covariance matrix'
+    if not _jax_gpu_available():
+        return 'numpy', 'no GPU available to JAX'
+    return 'jax', 'GPU available'
+
+
+def _is_out_of_memory(e):
+    """True if the exception e is JAX running out of (GPU) memory."""
+    return 'RESOURCE_EXHAUSTED' in str(e) or 'out of memory' in str(e).lower()
+
 
 def integrate_rejection(f_prior_h5='prior.h5', 
                               f_data_h5='DAUGAAD_AVG_inout.h5',
@@ -153,7 +225,12 @@ def integrate_rejection(f_prior_h5='prior.h5',
         Whether to show console TQDM progress bar. If None, auto-detects based on progress_callback.
         Default is None.
     backend : str or None, optional
-        Computation backend to use.  ``'numpy'`` uses the original
+        Computation backend to use.  ``'auto'`` uses ``'jax'`` if JAX can use
+        an NVIDIA GPU, all data types used are Gaussian with ``d_std`` (no full
+        covariance), and at least 100000 prior realizations are used; else
+        ``'numpy'``. ``'numpy'`` is also used if an option only it has is set
+        (``Ncpu``, ``Nchunks``, ``parallel=False`` or ``dtype``), and, with a
+        warning, if the GPU runs out of memory.  ``'numpy'`` uses the original
         NumPy/multiprocessing implementation.  ``'jax'`` uses a JIT-compiled,
         JAX implementation that processes data points in batches; pass
         ``Nbatch=<int>`` (via ``**kwargs``) to set the batch size; if not set,
@@ -162,9 +239,13 @@ def integrate_rejection(f_prior_h5='prior.h5',
         ``jax-cuda`` extra (see the installation guide).
         Default is None, in which case the backend is taken from the
         ``REJECTION_BACKEND`` environment variable if set (e.g.
-        ``os.environ['REJECTION_BACKEND'] = 'jax'``), else ``'numpy'``.
+        ``os.environ['REJECTION_BACKEND'] = 'jax'``), else ``'auto'``.
         Passing ``backend`` explicitly always overrides the environment
-        variable.
+        variable. The backend and device used are written to the attributes
+        ``backend`` and ``device`` of the posterior file. With the same seed,
+        a GPU draws other posterior samples than the CPU; pass
+        ``backend='numpy'`` for the same samples on computers with and
+        without a GPU.
     **kwargs : dict
         Additional keyword arguments including showInfo, updatePostStat, post_dir,
         Nbatch (batch size for backend='jax'; default None = guessed from
@@ -208,11 +289,11 @@ def integrate_rejection(f_prior_h5='prior.h5',
     import integrate as ig
 
     # Resolve backend: explicit argument wins, else REJECTION_BACKEND env
-    # var, else the 'numpy' default.
+    # var, else 'auto' (chosen below, when the data are loaded).
     if backend is None:
-        backend = os.environ.get('REJECTION_BACKEND', 'numpy')
-    if backend not in ('numpy', 'jax'):
-        raise ValueError("Unknown rejection sampling backend %r: use 'numpy' or 'jax' "
+        backend = os.environ.get('REJECTION_BACKEND', 'auto')
+    if backend not in ('auto', 'numpy', 'jax'):
+        raise ValueError("Unknown rejection sampling backend %r: use 'auto', 'numpy' or 'jax' "
                          "(argument backend, or environment variable REJECTION_BACKEND)" % (backend,))
 
     # get optional arguments
@@ -230,7 +311,12 @@ def integrate_rejection(f_prior_h5='prior.h5',
     normalize_likelihood = kwargs.get('normalize_likelihood', True)
     # Precision of the numpy likelihood computation (same threading as above).
     dtype = np.dtype(kwargs.get('dtype', 'float64'))
-    
+    # Options set by the user that only the numpy backend has (for backend='auto')
+    numpy_options = [name for name, is_set in (('Ncpu', Ncpu > 0),
+                                               ('Nchunks', Nchunks > 0),
+                                               ('parallel=False', not parallel),
+                                               ('dtype', 'dtype' in kwargs)) if is_set]
+
     # Setup progress callback functionality
     if console_progress is None:
         # Auto-detect: disable console if callback provided
@@ -360,6 +446,12 @@ def integrate_rejection(f_prior_h5='prior.h5',
     if N_use>N:
         N_use = N
 
+    auto_backend = backend == 'auto'
+    if auto_backend:
+        backend, reason = _auto_backend(DATA, N, numpy_options)
+        if showInfo>0:
+            print("backend='auto': using '%s' (%s)" % (backend, reason))
+
     # Get number of data points from, f_data_h5
     Ndp = DATA['d_obs'][0].shape[0]
     
@@ -410,6 +502,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
     # Depending in whether parallel processing is used or not,
     # two function are implemented to perform the inversion directly on the loaded data.
     # A third option, backend='jax', uses JAX for likelihood computation.
+    device = 'cpu'
 
     def store(ip_range, i_use, T, EV, CHI2, N_UNIQUE, per_type):
         ip = np.asarray(ip_range, dtype=np.int64)
@@ -425,28 +518,39 @@ def integrate_rejection(f_prior_h5='prior.h5',
     if backend == 'jax':
         from integrate.integrate_rejection_jax import integrate_rejection_range_jax
         Nbatch = kwargs.pop('Nbatch', None)
-        i_use, T, EV, CHI2, N_UNIQUE, ip_range, per_type = integrate_rejection_range_jax(
-            D=D,
-            DATA=DATA,
-            idx=idx,
-            N_use=N_use,
-            id_use=id_use,
-            ip_range=ip_range,
-            autoT=autoT,
-            T_base=T_base,
-            nr=nr,
-            use_N_best=use_N_best,
-            T_N_above=_T_N_above,
-            T_P_acc_level=_T_P_acc_level,
-            progress_callback=update_progress if progress_callback else None,
-            console_progress=console_progress,
-            Nbatch=Nbatch,
-            return_per_type=True,
-            **kwargs,
-        )
-        store(ip_range, i_use, T, EV, CHI2, N_UNIQUE, per_type)
+        random_state = np.random.get_state()
+        try:
+            i_use, T, EV, CHI2, N_UNIQUE, ip_range, per_type = integrate_rejection_range_jax(
+                D=D,
+                DATA=DATA,
+                idx=idx,
+                N_use=N_use,
+                id_use=id_use,
+                ip_range=ip_range,
+                autoT=autoT,
+                T_base=T_base,
+                nr=nr,
+                use_N_best=use_N_best,
+                T_N_above=_T_N_above,
+                T_P_acc_level=_T_P_acc_level,
+                progress_callback=update_progress if progress_callback else None,
+                console_progress=console_progress,
+                Nbatch=Nbatch,
+                return_per_type=True,
+                **kwargs,
+            )
+            import jax
+            device = jax.local_devices()[0].platform
+            store(ip_range, i_use, T, EV, CHI2, N_UNIQUE, per_type)
+        except Exception as e:
+            if not (auto_backend and _is_out_of_memory(e)):
+                raise
+            warnings.warn("The GPU ran out of memory: using backend='numpy'. To use the GPU, free its "
+                          "memory, or pass backend='jax' and a small Nbatch.", RuntimeWarning, stacklevel=2)
+            np.random.set_state(random_state)   # as if numpy was chosen from the start
+            backend = 'numpy'
 
-    elif parallel:
+    if backend == 'numpy' and parallel:
         # Split the ip_range into Nchunks
         if Nchunks==0:
             if parallel:
@@ -491,7 +595,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
         CHI2_comb_all = per_type['CHI2_comb']
 
 
-    else:
+    elif backend == 'numpy':
 
             i_use, T, EV, CHI2, N_UNIQUE, ip_range, per_type = integrate_rejection_range(D=D,
                                         DATA = DATA,
@@ -524,7 +628,7 @@ def integrate_rejection(f_prior_h5='prior.h5',
     t_per_sounding = t_elapsed / Ndp_invert
     if (showInfo>-1):
         print('integrate_rejection: Time=%5.1fs/%d soundings, %4.1fms/sounding, %3.1fit/s. ' % (t_elapsed,Ndp_invert,t_per_sounding*1000,Ndp_invert/t_elapsed), end='')
-        print('T_av=%3.1f, EV_av=%3.1f' % (np.nanmean(T_all), np.nanmean(EV_all)))
+        print('T_av=%3.1f, EV_av=%3.1f, backend=%s (%s)' % (np.nanmean(T_all), np.nanmean(EV_all), backend, device))
         if per_type_T:
             T_av_types = [np.nanmean(c) if np.any(~np.isnan(c)) else np.nan for c in T_types_all.T]
             print('  T_av per data type: %s' % ', '.join(
@@ -551,6 +655,8 @@ def integrate_rejection(f_prior_h5='prior.h5',
         f_post.attrs['autoT'] = autoT_arr
         f_post.attrs['T_base'] = T_base_arr
         f_post.attrs['per_type_T'] = int(per_type_T)
+        f_post.attrs['backend'] = backend
+        f_post.attrs['device'] = device
     
     # Update progress - saving results
     if progress_callback:
@@ -1772,12 +1878,8 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
 
     shared_memory_refs, shm_objects = create_shared_memory(D)
 
-    # Use spawn on Windows and macOS (required for correctness);
-    # fork on Linux for performance
-    if os.name == 'nt' or (os.name == 'posix' and os.uname().sysname == 'Darwin'):
-        ctx = multiprocessing.get_context('spawn')
-    else:
-        ctx = multiprocessing.get_context('fork')
+    from integrate._mp import pool_start_method
+    ctx = multiprocessing.get_context(pool_start_method())
 
     # Prevent spawned workers from re-executing the user's __main__ script.
     # See prior_data_gaaem for a full explanation of this mechanism.
@@ -1815,6 +1917,10 @@ def integrate_posterior_main(ip_chunks, D, DATA, idx, N_use, id_use, autoT, T_ba
                     progress_callback(done_dp, total_dp,
                                       {'phase': 'sampling',
                                        'status': 'Rejection sampling (%d/%d data points)' % (done_dp, total_dp)})
+            # Let the workers exit normally: leaving 'with' kills them, and spawned
+            # workers then leave semaphores behind (a warning when Python exits)
+            p.close()
+            p.join()
     finally:
         # Always clean up shared memory
         if shm_objects:

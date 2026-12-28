@@ -118,9 +118,9 @@ Two stages of the workflow can run on a GPU, selected independently:
 
       uv pip install "integrate_module[jax-cuda]"
 
-  See :doc:`rejection` for details on the JAX backend, compile times, and ``XLA_FLAGS``.
+  It is then used automatically when it suits the data (``backend='auto'``, the default). See :doc:`rejection` for details on the JAX backend, compile times, and ``XLA_FLAGS``.
 
-To enable GPU defaults for a whole session without passing ``method=``, ``device=``, and ``backend=`` to every call, set ``EM_FORWARD_METHOD``, ``EM_FORWARD_DEVICE``, and ``REJECTION_BACKEND`` (see :doc:`environment`). Pass ``showInfo=1`` to ``prior_data_em()`` to confirm which method and device were selected.
+To select the GPU for forward modelling for a whole session without passing ``method=`` and ``device=`` to every call, set ``EM_FORWARD_METHOD`` and ``EM_FORWARD_DEVICE`` (see :doc:`environment`). Rejection sampling needs no setting. Pass ``showInfo=1`` to ``prior_data_em()`` and ``integrate_rejection()`` to confirm which method, backend and device were selected.
 
 See :doc:`forward model run times <auto_examples/45_forward/integrate_forward_backends_runtime>` and :doc:`timing benchmark <auto_examples/90_other/integrate_timing_example>` in the gallery.
 
