@@ -58,12 +58,10 @@ drawn for each sounding. Use ``seed`` for a reproducible draw, or
     ig.plot_profile(f_post_h5, i1=1, i2=2000, im=1, panels=['realization'], seed=1)
     ig.plot_profile(f_post_h5, i1=1, i2=2000, im=1, panels=['realization'], seed=1, plot_prior=True)
 
-To plot one specific realization, use ``i_realization``: column
-``i_realization`` of the index dataset is then used for all soundings.
-``i_use_key`` selects the index dataset. The default is ``'i_use'`` (the 1D
-posterior realizations, independent from sounding to sounding). Any other
-dataset in POST.h5 with the same format ``[Np, Nr]`` can be used in the same
-way, e.g. ``'i_use_3d'`` holding 3D realizations.
+To plot one specific realization across all soundings, pass ``i_realization``
+(column index of ``/i_use``). Pass ``i_use_key='i_use_3d'`` to read from
+another ``[Np, Nr]`` index dataset in ``POST.h5`` instead of ``/i_use`` (see
+:doc:`format`).
 
 .. code-block:: python
 

@@ -2,8 +2,8 @@
 Workflows
 =========
 
-An INTEGRATE inversion has five stages. Each stage reads and writes HDF5 files
-(layout in :doc:`format`).
+An INTEGRATE inversion has five stages ([HANSEN2027]_). Each stage reads and
+writes HDF5 files (layout in :doc:`format`).
 
 1. **Prior models** (``/M1``, ``/M2``, ...): generate realizations with
    ``prior_model_layered``, ``prior_model_smooth``, ``prior_model_blocky`` or

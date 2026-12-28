@@ -8,49 +8,49 @@ Overview
 
 The first step of an INTEGRATE inversion is a sample of the prior: ``N``
 realizations of the model parameters, written to a prior HDF5 file (layout in
-:doc:`format`). INTEGRATE has four generators for 1D resistivity priors:
+:doc:`format`; see also [MADSEN2023]_). INTEGRATE provides five built-in 1D prior generators:
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 26 26 26
+   :widths: 24 24 24 28
 
    * - Generator
      - Layer interfaces
      - Number of layers
-     - Resistivity
+     - Parameterization
    * - :func:`~integrate.integrate.prior_model_layered`
      - random depths
-     - uniform or chi-squared distributed
-     - independent per layer
+     - uniform or chi-squared
+     - independent resistivity per layer
    * - :func:`~integrate.integrate.prior_model_smooth`
      - fixed, thickening with depth
      - fixed (``nlayers``)
-     - correlated with depth (L2 / Smooth)
+     - depth-correlated resistivity (L2 / Smooth)
    * - :func:`~integrate.integrate.prior_model_blocky`
      - fixed, thickening with depth
      - fixed (``nlayers``)
-     - random walk with Laplace steps (L1 / Blocky)
+     - Laplace random-walk resistivity (L1 / Blocky)
    * - :func:`~integrate.integrate.prior_model_sharp`
      - random depths
      - Poisson distributed
-     - independent per layer (MGS / Sharp)
+     - independent resistivity per layer (MGS / Sharp)
+   * - :func:`~integrate.integrate_prior_lithology.prior_model_layered_lithology`
+     - random depths (stratigraphic units)
+     - uniform per unit
+     - lithology + log-normal resistivity (via GeoPrior1D)
 
 ``prior_model_smooth``, ``prior_model_blocky`` and ``prior_model_sharp`` give
-sample ensembles that resemble the Smooth, Blocky and Sharp model types of the
-Aarhus Workbench. ``prior_model_blocky`` and ``prior_model_sharp`` are
-``prior_model_smooth`` with ``regularization='L1'`` and ``regularization='MGS'``.
+sample ensembles resembling the Smooth, Blocky and Sharp model types of the
+Aarhus Workbench (``blocky`` and ``sharp`` call ``prior_model_smooth`` with
+``regularization='L1'`` and ``'MGS'``).
 
-A fifth generator, :func:`~integrate.integrate_prior_lithology.prior_model_layered_lithology`,
-builds the prior from lithologies instead (see
-`prior_model_layered_lithology -- lithological layers`_ below).
-
-Each generator returns the path of the prior file it wrote. Set the path with
-``f_prior_h5=...``. Otherwise a name is made from the parameters.
+Each generator returns the path of the prior file it wrote (set with
+``f_prior_h5=...``, or auto-generated from parameters).
 
 Output
 ------
 
-All four generators write the same three model parameters:
+The four resistivity generators write the same three model parameters:
 
 * ``/M1`` -- ``Resistivity``: each realization on a regular depth grid
   ``z = 0, dz, ..., z_max``. This is the parameter that
@@ -203,18 +203,13 @@ three standard deviations of log10(resistivity):
      - 5
      - 100
 
-The sand and clay till values are from the Danish resistivity atlas
-[BARFOD2016]_. ``'barfod2016'`` uses the medians and interquartile ranges of
-one 10 x 10 km cell (Fig. 8b), with F = 10^(3 IQR / 1.349). The regional
-variants use the geometric centre of the regional ranges of the cell medians
-(W/N Jutland, E Jutland, and Funen/Zealand) and keep the factors of Fig. 8b.
-Chalk is from [GEUS2006]_: Danian limestone 100-200 Ohm-m, and writing chalk
-with fresh pore water around 60 Ohm-m. The Paleogene clay value is the one in
-the GeoPrior1D example ``daugaard_standard.xlsx``. List the relations with
-``ig.lithology_resistivity_models()``, or give your own as a dict, e.g.
-``res_model={'clay_till': (40, 3)}``. The optional key ``'base'`` names the
-relation the dict modifies (default ``'barfod2016'``), e.g.
-``res_model={'base': 'barfod2016_east_jutland', 'meltwater_sand': (150, 10)}``.
+Sand and clay till values come from the Danish resistivity atlas [BARFOD2016]_
+(Fig. 8b medians/IQR for ``'barfod2016'``, regional geometric centres for the
+regional variants), chalk from [GEUS2006]_, and Paleogene clay from GeoPrior1D's
+``daugaard_standard.xlsx``. List built-in relations with
+``ig.lithology_resistivity_models()``, or customize via a dict — e.g.
+``res_model={'base': 'barfod2016_east_jutland', 'meltwater_sand': (150, 10)}``
+(``'base'`` defaults to ``'barfod2016'``).
 
 .. code-block:: python
 

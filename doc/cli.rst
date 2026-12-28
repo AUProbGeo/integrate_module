@@ -6,8 +6,9 @@ INTEGRATE installs three commands. Run any of them with ``--help`` for the full 
 integrate_rejection
 -------------------
 
-Run rejection sampling from the command line. See :doc:`rejection` for the options
-and backends.
+Run rejection sampling from the command line. Run
+``integrate_rejection --help`` for all flags, and see :doc:`rejection` for
+backends, per-data-type temperatures, and CLI-vs-Python default differences.
 
 ::
 
@@ -36,8 +37,9 @@ Benchmark the INTEGRATE workflow, or plot saved benchmark results.
     integrate_timing plot timing_results.npz
 
 - ``time SIZE`` runs the benchmark for ``small``, ``medium`` or ``large``.
-  Options include ``--backend numpy|jax``, ``--forward ga-aem|anemone|simpeg``,
-  ``--device``, ``--Ncpu`` and ``--N``.
+  Options include ``--backend numpy|jax`` (default ``numpy``),
+  ``--forward ga-aem|anemone|simpeg`` (default ``ga-aem``), ``--device``,
+  ``--Ncpu`` and ``--N``.
 - ``plot FILE`` plots the results in an ``.npz`` file. ``--all`` plots everything,
   ``--no-summary`` skips the summary.
 

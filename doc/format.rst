@@ -2,7 +2,7 @@
 Data format
 =============
 
-The HDF5_ file format is used as a container for all data in INTEGRATE. 
+The HDF5_ file format is used as a container for all data in INTEGRATE [HANSEN2027]_. 
 Each HDF5 file can contain multiple data sets (typically arranged in matrix format) with associated attributes that describe the data. `HDF View`_ is useful to inspect the content of HDF5 files.
 
 .. _HDF View: https://www.hdfgroup.org/downloads/hdfview/
@@ -40,13 +40,9 @@ To compare observed data with a different prior dataset, set the ``/D1/id_prior`
 For example, setting ``/D1/id_prior=2`` will compare observed ``/D1`` with prior ``/D2``.
 
 .. note::
-   When ``save_data_multinomial()`` is called without an explicit ``id=``, it
-   auto-assigns the next free ``/D{id}`` slot by scanning ids 1 through 99. A
-   DATA.h5 file can therefore currently hold at most 99 auto-numbered
-   ``/D{id}`` datasets — once ``/D1``-``/D99`` all exist, further calls
-   without an explicit ``id=`` will silently overwrite ``/D99`` instead of
-   creating a new dataset. If you need more than 99 data types in one file,
-   pass an explicit ``id=`` (e.g. ``id=100``), which has no such limit.
+   Without an explicit ``id=``, ``save_data_multinomial()`` auto-assigns the
+   next free slot in ``/D1``–``/D99`` (overwriting ``/D99`` if all 99 exist).
+   Pass an explicit ``id=`` (e.g. ``id=100``) if you need more than 99 data types.
 
 
 Dimensions used in the tables below:
@@ -118,30 +114,16 @@ If none of them are set, axes are labelled with the name of the group: ``M1`` fo
      -
      -
      - The prior dataset ID to compare against. Observed data in /D1 will be compared with prior data in /D{id_prior} during inversion. If not set, defaults to the same ID as the observed data (D1→D1, D2→D2, etc.)
-   * - /D1/name
+   * - /D1/name, /D1/label, /D1/unit
      - [string]
      - *
      -
-     - Optional name of this dataset (e.g. ``'dBdT'``), used in titles (e.g. ``"D1: dBdT"``).
-       See :ref:`name, label and unit <name_label_unit>`.
-   * - /D1/label
-     - [string]
-     - *
-     -
-     - Optional axis/colorbar label of the data (e.g. ``'dB/dt'``). Defaults to ``name``.
-       Used by :func:`integrate.integrate_plot.plot_data`, :func:`integrate.integrate_plot.plot_data_prior` and
-       :func:`integrate.integrate_plot.plot_data_prior_post`.
-   * - /D1/unit
-     - [string]
-     - *
-     -
-     - Optional unit of the data (e.g. ``'V/Am^4'``). Axes are labelled ``"LABEL (UNIT)"``,
-       or ``"LABEL"`` if no unit is set.
+     - Optional title, axis/colorbar label, and unit (see :ref:`name, label and unit <name_label_unit>`).
    * - /D1/i_use
-     - [NP,1] int [0/1]
+     - [Np,1] int [0/1]
      - 
      - 
-     - Determines whether a data point should be used or not. All data are used by default
+     - Determines whether a data point should be used or not. All data are used by default.
 
 The format of the observed data, and the associate uncertainty, depends on the type of data, and the choice of noise model.
 
@@ -162,11 +144,6 @@ For continuous data and the multivariate Gaussian noise model can be chosen by s
      - Attribute
      - Mandatory
      - Description
-   * - /D1/noise_model
-     - [string]='gaussian'
-     - *
-     - *
-     - A string describing the noise model used for the data. Here ``'gaussian'`` to represent a multivariate Gaussian noise model.
    * - /D1/d_obs
      - [Np,Nd1]
      - 
@@ -194,19 +171,14 @@ For continuous data and the multivariate Gaussian noise model can be chosen by s
      - 0-indexed gate numbers used for the high moment (written by ``xyz_to_h5``).
    * - /D1 attribute ``gex``
      - string
-     - 
+     - *
      - 
      - Path of the GEX system file that was used to read the data.
    * - /D1 attribute ``is_log``
      - [0/1]
-     - 
+     - *
      - 
      - 1 if ``d_obs`` holds log10 values. Information only.
-   * - --
-     - 
-     - 
-     - 
-     - 
 
 """""""""""""""""""""""""""""""""
 Multinomial noise - discrete data
@@ -223,21 +195,11 @@ For discrete data the multinomial distribution can be used as likelihood by sett
      - Attribute
      - Mandatory
      - Description
-   * - /D2/noise_model
-     - [string]='multinomial'
-     - *
-     - *
-     - The multinomial distribution is used as likelihood model for the data.
    * - /D2/d_obs
      - [Np,Nclass,Nm]
      - 
      - *
-     - Observed data (class probabilities)
-   * - /D2/i_use
-     - [Np,1]
-     - 
-     - 
-     - Binary indicator of whether a data point should be used or not
+     - Observed data (class probabilities; e.g. borehole intervals)
 
 
 
@@ -275,21 +237,11 @@ PRIOR.h5 contains ``N`` realizations of a prior model (represented as potentiall
      - *
      - *
      - Array of values describing each value in M1 (e.g. depth to top of layer)
-   * - /M1/name
+   * - /M1/name, /M1/label, /M1/unit
      - [string]
      - *
      - 
-     - Name of model parameter /M1, used in titles
-   * - /M1/label
-     - [string]
-     - *
-     - 
-     - Axis/colorbar label of /M1 (default: ``name``)
-   * - /M1/unit
-     - [string]
-     - *
-     - 
-     - Unit of /M1 (e.g. ``'ohm-m'``). Axes are labelled ``"LABEL (UNIT)"``, or ``"LABEL"`` if no unit is set.
+     - Optional title, axis/colorbar label, and unit (see :ref:`name, label and unit <name_label_unit>`).
    * - /M1/is_discrete
      - [nm]
      - *
@@ -415,14 +367,8 @@ how the data were computed as attributes of each ``/D<id>`` dataset:
      - Hankel and frequency sampling of the GA-AEM run.
 
 Identity data written by :func:`integrate.integrate.prior_data_identity` have
-no ``method`` attribute. Their ``/D<id>`` carries ``f5_forward='none'`` and
+no ``method`` attribute; their ``/D<id>`` carries ``f5_forward='none'`` and
 ``with_noise=0`` instead.
-
-.. note::
-
-   The ``method`` values ``'tdem'`` and ``'log'`` that appeared in earlier
-   versions of this page do not exist. The forward model is selected by the
-   ``method=`` keyword of ``prior_data_em``, not read from a FORWARD.h5 file.
 
 
 POST.h5
@@ -626,92 +572,39 @@ Written for each discrete model parameter ``/Mx`` (``is_discrete=1``) by
 Compression and precision in HDF5 files
 =======================================
 
-All HDF5 files written by INTEGRATE (PRIOR, PRIOR_DATA, POST and DATA) are
-stored the same way, decided in one place (``ig.write_hdf5_dataset``):
+All standard HDF5 writers in INTEGRATE (PRIOR, PRIOR_DATA, POST, and DATA)
+route through ``ig.write_hdf5_dataset`` with these defaults:
 
-- **Compression**: ``gzip`` level 1 by default.
-- **Floating point precision**: at most 32 bit (float32) by default. Arrays are
-  never upcast, and wide integer arrays (e.g. ``i_use``) are stored as int32
-  when the values fit (lossless).
-- **Kept at full precision**: map coordinates (``UTMX``, ``UTMY``,
-  ``ELEVATION``, ``LINE``) and the per-sounding POST diagnostics (``T``,
-  ``EV``, ``CHI2``, ...). The precision of DATA files is never reduced.
+- **Compression**: ``gzip`` level 1 (also ``'lzf'`` or ``False``).
+- **Floating point precision**: at most 32-bit (``float32``). Arrays are never
+  upcast, and wide integer arrays (e.g. ``i_use``) are stored as ``int32`` when
+  values fit. ``float_bits=16`` (~3 significant digits) is applied only when all
+  values fit in float16 (``|x| <= 65504``, nonzero ``|x| >= 6.1e-5``); other
+  arrays (e.g. linear EM data) fall back to ``float32`` with a warning.
+- **Full precision kept**: coordinates (``UTMX``, ``UTMY``, ``ELEVATION``,
+  ``LINE``), POST diagnostics (``T``, ``EV``, ``CHI2``, ...), and DATA files.
 
-Each setting is taken from, in order of precedence:
+Settings follow standard precedence: per-call kwargs (``compression``,
+``compression_opts``, ``float_bits``) > environment variables
+(``INTEGRATE_H5_COMPRESSION``, ``INTEGRATE_H5_COMPRESSION_OPTS``,
+``INTEGRATE_H5_FLOAT_BITS``; see :doc:`environment`) > module defaults.
+Inspect active settings with ``ig.get_hdf5_settings()``.
 
-1. the argument of the function call (``compression``, ``compression_opts``,
-   ``float_bits``),
-2. an environment variable,
-3. the module default in ``integrate_io.py``.
-
-""""""""""""""""""""""""""""""
-Environment variables
-""""""""""""""""""""""""""""""
-
-``INTEGRATE_H5_COMPRESSION`` (``gzip``, ``lzf``, ``none``),
-``INTEGRATE_H5_COMPRESSION_OPTS`` (gzip level ``0``-``9``) and
-``INTEGRATE_H5_FLOAT_BITS`` (``16``, ``32``, ``64``) change how all files are
-written, without changing any code. They are listed with all other
-environment variables in :doc:`environment`.
-
-For example, in a shell::
-
-    export INTEGRATE_H5_COMPRESSION_OPTS=9   # strongest gzip
-    export INTEGRATE_H5_FLOAT_BITS=16        # half precision where possible
-
-or in Python, before writing files::
-
-    import os
-    os.environ['INTEGRATE_H5_FLOAT_BITS'] = '16'
-
-    ig.get_hdf5_settings()   # ('gzip', 1, 16): the settings now in effect
-
-``float_bits=16`` (about 3 significant digits) is only used for arrays whose
-values all fit in float16 (``|x| <= 65504``, nonzero ``|x| >= 6.1e-5``), such as
-resistivities and log10 data. Other arrays, such as EM data in linear units
-(1e-12 V/Am^4), are stored as float32, with a warning.
-
-"""""""""""""""""""""""""""
-Per-call configuration
-"""""""""""""""""""""""""""
-
-Example usage::
+::
 
     import integrate as ig
 
-    # Default (gzip level 1, float32)
-    ig.prior_model_layered(N=50000)
-
-    # Stronger compression and half precision
     ig.prior_model_layered(N=50000, compression_opts=9, float_bits=16)
-
-    # Fast LZF compression, or no compression for temporary files
     ig.prior_model_layered(N=50000, compression='lzf')
-    ig.prior_model_layered(N=50000, compression=False)
-
-    # Same parameters for the other writers
-    ig.save_prior_data(f_prior_h5, D, compression_opts=4)
     ig.save_data_gaussian(D_obs, compression='gzip', compression_opts=9)
 
-""""""""""""""""""""""""""""""""""""
-Compressing existing files
-""""""""""""""""""""""""""""""""""""
-
-``ig.hdf5_compress`` rewrites an existing PRIOR, PRIOR_DATA, POST or DATA file
-(the type is detected with ``ig.hdf5_file_type``) with the settings above.
-Use it on files written by older versions or other tools, or to compress
-more strongly::
-
-    ig.hdf5_compress('PRIOR_DATA.h5')                     # in place, defaults
+    # Rewrite/recompress an existing file in place or to a new path
+    ig.hdf5_compress('PRIOR_DATA.h5')
     ig.hdf5_compress('PRIOR_DATA.h5', 'PRIOR_DATA_small.h5',
                      compression_opts=9, float_bits=16)
 
-""""""""""""""""""""""""""""""""""""
-Compression performance
-""""""""""""""""""""""""""""""""""""
-
-A PRIOR_DATA file with N=2,000,000 realizations (``M1``, ``M2``: 90 values,
-``D1``: 40 values), originally stored as uncompressed float64 (3520 MB):
+Example sizes for a ``PRIOR_DATA`` file with N=2,000,000 realizations
+(``M1``/``M2``: 90 values, ``D1``: 40 values; uncompressed float64 = 3520 MB):
 
 +-------------------------------------------+-----------+------------+-------------+
 | Setting                                   | File size | Write time | Read D1+M1  |
@@ -725,22 +618,8 @@ A PRIOR_DATA file with N=2,000,000 realizations (``M1``, ``M2``: 90 values,
 | ``compression_opts=9, float_bits=16``     | 573 MB    | 190 s      | 2.9 s       |
 +-------------------------------------------+-----------+------------+-------------+
 
-The read time of the uncompressed file is from the operating system's file
-cache. gzip level 9 is much slower to write and only slightly smaller than
-level 1; most of the reduction comes from float32 and gzip level 1.
-
-"""""""""""""""""""""""""""""""""
-Functions using these settings
-"""""""""""""""""""""""""""""""""
-
-- ``save_prior_model()``, ``save_prior_data()``: model and forward data arrays
-- ``prior_data_gaaem()``, ``prior_data_anemone()``, ``prior_data_simpeg()``,
-  ``prior_data_identity()``: forward data, through ``save_prior_data()``
-- ``prior_model_layered()`` and the other prior generators, through ``save_prior_model()``
-- ``copy_hdf5_file()``, ``copy_prior()``, ``merge_prior()``
-- ``integrate_rejection()``, ``integrate_posterior_stats()``, ``merge_posterior()``: POST files
-- ``save_data_gaussian()``, ``save_data_multinomial()``: DATA files (compression only)
-- ``hdf5_compress()``: existing files
+Most of the size reduction comes from ``float32`` + ``gzip`` level 1; level 9
+is much slower to write for only a modest size saving.
 
 
 

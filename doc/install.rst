@@ -2,36 +2,24 @@
 Installation
 ============
 
-INTEGRATE Python Module
-========================
-
-This repository contains the INTEGRATE Python module for localized probabilistic data integration in geophysics.
-
-Assuming you already have Python 3.11 or newer installed, and
-`uv <https://github.com/astral-sh/uv>`_ (recommended) or pip:
+INTEGRATE requires Python 3.11 or newer. With `uv <https://github.com/astral-sh/uv>`_ (recommended) or ``pip``:
 
 ::
 
     uv pip install integrate_module
     # or: pip install integrate_module
 
-Then replace anemone by its GitHub version, see `anemone: use the GitHub version`_.
+Then replace ``anemone-core`` with its GitHub version (see `anemone: use the GitHub version`_).
 
-On Windows, this will also install the Python wrapper for GA-AEM (1D EM forward modeling - GPL v2 code): `ga-aem-forward-win <https://pypi.org/project/ga-aem-forward-win/>`_.
-
-GA-AEM is optional: the default EM forward backend is anemone, which is installed with
-INTEGRATE. To use GA-AEM on Linux/macOS, install it manually, see `GA-AEM`_.
+JAX, SimPEG and anemone are core dependencies installed by default. ``anemone`` [anemone]_ (`anemone-core <https://pypi.org/project/anemone-core/>`_) is the default EM forward backend. GA-AEM is optional; on Windows, `ga-aem-forward-win <https://pypi.org/project/ga-aem-forward-win/>`_ (GPL v2) is installed automatically, while Linux/macOS users can compile it manually (see `GA-AEM`_).
 
 Optional extras
 ===============
 
-- ``integrate_module[jax-cuda]``: JAX with CUDA 13 support, for GPU rejection sampling (see :doc:`rejection`),
-  e.g. ``uv pip install "integrate_module[jax-cuda]"``, or ``uv sync --extra jax-cuda`` from source.
-  ``uv sync`` removes the packages of extras that are not listed, so list all extras you use, or add
-  ``--inexact`` to keep what is installed.
+- ``integrate_module[jax-cuda]``: JAX with CUDA 13 support for GPU rejection sampling (see :doc:`rejection`).
 - ``integrate_module[ml]``, ``[examples]``, ``[dev]``, ``[docs]``: optional tooling; see ``pyproject.toml``.
 
-JAX, SimPEG and anemone are core dependencies and are installed by default. anemone (PyPI package `anemone-core <https://pypi.org/project/anemone-core/>`_, source on `GitHub <https://github.com/hydrogeophysicsgroup/anemone>`_) is the default EM forward backend.
+Install extras with e.g. ``uv pip install "integrate_module[jax-cuda]"`` or, from source, ``uv sync --inexact --extra dev``. Note that ``uv sync`` without ``--inexact`` uninstalls extras not listed in that command; for a full local environment with all extras, run ``./uv_sync.sh``.
 
 anemone: use the GitHub version
 ===============================
@@ -48,262 +36,101 @@ anemone: use the GitHub version
    on GitHub but has not been released on PyPI yet. The default
    ``gate_integration='centre'`` is not affected.
 
-- **uv from source** (``uv sync``): nothing to do. ``pyproject.toml`` makes
-  uv install anemone from GitHub at a commit that includes the fix.
-- **uv pip, pip, or conda + pip**, from PyPI or from source: these install
-  the PyPI release. Replace it with the GitHub version after installing
-  INTEGRATE:
+- **uv from source** (``uv sync``): nothing to do; ``pyproject.toml`` pins ``anemone-core`` to a GitHub commit with the fix.
+- **uv pip, pip, or conda + pip** (PyPI or source): replace the PyPI release after installing INTEGRATE:
 
   ::
 
       uv pip install --upgrade "anemone-core @ git+https://github.com/hydrogeophysicsgroup/anemone"
-      # or, with pip:
-      pip install --upgrade "anemone-core @ git+https://github.com/hydrogeophysicsgroup/anemone"
+      # or: pip install --upgrade "anemone-core @ git+https://github.com/hydrogeophysicsgroup/anemone"
 
-Once a release with the fix is on PyPI, the plain install is enough.
+Environment setup
+=================
 
-Using uv (recommended, from PyPI)
-==================================
+Using uv (recommended)
+----------------------
 
-`uv <https://github.com/astral-sh/uv>`_ is a fast Python package manager. Install it first if needed:
+Install `uv <https://github.com/astral-sh/uv>`_ first if needed (``curl -LsSf https://astral.sh/uv/install.sh | sh`` or ``pip install uv``):
 
 ::
 
-    # Install uv (Linux/macOS)
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    # or: pip install uv
-
-    # Create virtual environment in .venv/ inside the module root
-    cd path/to/integrate_module
+    # From PyPI
     uv venv .venv --python 3.13
-
-    # Activate
-    source .venv/bin/activate      # Linux/macOS
-    .venv\Scripts\activate         # Windows
-
-    # Install integrate module
+    source .venv/bin/activate      # Windows: .venv\Scripts\activate
     uv pip install integrate_module
 
-Using uv (from source)
-=======================
-
-::
-
-    # Install uv (Linux/macOS)
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    # or: pip install uv
-
-    # Create .venv and install all dependencies in one step (recommended for development)
+    # Or from source (recommended for development; creates .venv and installs pinned anemone)
     cd path/to/integrate_module
-    uv sync
-
-    # Activate
-    source .venv/bin/activate      # Linux/macOS
-    .venv\Scripts\activate         # Windows
-
-Using pip + venv (from PyPI, on Ubuntu)
-========================================
-
-::
-
-    # Install python3-venv
-    sudo apt install python3-venv
-
-    # Create virtual environment in .venv/ inside the module root
-    cd path/to/integrate_module
-    python3 -m venv .venv
+    uv sync                        # add e.g. --inexact --extra dev --extra docs as needed
     source .venv/bin/activate
-    pip install --upgrade pip
 
-    # Install integrate module
-    pip install integrate_module
+Using pip + venv
+----------------
 
-Using pip + venv (from source, on Ubuntu)
-==========================================
+On Ubuntu, install ``sudo apt install python3-venv`` first if needed:
 
 ::
 
-    # Install python3-venv
-    sudo apt install python3-venv
-
-    # Create virtual environment in .venv/ inside the module root
-    cd path/to/integrate_module
     python3 -m venv .venv
-    source .venv/bin/activate
+    source .venv/bin/activate      # Windows: .venv\Scripts\activate
     pip install --upgrade pip
+    pip install integrate_module   # or from source: pip install -e .  (or -e ".[docs]")
 
-    # Install integrate module from source
-    pip install -e .
-
-Installing documentation dependencies
-======================================
-
-To also install the packages needed to build the Sphinx documentation, use the ``docs`` extra:
+Using Conda + pip
+-----------------
 
 ::
 
-    # With uv (from source)
-    uv sync --extra docs
-
-    # With uv pip (from source)
-    uv pip install -e ".[docs]"
-
-    # With pip (from source)
-    pip install -e ".[docs]"
-
-Using Conda + pip (from PyPI)
-==============================
-
-Create a Conda environment (called integrate) and install the required modules:
-
-::
-
-    conda create --name integrate python=3.13
-    conda activate integrate 
-    conda install -c conda-forge pip
-    pip install integrate_module
-    
-Using Conda + pip (from source)
-================================
-
-Create a Conda environment (called integrate) and install integrate_module from source using pip:
-
-::
-
-    # Download source code, and unzip (if you use a zipped archive)
-    cd path/to/integrate_module
     conda create --name integrate python=3.13
     conda activate integrate
     conda install -c conda-forge pip
-    pip install -e .
+    pip install integrate_module   # or from source: pip install -e .
 
-    
 GA-AEM
 ======
 
-In order to use GA-AEM for forward EM modeling, the 'gatdaem1d' Python module must be installed. Follow instructions at `https://github.com/GeoscienceAustralia/ga-aem <https://github.com/GeoscienceAustralia/ga-aem>`_ or use the information below.
+To use GA-AEM for forward EM modeling, the ``gatdaem1d`` Python module must be installed (see `GeoscienceAustralia/ga-aem <https://github.com/GeoscienceAustralia/ga-aem>`_).
 
-PyPI package for Windows
--------------------------
+- **Windows**: `ga-aem-forward-win <https://pypi.org/project/ga-aem-forward-win/>`_ is installed automatically with ``integrate_module`` (or manually via ``pip install ga-aem-forward-win``). For manual installation from upstream releases instead, download ``GA-AEM.zip`` from the GA-AEM GitHub releases and ``fftw-3.3.5-dll64.zip`` from https://www.fftw.org/install/windows.html, copy the FFTW3 DLLs into ``GA-AEM/python/gatdaem1d/``, and run ``pip install -e .`` inside ``GA-AEM/python/``.
+- **Debian/Ubuntu/Linux** (with your Python environment active):
 
-On Windows, the `ga-aem-forward-win <https://pypi.org/project/ga-aem-forward-win/>`_ package will be automatically installed, providing access to the GA-AEM forward code. It can be installed manually using:
+  ::
 
-::
+      sh scripts/cmake_build_script_DebianUbuntu_gatdaem1d.sh
+      cd ga-aem/install-ubuntu/python && pip install .
 
-    pip install ga-aem-forward-win
+- **macOS (Homebrew)**:
 
-Pre-compiled Python module for Windows
----------------------------------------
+  ::
 
-1. Download the pre-compiled version of GA-AEM for Windows from the latest release: https://github.com/GeoscienceAustralia/ga-aem/releases (GA-AEM.zip)
-
-2. Download precompiled FFTW3 Windows DLLs from https://www.fftw.org/install/windows.html (fftw-3.3.5-dll64.zip)
-
-3. Extract both archives:
-   - ``unzip GA-AEM.zip`` to get GA-AEM
-   - ``unzip fftw-3.3.5-dll64.zip`` to get fftw-3.3.5-dll64
-
-4. Copy FFTW3 DLLs to GA-AEM Python directory:
-
-::
-
-    cp fftw-3.3.5-dll64/*.dll GA-AEM/python/gatdaem1d/
-
-5. Install the Python gatdaem1d module:
-
-::
-
-    cd GA-AEM/python/
-    pip install -e .
-
-    # Test the installation
-    cd examples
-    python skytem_example.py
-
-Compile GA-AEM Python module on Debian/Ubuntu/Linux
----------------------------------------------------
-
-A script that downloads and installs GA-AEM is located in ``scripts/cmake_build_script_DebianUbuntu_gatdaem1d.sh``. This script has been tested and confirmed to work on both Debian and Ubuntu distributions. Be sure to use the appropriate Python environment and then run:
-
-::
-
-    sh scripts/cmake_build_script_DebianUbuntu_gatdaem1d.sh
-    cd ga-aem/install-ubuntu/python
-    pip install .
-    
-Compile GA-AEM Python module on macOS/Homebrew
------------------------------------------------
-
-First install Homebrew, then run:
-
-::
-
-    sh ./scripts/cmake_build_script_homebrew_gatdaem1d.sh
-    cd ga-aem/install-homebrew/python
-    pip install .
-
+      sh ./scripts/cmake_build_script_homebrew_gatdaem1d.sh
+      cd ga-aem/install-homebrew/python && pip install .
 
 Running on GPU
 ==============
 
-Two parts of a typical workflow can run on a GPU, and each is selected
-independently:
+Two stages of the workflow can run on a GPU, selected independently:
 
-- **Forward modelling** (:func:`integrate.integrate.prior_data_em`,
-  :func:`integrate.integrate.forward_em`) with the ``anemone`` backend, which uses
-  PyTorch. anemone is installed with ``integrate_module`` (PyPI:
-  `anemone-core <https://pypi.org/project/anemone-core/>`_, GitHub:
-  https://github.com/hydrogeophysicsgroup/anemone); to use a GPU, install a
-  CUDA build of ``torch`` following https://pytorch.org.
-- **Rejection sampling** (:func:`integrate.integrate_rejection.integrate_rejection`) with the
-  ``jax`` backend. Requires JAX with CUDA support, installed with
-  ``uv pip install "integrate_module[jax-cuda]"`` (or ``pip install``). See :doc:`rejection` for details on this
-  backend, including compile times and ``XLA_FLAGS``.
+- **Forward modelling** (``anemone`` backend, PyTorch): install a CUDA build of ``torch`` for your hardware following https://pytorch.org.
+- **Rejection sampling** (``jax`` backend): install the ``jax-cuda`` extra (CUDA 13):
 
-Instead of passing ``method=``, ``device=`` and ``backend=`` to every call,
-the defaults can be set once with the environment variables
-``EM_FORWARD_METHOD``, ``EM_FORWARD_DEVICE`` and ``REJECTION_BACKEND``. An
-explicit argument always overrides the environment variable. These, and the
-JAX/CUDA variables, are described in :doc:`environment`.
+  ::
 
-A full GPU setup, from the shell before starting Python::
+      uv pip install "integrate_module[jax-cuda]"
 
-    export EM_FORWARD_METHOD=anemone
-    export EM_FORWARD_DEVICE=cuda
-    export REJECTION_BACKEND=jax
+  See :doc:`rejection` for details on the JAX backend, compile times, and ``XLA_FLAGS``.
 
-or at the top of a script, before ``import integrate``::
+To enable GPU defaults for a whole session without passing ``method=``, ``device=``, and ``backend=`` to every call, set ``EM_FORWARD_METHOD``, ``EM_FORWARD_DEVICE``, and ``REJECTION_BACKEND`` (see :doc:`environment`). Pass ``showInfo=1`` to ``prior_data_em()`` to confirm which method and device were selected.
 
-    import os
-    os.environ["EM_FORWARD_METHOD"] = "anemone"
-    os.environ["EM_FORWARD_DEVICE"] = "cuda"
-    os.environ["REJECTION_BACKEND"] = "jax"
-
-    import integrate as ig
-
-To check what is used, pass ``showInfo=1``: ``prior_data_em()`` then prints
-the forward method and device.
-
-
-Examples of GPU and timing runs are in the example gallery: :doc:`forward model run times <auto_examples/45_forward/integrate_forward_backends_runtime>` and :doc:`timing benchmark <auto_examples/90_other/integrate_timing_example>`.
+See :doc:`forward model run times <auto_examples/45_forward/integrate_forward_backends_runtime>` and :doc:`timing benchmark <auto_examples/90_other/integrate_timing_example>` in the gallery.
 
 Development
 ===========
 
-The ``main`` branch is the most stable, with less frequent updates but larger changes.
-
-The ``develop`` branch contains the current development code and may be updated frequently. Some functions and examples may be broken.
-
-To get the source code:
+``main`` is the stable branch; ``develop`` contains current development code and may change frequently.
 
 ::
 
     git clone https://github.com/AUProbGeo/integrate_module.git
 
-An extra set of tests and examples is in the ``experimental`` submodule, a private repository:
-`https://github.com/cultpenguin/integrate_module_experimental/ <https://github.com/cultpenguin/integrate_module_experimental/>`_.
-It is not needed to use INTEGRATE. Please ask the developers for access if needed. With access, get it with:
-
-::
-
-    git submodule update --init experimental
+An optional private ``experimental`` submodule (`integrate_module_experimental <https://github.com/cultpenguin/integrate_module_experimental/>`_) holds extra tests and examples (not needed to use INTEGRATE). With access, fetch it via ``git submodule update --init experimental``.

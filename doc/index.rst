@@ -1,84 +1,36 @@
-
-
 ==============================================================================
 INTEGRATE: Fast Probabilistic inversion of EM data using informed prior models
 ==============================================================================
 Last updated: |today| (version |version|).
 
-INTEGRATE provides a python module and methods for fast probabilistic inversion of local information (e.g. electromagnetic data (EM), well log data, ...) using informed prior models. 
+INTEGRATE provides a Python module and methods for fast probabilistic inversion of local information (e.g. electromagnetic (EM) data and well-log data) using informed prior models [HANSEN2027]_. If you use INTEGRATE in your work, please cite [HANSEN2027]_.
 
-The aim is to provide methods for the following tasks, that together represent a probabilistic workflow: 
+The module covers the full probabilistic workflow:
 
 Prior modeling
-   Tools will be developed to quantify (through forward simulation) as much information as possible about the subsurface, such as the expected distribution of lithological layers and a model that links resistivity to lithology.
-   See, for example, [MADSEN2023]_, [NORGAARD2026]_ and [GEOPRIOR1D]_.
-   The built-in prior generators are described in :doc:`prior`.
-  
+   Generate realizations quantifying subsurface knowledge, such as lithological layers and resistivity-lithology relations (see [MADSEN2023]_, [NORGAARD2026]_, [GEOPRIOR1D]_). Built-in prior generators are described in :doc:`prior`.
+
 Forward modeling
-   For each type of data considered a forward model must be available. 
+   Forward-model each data type from the prior. For EM data, ``anemone`` [anemone]_ (`PyPI <https://pypi.org/project/anemone-core/>`_) is the default backend, with GA-AEM [GA-AEM]_ [FALK2025]_ and SimPEG [SimPEG]_ as alternatives. See :doc:`prior_data`.
 
-   For EM type data, forward modelling uses by default anemone (https://github.com/hydrogeophysicsgroup/anemone, `PyPI <https://pypi.org/project/anemone-core/>`_), with GA-AEM (https://github.com/GeoscienceAustralia/ga-aem, based on [FALK2025]_) and SimPEG as alternative backends. See :doc:`prior_data`.
+Probabilistic inversion
+   1D localized probabilistic inversion using the **Localized Rejection Sampler** [HANSEN2021]_ and **Machine Learning** [HANSENFINLAY2022]_, supporting multiple data types, multiple forward models, and joint inversion. See :doc:`rejection`.
 
-  
-Probabilistic Inversion
-   An implementation of the 1D probabilistic localized inversion using the **Localized Rejection Sampler** [HANSEN2021]_ and **Machine Learning** [HANSENFINLAY2022]_.
-
-   Features
-      - Fast probabilistic inversion with informed prior models
-      - Multiple Data Types
-      - Multiple Forward Models
-      - Joint inversion 
-
-
-Analysis
-   Tools for visual illustrations of the results will be developed, such as 1D, 2D cross-sections, 3D rendering, as well as uncertainty quantification.
-   
+Analysis and querying
+   Visualization (1D, 2D profiles/maps, 3D rendering), uncertainty quantification, and posterior probability/percentile/volume queries. See :doc:`plotting` and :doc:`format_query`.
 
 Getting started
 ===============
-Refer to the documentation in :doc:`install` for installation instructions.
 
-Examples of using the module can be found in the :doc:`example gallery <auto_examples/index>`.
+- Install the module: :doc:`install`
+- Overview of the five-stage workflow: :doc:`workflow`
+- Step-by-step tutorial: :doc:`gettingstarted`
+- Runnable examples: :doc:`example gallery <auto_examples/index>` (start with :doc:`getting started <auto_examples/10_getting_started/index>`)
 
-Start with :doc:`the getting started examples <auto_examples/10_getting_started/index>`.
+About
+=====
 
-The gallery is organised in sections:
-
-* :doc:`Getting started <auto_examples/10_getting_started/index>`
-* :doc:`The complete workflow <auto_examples/20_workflow/index>`
-* :doc:`Data <auto_examples/30_data/index>`
-* :doc:`Noise <auto_examples/40_noise/index>`
-* :doc:`Forward models <auto_examples/45_forward/index>`
-* :doc:`Hypothesis testing <auto_examples/50_hypothesis/index>`
-* :doc:`Querying the posterior <auto_examples/60_query/index>`
-* :doc:`Synthetic case <auto_examples/70_synthetic/index>`
-* :doc:`Plotting <auto_examples/80_plotting/index>`
-* :doc:`Raw material assessment <auto_examples/85_rawmaterial/index>`
-* :doc:`Case studies <auto_examples/86_cases/index>`
-* :doc:`Other examples <auto_examples/90_other/index>`
-
-
-
-
-The INTEGRATE project
-=====================
-The project is developed as part of the INTEGRATE project, where the goal is to develop probabilistic support tools that allow quantifying the potential for finding raw material resources close to where it is to be utilized.
-
-For more information, please visit the INTEGRATE website (https://integrate.nu/).
-
-Source Code
-===========
-
-   The latest stable code is available on GitHub at
-   https://github.com/AUProbGeo/integrate_module
-
-
-License
-=======
-
-INTEGRATE is released under the MIT License. See the
-`LICENSE <https://github.com/AUProbGeo/integrate_module/blob/main/LICENSE>`_ file
-in the repository for the full text.
+Developed as part of the `INTEGRATE project <https://integrate.nu/>`_ [HANSEN2025]_ to provide probabilistic support tools for quantifying raw material resources close to where they are utilized. Source code is hosted on `GitHub <https://github.com/AUProbGeo/integrate_module>`_ and released under the `MIT License <https://github.com/AUProbGeo/integrate_module/blob/main/LICENSE>`_.
 
 Contents
 ========
@@ -102,6 +54,3 @@ Contents
    contributions
    references
    modules
-
-
-   
