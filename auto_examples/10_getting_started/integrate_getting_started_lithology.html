@@ -1,0 +1,1684 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Getting started with INTEGRATE - with no forward code" href="integrate_getting_started_no_forward.html"><link rel="prev" title="Getting started with INTEGRATE" href="integrate_getting_started.html">
+        <link rel="canonical" href="https://auprobgeo.github.io/integrate_module/auto_examples/10_getting_started/integrate_getting_started_lithology.html">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>Getting started with INTEGRATE - lithological prior - INTEGRATE 1.0.7 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">INTEGRATE 1.0.7 documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  
+  <span class="sidebar-brand-text">INTEGRATE 1.0.7 documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../install.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../environment.html">Environment variables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../gettingstarted.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../format.html">Data format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../format_wells.html">Borehole Data Format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../format_query.html">Query Tool</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../prior.html">Prior Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../prior_data.html">Prior Data Generation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../rejection.html">Rejection Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../workflow.html">Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../plotting.html">Plotting Profiles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../cli.html">Command-line tools</a></li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">Example Gallery</a><input aria-label="Toggle navigation of Example Gallery" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 current has-children"><a class="reference internal" href="index.html">Getting Started</a><input aria-label="Toggle navigation of Getting Started" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="integrate_getting_started.html">Getting started with INTEGRATE</a></li>
+<li class="toctree-l3 current current-page"><a class="current reference internal" href="#">Getting started with INTEGRATE - lithological prior</a></li>
+<li class="toctree-l3"><a class="reference internal" href="integrate_getting_started_no_forward.html">Getting started with INTEGRATE - with no forward code</a></li>
+<li class="toctree-l3"><a class="reference internal" href="integrate_getting_started_posterior_only.html">Getting started with INTEGRATE - posterior analysis only</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../20_workflow/index.html">The Complete Workflow</a><input aria-label="Toggle navigation of The Complete Workflow" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../20_workflow/integrate_workflow.html">The complete INTEGRATE workflow: from data to posterior</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../20_workflow/test.html">The complete INTEGRATE workflow: from data to posterior</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../30_data/index.html">Data</a><input aria-label="Toggle navigation of Data" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../30_data/integrate_boreholes.html">Borehole data in INTEGRATE – representation and integration</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../30_data/integrate_dual_data.html">Dual data types (low and high moment separately)</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../40_noise/index.html">Noise</a><input aria-label="Toggle navigation of Noise" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../40_noise/ex_gaussian_modeling_error.html">Accounting for forward modeling errors with a Gaussian model</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../40_noise/integrate_gaussian_noise.html">Synthetic Case Study example with different noise models (uncorrelated/correlated)</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../45_forward/index.html">Forward Models</a><input aria-label="Toggle navigation of Forward Models" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/diamond_forward_test.html">Forward model accuracy: Diamond</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/diamond_variable_flight_height.html">Variable flight height (Diamond SkyTEM): anemone, GA-AEM and SimPEG</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/em_forward_validation.html">Validate the EM forward models against Aarhus Workbench (tTEM)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/integrate_forward_backends_runtime.html">Run time of the EM forward models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/integrate_forward_effect_on_posterior.html">Effect of the EM forward model on the posterior</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/skytem_forward_test.html">Forward model accuracy: SkyTEM</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/skytem_variable_flight_height.html">Variable flight height: anemone, GA-AEM and SimPEG</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/ttem_forward_test.html">Forward model accuracy: tTEM</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../45_forward/ttem_gex_test.html">Using the right GEX file: DAUGAARD tTEM</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../50_hypothesis/index.html">Hypothesis Testing</a><input aria-label="Toggle navigation of Hypothesis Testing" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../50_hypothesis/integrate_daugaard_multi_prior.html">Daugaard Case Study with two lithology-resistivity prior models.</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../50_hypothesis/integrate_daugaard_multi_prior_multi_data.html">Daugaard Case Study with geology-resistivity-category prior models.</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../60_query/index.html">Querying the Posterior</a><input aria-label="Toggle navigation of Querying the Posterior" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../60_query/integrate_query.html">query: Posterior Query Tool</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../70_synthetic/index.html">Synthetic Case</a><input aria-label="Toggle navigation of Synthetic Case" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../70_synthetic/integrate_synthetic_case.html">INTEGRATE Synthetic Case Study example</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../80_plotting/index.html">Plotting</a><input aria-label="Toggle navigation of Plotting" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../80_plotting/integrate_profiles.html">Profile Visualization in INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../80_plotting/integrate_voronoi_3d.html">3D posterior volumes on Voronoi prisms</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../85_rawmaterial/index.html">Raw Material Assessment</a><input aria-label="Toggle navigation of Raw Material Assessment" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_daugaard.html">Daugaard: probabilistic raw-material assessment with INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_daugaard_dual_prior.html">Daugaard: raw-material assessment with two geological scenarios</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_sdrfelding.html">Sdr. Felding: probabilistic raw-material assessment with INTEGRATE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../85_rawmaterial/integrate_rawmaterial_sdrfelding_mularea.html">Sdr. Felding (all GEX files): probabilistic raw-material assessment</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../86_cases/index.html">Case Studies</a><input aria-label="Toggle navigation of Case Studies" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../86_cases/integrate_cases.html">All case studies with one generic prior</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../90_other/index.html">Other Examples</a><input aria-label="Toggle navigation of Other Examples" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../90_other/integrate_esbjerg.html">INTEGRATE on ESBJERG data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../90_other/integrate_linear_logspace.html">Data, and noise, in linear or log space</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../90_other/integrate_merge_data.html">Merging multiple data files from the same survey (ESBJERG)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../90_other/integrate_merge_prior.html">INTEGRATE - Demonstration of merge_prior() function</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../90_other/integrate_priors.html">INTEGRATE -Generic Prior Model Generation Examples</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../90_other/integrate_timing_example.html">INTEGRATE Timing Analysis Example</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributions.html">Contributions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../references.html">References</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../modules.html">Modules (documentation)</a><input aria-label="Toggle navigation of Modules (documentation)" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate.html">integrate</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_rejection.html">integrate_rejection</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_io.html">integrate_io</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_plot.html">integrate_plot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_borehole.html">integrate_borehole</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_prior_lithology.html">integrate_prior_lithology</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_query.html">integrate_query</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/gaaem_forward.html">gaaem_forward</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/anemone_forward.html">anemone_forward</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/simpeg_forward.html">simpeg_forward</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/em_system.html">em_system</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/sr2_gex.html">sr2_gex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/integrate_rejection_jax.html">integrate_rejection_jax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../modules/gex.html">gex</a></li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          
+
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <div class="sphx-glr-download-link-note admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#sphx-glr-download-auto-examples-10-getting-started-integrate-getting-started-lithology-py"><span class="std std-ref">Go to the end</span></a>
+to download the full example code.</p>
+</div>
+<section class="sphx-glr-example-title" id="getting-started-with-integrate-lithological-prior">
+<span id="sphx-glr-auto-examples-10-getting-started-integrate-getting-started-lithology-py"></span><h1>Getting started with INTEGRATE - lithological prior<a class="headerlink" href="#getting-started-with-integrate-lithological-prior" title="Link to this heading">¶</a></h1>
+<p>The same workflow as “Getting started with INTEGRATE”, but with a prior
+built from lithologies instead of resistivities: layers of meltwater sand and
+clay till over Paleogene clay. The resistivity of each layer is drawn from the
+lithology-resistivity relations of the Danish resistivity atlas
+(Barfod et al., 2016).</p>
+<p>The workflow follows these main steps:</p>
+<p>0. Load electromagnetic data (DAUGAARD.h5)
+1a. Set up a lithological prior model with <code class="docutils literal notranslate"><span class="pre">ig.prior_model_layered_lithology</span></code>
+1b. Update the prior model with forward-modeled data
+2. Perform probabilistic inversion using integrate_rejection, creating POST_LITH.h5
+3. Plot and analyze the results, both resistivity and lithology</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="k">try</span><span class="p">:</span><span class="w">
+</span>    <span class="kn">import</span><span class="w"> </span><span class="nn">google</span><span class="nn">.</span><span class="nn">colab</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">IN_COLAB</span></a> <span class="o">=</span> <span class="kc">True</span><span class="w">
+</span><span class="k">except</span><span class="p">:</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">IN_COLAB</span></a> <span class="o">=</span> <span class="kc">False</span><span class="w">
+</span><span class="w">
+</span><span class="k">if</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">IN_COLAB</span></a><span class="p">:</span><span class="w">
+</span>    <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span><span class="w">
+</span>    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-subprocess sphx-glr-backref-type-py-function reference external" href="https://docs.python.org/3/library/subprocess.html#subprocess.check_call" title="subprocess.check_call"><span class="n">subprocess</span><span class="o">.</span><span class="n">check_call</span></a><span class="p">(</span><span class="p">[</span><a class="sphx-glr-backref-module-sys sphx-glr-backref-type-py-data reference external" href="https://docs.python.org/3/library/sys.html#sys.executable" title="sys.executable"><span class="n">sys</span><span class="o">.</span><span class="n">executable</span></a><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">-m</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">pip</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">install</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">integrate_module</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">--upgrade</span><span class="s2">&quot;</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="w">
+</span><span class="c1">#os.environ[&quot;EM_FORWARD_METHOD&quot;] = &quot;gaaem&quot;</span><span class="w">
+</span><span class="c1">#os.environ[&quot;EM_FORWARD_METHOD&quot;] = &quot;simpeg&quot;</span><span class="w">
+</span><span class="c1">#os.environ[&quot;EM_FORWARD_METHOD&quot;] = &quot;anemone&quot;</span><span class="w">
+</span><span class="c1">#os.environ[&quot;EM_FORWARD_DEVICE&quot;] = &quot;cuda&quot;</span><span class="w">
+</span><span class="c1">#os.environ[&quot;REJECTION_BACKEND&quot;] = &quot;jax&quot;</span><span class="w">
+</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">integrate</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ig</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a> <span class="o">=</span> <span class="kc">True</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span><span class="nn">.</span><span class="nn">pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
+</span></pre></div></div>
+<section id="get-ttem-data">
+<h2>0. Get TTEM data<a class="headerlink" href="#get-ttem-data" title="Link to this heading">¶</a></h2>
+<p>The code below downloads the file DAUGAARD_AVG.h5 that contains
+TTEM (time-domain electromagnetic) soundings from Daugaard, Denmark,
+and the GEX file with the TTEM system configuration.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">case</span></a> <span class="o">=</span> <span class="s1">'</span><span class="s1">DAUGAARD</span><span class="s1">'</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">files</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">get_case_data</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">case</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">case</span></a><span class="p">,</span> <span class="n">showInfo</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">files</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">file_gex</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">get_gex_file_from_data</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">Using data file: </span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">Using GEX file: </span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">file_gex</span></a><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># update name, label, unit</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">data_set</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'</span><span class="s1">dBdT</span><span class="s1">'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'</span><span class="s1">dB/dt</span><span class="s1">'</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s1">'</span><span class="s1">V/Am^4</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>Getting data for case: DAUGAARD
+
+Downloading DAUGAARD:   0%|          | 0/4 [00:00&lt;?, ?it/s]File DAUGAARD_AVG.h5 already exists. Skipping download.
+File TX07_20231016_2x4_RC20-33.gex already exists. Skipping download.
+File daugaard_12boreholes.json already exists. Skipping download.
+File README_DAUGAARD already exists. Skipping download.
+
+Downloading DAUGAARD: 100%|██████████| 4/4 [00:00&lt;00:00, 68759.08it/s]
+--&gt; Got data for case: DAUGAARD
+Using data file: DAUGAARD_AVG.h5
+Using GEX file: TX07_20231016_2x4_RC20-33.gex
+data_set: D1/name = 'dBdT'
+data_set: D1/label = 'dB/dt'
+data_set: D1/unit = 'V/Am^4'
+</pre></div>
+</div>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_geometry</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a><span class="p">,</span> <span class="n">pl</span><span class="o">=</span><span class="s1">'</span><span class="s1">ELEVATION</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<img src="../../_images/sphx_glr_integrate_getting_started_lithology_001.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_001.png" alt="ELEVATION" class = "sphx-glr-single-img"/><div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>f_data_h5=DAUGAARD_AVG.h5
+</pre></div>
+</div>
+<p>Use all soundings in the inversion, and define a profile line for plotting.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">X</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">Y</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">LINE</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">ELEVATION</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">get_geometry</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">Xl</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-function reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.array.html#numpy.array" title="numpy.array"><span class="n">np</span><span class="o">.</span><span class="n">array</span></a><span class="p">(</span><span class="p">[</span><span class="mi">544000</span><span class="p">,</span> <span class="mi">543550</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">Yl</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-function reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.array.html#numpy.array" title="numpy.array"><span class="n">np</span><span class="o">.</span><span class="n">array</span></a><span class="p">(</span><span class="p">[</span><span class="mi">6174500</span><span class="p">,</span> <span class="mi">6176500</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">buffer</span></a> <span class="o">=</span> <span class="mf">10.0</span><span class="w">
+</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">distances</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">segment_ids</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">find_points_along_line_segments</span><span class="p">(</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">X</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">Y</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">Xl</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">Yl</span></a><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">buffer</span></a><span class="w">
+</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_use</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-function reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.arange.html#numpy.arange" title="numpy.arange"><span class="n">np</span><span class="o">.</span><span class="n">arange</span></a><span class="p">(</span><span class="nb">len</span><span class="p">(</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">X</span></a><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+</section>
+<section id="set-up-the-prior-model-rho-mathbf-m-mathbf-d">
+<h2>1. Set up the prior model ($rho(mathbf{m},mathbf{d})$)<a class="headerlink" href="#set-up-the-prior-model-rho-mathbf-m-mathbf-d" title="Link to this heading">¶</a></h2>
+<p><strong>1a. Generate prior model parameters</strong></p>
+<p><code class="docutils literal notranslate"><span class="pre">ig.prior_model_layered_lithology</span></code> describes the prior as lithological
+units, and generates the realizations with
+<a class="reference external" href="https://github.com/GEUSjesper/geoprior1d">geoprior1d</a>.</p>
+<p>Two options control the prior:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">lith_prior</span></code> selects the stratigraphy: ‘sand_clay’,
+‘sand_clay_paleogene’, ‘sand_clay_chalk’ or ‘sand_clay_paleogene_chalk’.
+Daugaard lies in eastern Jutland, where Paleogene clay is found below the
+Quaternary deposits, so we use ‘sand_clay_paleogene’: 2-6 layers of
+meltwater sand and clay till over Paleogene clay.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">res_model</span></code> selects the lithology-resistivity relation. The
+‘barfod2016*’ relations are taken from the Danish resistivity atlas
+(Barfod et al., 2016); here the one for eastern Jutland, with wider sand.</p></li>
+</ul>
+<p>The relations can be listed with <code class="docutils literal notranslate"><span class="pre">ig.lithology_resistivity_models()</span></code>.</p>
+<p>The sand relation from Barfod et al. (2016), Fig. 8b (median 90 Ohm-m,
+factor 4.9, i.e. about 31-260 Ohm-m within two standard deviations) is
+narrow. Cell medians of sand range from ~35 to ~500 Ohm-m across Denmark, and
+TEM is not very sensitive to resistive layers. We therefore let sand be
+higher and more variable: median 150 Ohm-m and factor 10 (about 32-700
+Ohm-m within two standard deviations). A dict with the key <code class="docutils literal notranslate"><span class="pre">'base'</span></code>
+changes single lithologies of a built-in relation:</p>
+<p>The depth to the top of the Paleogene clay is the thickness of the sand/clay
+unit above it, drawn uniformly between <code class="docutils literal notranslate"><span class="pre">THK_top_min</span></code> and <code class="docutils literal notranslate"><span class="pre">THK_top_max</span></code>.
+With <code class="docutils literal notranslate"><span class="pre">THK_top_max=z_max</span></code> the top of the Paleogene clay can lie anywhere from
+10 m down to the base of the model. With <code class="docutils literal notranslate"><span class="pre">THK_top_max</span> <span class="pre">&gt;</span> <span class="pre">z_max</span></code>, some
+realizations have no Paleogene clay within the model.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="dict"><span class="n">res_model</span></a> <span class="o">=</span> <span class="p">{</span><span class="s1">'</span><span class="s1">base</span><span class="s1">'</span><span class="p">:</span> <span class="s1">'</span><span class="s1">barfod2016_east_jutland</span><span class="s1">'</span><span class="p">,</span> <span class="s1">'</span><span class="s1">meltwater_sand</span><span class="s1">'</span><span class="p">:</span> <span class="p">(</span><span class="mi">150</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span><span class="p">}</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">lithology_resistivity_models</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="dict"><span class="n">res_model</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>custom
+  meltwater_sand     150.0 Ohm-m  F=10.0  (+-2 std: 32.3-696.2 Ohm-m)
+  clay_till           32.0 Ohm-m  F=3.2  (+-2 std: 14.7-69.5 Ohm-m)
+  paleogene_clay       5.0 Ohm-m  F=2.0  (+-2 std: 3.1-7.9 Ohm-m)
+  chalk              100.0 Ohm-m  F=3.0  (+-2 std: 48.1-208.0 Ohm-m)
+
+{'meltwater_sand': (150.0, 10.0), 'clay_till': (32.0, 3.2), 'paleogene_clay': (5.0, 2.0), 'chalk': (100.0, 3.0)}
+</pre></div>
+</div>
+<p>This creates N realizations of 4 types of model parameters:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">PRIOR:/M1</span></code>: 1D resistivity values in 1m thick layers down to 90m depth</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PRIOR:/M2</span></code>: 1D lithology (discrete) in 1m thick layers down to 90m depth</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PRIOR:/M3</span></code>: depth to the water table (0: no water table is modelled)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PRIOR:/M4</span></code>: the number of layers in each model realization</p></li>
+</ul>
+<p>The prior is also written to an Excel file (same name as the prior file, with
+extension .xlsx) that can be opened and edited in the GeoPrior1D app.</p>
+<p>Select how many prior model realizations (N) should be generated</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">N</span></a><span class="o">=</span><span class="mi">3_000_000</span><span class="w">
+</span><span class="c1">#N=100_000</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">z_max</span></a> <span class="o">=</span> <span class="mi">90</span>  <span class="c1"># depth of the model [m]</span><span class="w">
+</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_h5</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">prior_model_layered_lithology</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">N</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">N</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">z_max</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">z_max</span></a><span class="p">,</span><span class="w">
+</span>                                              <span class="n">lith_prior</span><span class="o">=</span><span class="s1">'</span><span class="s1">sand_clay_paleogene</span><span class="s1">'</span><span class="p">,</span><span class="w">
+</span>                                              <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="dict"><span class="n">res_model</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="dict"><span class="n">res_model</span></a><span class="p">,</span><span class="w">
+</span>                                              <span class="n">NLAY_min</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">NLAY_max</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span><span class="w">
+</span>                                              <span class="n">THK_top_min</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">THK_top_max</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">z_max</span></a><span class="p">,</span><span class="w">
+</span>                                              <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_h5</span></a><span class="o">=</span><span class="sa">f</span><span class="s1">'</span><span class="s1">PRIOR_LITH_N</span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">N</span></a><span class="si">}</span><span class="s1">.h5</span><span class="s1">'</span><span class="p">,</span><span class="w">
+</span>                                              <span class="n">showInfo</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>prior_lithology_xlsx: wrote PRIOR_LITH_N3000000.xlsx
+Using 32 parallel processes...
+
+Generating priors:   0%|          | 0/3000000 [00:00&lt;?, ?real/s]
+Generating priors:   0%|          | 3177/3000000 [00:00&lt;01:34, 31550.31real/s]
+Generating priors:   0%|          | 6599/3000000 [00:00&lt;01:30, 32972.01real/s]
+Generating priors:   0%|          | 10050/3000000 [00:00&lt;01:28, 33605.59real/s]
+Generating priors:   0%|          | 13639/3000000 [00:00&lt;01:26, 34487.43real/s]
+Generating priors:   1%|          | 17349/3000000 [00:00&lt;01:24, 35237.26real/s]
+Generating priors:   1%|          | 20873/3000000 [00:00&lt;01:25, 34935.02real/s]
+Generating priors:   1%|          | 24610/3000000 [00:00&lt;01:23, 35718.41real/s]
+Generating priors:   1%|          | 28183/3000000 [00:00&lt;01:23, 35649.56real/s]
+Generating priors:   1%|          | 31877/3000000 [00:00&lt;01:22, 35972.47real/s]
+Generating priors:   1%|          | 35574/3000000 [00:01&lt;01:21, 36205.05real/s]
+Generating priors:   1%|▏         | 39195/3000000 [00:01&lt;01:22, 36040.40real/s]
+Generating priors:   1%|▏         | 42800/3000000 [00:01&lt;01:22, 35669.37real/s]
+Generating priors:   2%|▏         | 46368/3000000 [00:01&lt;01:23, 35235.41real/s]
+Generating priors:   2%|▏         | 49901/3000000 [00:01&lt;01:23, 35245.14real/s]
+Generating priors:   2%|▏         | 53446/3000000 [00:01&lt;01:23, 35296.70real/s]
+Generating priors:   2%|▏         | 56977/3000000 [00:01&lt;01:24, 34836.98real/s]
+Generating priors:   2%|▏         | 60463/3000000 [00:01&lt;01:24, 34768.07real/s]
+Generating priors:   2%|▏         | 63941/3000000 [00:01&lt;01:24, 34741.70real/s]
+Generating priors:   2%|▏         | 67416/3000000 [00:02&lt;01:50, 26521.60real/s]
+Generating priors:   2%|▏         | 70826/3000000 [00:02&lt;01:43, 28276.37real/s]
+Generating priors:   2%|▏         | 74418/3000000 [00:02&lt;01:36, 30177.65real/s]
+Generating priors:   3%|▎         | 78359/3000000 [00:02&lt;01:29, 32660.76real/s]
+Generating priors:   3%|▎         | 81792/3000000 [00:02&lt;01:30, 32412.70real/s]
+Generating priors:   3%|▎         | 85179/3000000 [00:02&lt;01:28, 32813.80real/s]
+Generating priors:   3%|▎         | 88791/3000000 [00:02&lt;01:26, 33755.82real/s]
+Generating priors:   3%|▎         | 92231/3000000 [00:02&lt;01:26, 33621.86real/s]
+Generating priors:   3%|▎         | 95638/3000000 [00:02&lt;01:26, 33595.55real/s]
+Generating priors:   3%|▎         | 99036/3000000 [00:02&lt;01:26, 33700.44real/s]
+Generating priors:   3%|▎         | 102783/3000000 [00:03&lt;01:23, 34788.37real/s]
+Generating priors:   4%|▎         | 106280/3000000 [00:03&lt;01:23, 34565.57real/s]
+Generating priors:   4%|▎         | 109858/3000000 [00:03&lt;01:22, 34846.05real/s]
+Generating priors:   4%|▍         | 113466/3000000 [00:03&lt;01:22, 35134.99real/s]
+Generating priors:   4%|▍         | 117157/3000000 [00:03&lt;01:20, 35647.88real/s]
+Generating priors:   4%|▍         | 121170/3000000 [00:03&lt;01:17, 36960.81real/s]
+Generating priors:   4%|▍         | 124871/3000000 [00:03&lt;01:17, 36870.40real/s]
+Generating priors:   4%|▍         | 128561/3000000 [00:03&lt;01:18, 36562.03real/s]
+Generating priors:   4%|▍         | 132220/3000000 [00:03&lt;01:19, 36138.11real/s]
+Generating priors:   5%|▍         | 135837/3000000 [00:03&lt;01:19, 35815.07real/s]
+Generating priors:   5%|▍         | 139472/3000000 [00:04&lt;01:19, 35868.56real/s]
+Generating priors:   5%|▍         | 143061/3000000 [00:04&lt;01:21, 34976.81real/s]
+Generating priors:   5%|▍         | 146884/3000000 [00:04&lt;01:19, 35879.62real/s]
+Generating priors:   5%|▌         | 150478/3000000 [00:04&lt;01:21, 35066.17real/s]
+Generating priors:   5%|▌         | 154088/3000000 [00:04&lt;01:20, 35333.48real/s]
+Generating priors:   5%|▌         | 157627/3000000 [00:04&lt;01:21, 34776.72real/s]
+Generating priors:   5%|▌         | 161110/3000000 [00:04&lt;01:21, 34631.15real/s]
+Generating priors:   5%|▌         | 164577/3000000 [00:04&lt;01:23, 34149.76real/s]
+Generating priors:   6%|▌         | 168401/3000000 [00:04&lt;01:20, 35312.66real/s]
+Generating priors:   6%|▌         | 172221/3000000 [00:04&lt;01:18, 36098.92real/s]
+Generating priors:   6%|▌         | 175845/3000000 [00:05&lt;01:18, 36122.46real/s]
+Generating priors:   6%|▌         | 179660/3000000 [00:05&lt;01:16, 36690.22real/s]
+Generating priors:   6%|▌         | 183332/3000000 [00:05&lt;01:18, 35701.39real/s]
+Generating priors:   6%|▌         | 186910/3000000 [00:05&lt;01:19, 35522.22real/s]
+Generating priors:   6%|▋         | 190528/3000000 [00:05&lt;01:18, 35682.63real/s]
+Generating priors:   6%|▋         | 194110/3000000 [00:05&lt;01:18, 35666.81real/s]
+Generating priors:   7%|▋         | 197680/3000000 [00:05&lt;01:18, 35559.07real/s]
+Generating priors:   7%|▋         | 201238/3000000 [00:05&lt;01:56, 23964.84real/s]
+Generating priors:   7%|▋         | 204694/3000000 [00:06&lt;01:46, 26270.29real/s]
+Generating priors:   7%|▋         | 208130/3000000 [00:06&lt;01:39, 28176.21real/s]
+Generating priors:   7%|▋         | 211570/3000000 [00:06&lt;01:33, 29765.99real/s]
+Generating priors:   7%|▋         | 215066/3000000 [00:06&lt;01:29, 31125.24real/s]
+Generating priors:   7%|▋         | 218490/3000000 [00:06&lt;01:27, 31966.56real/s]
+Generating priors:   7%|▋         | 222286/3000000 [00:06&lt;01:22, 33651.14real/s]
+Generating priors:   8%|▊         | 226216/3000000 [00:06&lt;01:18, 35276.24real/s]
+Generating priors:   8%|▊         | 230163/3000000 [00:06&lt;01:15, 36468.77real/s]
+Generating priors:   8%|▊         | 233875/3000000 [00:06&lt;01:16, 36141.96real/s]
+Generating priors:   8%|▊         | 237535/3000000 [00:06&lt;01:17, 35478.35real/s]
+Generating priors:   8%|▊         | 241285/3000000 [00:07&lt;01:16, 35921.38real/s]
+Generating priors:   8%|▊         | 245128/3000000 [00:07&lt;01:15, 36636.24real/s]
+Generating priors:   8%|▊         | 248828/3000000 [00:07&lt;01:14, 36735.48real/s]
+Generating priors:   8%|▊         | 252593/3000000 [00:07&lt;01:14, 36989.84real/s]
+Generating priors:   9%|▊         | 256302/3000000 [00:07&lt;01:16, 35673.35real/s]
+Generating priors:   9%|▊         | 259886/3000000 [00:07&lt;01:17, 35151.68real/s]
+Generating priors:   9%|▉         | 263439/3000000 [00:07&lt;01:17, 35254.95real/s]
+Generating priors:   9%|▉         | 266973/3000000 [00:07&lt;01:18, 34817.70real/s]
+Generating priors:   9%|▉         | 270461/3000000 [00:07&lt;01:20, 34018.82real/s]
+Generating priors:   9%|▉         | 273870/3000000 [00:08&lt;01:20, 33958.09real/s]
+Generating priors:   9%|▉         | 277271/3000000 [00:08&lt;01:20, 33862.07real/s]
+Generating priors:   9%|▉         | 280661/3000000 [00:08&lt;01:20, 33850.22real/s]
+Generating priors:   9%|▉         | 284049/3000000 [00:08&lt;01:21, 33293.34real/s]
+Generating priors:  10%|▉         | 287585/3000000 [00:08&lt;01:20, 33899.35real/s]
+Generating priors:  10%|▉         | 291126/3000000 [00:08&lt;01:19, 34231.46real/s]
+Generating priors:  10%|▉         | 294816/3000000 [00:08&lt;01:17, 34973.30real/s]
+Generating priors:  10%|▉         | 298487/3000000 [00:08&lt;01:16, 35388.70real/s]
+Generating priors:  10%|█         | 302432/3000000 [00:08&lt;01:13, 36588.53real/s]
+Generating priors:  10%|█         | 306205/3000000 [00:08&lt;01:12, 36909.52real/s]
+Generating priors:  10%|█         | 309898/3000000 [00:09&lt;01:13, 36365.55real/s]
+Generating priors:  10%|█         | 313538/3000000 [00:09&lt;01:15, 35530.41real/s]
+Generating priors:  11%|█         | 317161/3000000 [00:09&lt;01:15, 35730.74real/s]
+Generating priors:  11%|█         | 320739/3000000 [00:09&lt;01:15, 35273.52real/s]
+Generating priors:  11%|█         | 324270/3000000 [00:09&lt;01:16, 35022.06real/s]
+Generating priors:  11%|█         | 327775/3000000 [00:09&lt;01:16, 34711.18real/s]
+Generating priors:  11%|█         | 331248/3000000 [00:09&lt;02:08, 20760.26real/s]
+Generating priors:  11%|█         | 334661/3000000 [00:09&lt;01:53, 23440.71real/s]
+Generating priors:  11%|█▏        | 338273/3000000 [00:10&lt;01:41, 26254.51real/s]
+Generating priors:  11%|█▏        | 341621/3000000 [00:10&lt;01:34, 27987.45real/s]
+Generating priors:  12%|█▏        | 345167/3000000 [00:10&lt;01:29, 29827.55real/s]
+Generating priors:  12%|█▏        | 348846/3000000 [00:10&lt;01:23, 31609.65real/s]
+Generating priors:  12%|█▏        | 352622/3000000 [00:10&lt;01:19, 33290.30real/s]
+Generating priors:  12%|█▏        | 356134/3000000 [00:10&lt;01:18, 33631.85real/s]
+Generating priors:  12%|█▏        | 359627/3000000 [00:10&lt;01:17, 33887.93real/s]
+Generating priors:  12%|█▏        | 363357/3000000 [00:10&lt;01:15, 34859.76real/s]
+Generating priors:  12%|█▏        | 367008/3000000 [00:10&lt;01:14, 35323.92real/s]
+Generating priors:  12%|█▏        | 370672/3000000 [00:10&lt;01:13, 35662.97real/s]
+Generating priors:  12%|█▏        | 374273/3000000 [00:11&lt;01:15, 34881.38real/s]
+Generating priors:  13%|█▎        | 378045/3000000 [00:11&lt;01:13, 35708.58real/s]
+Generating priors:  13%|█▎        | 381734/3000000 [00:11&lt;01:12, 36001.76real/s]
+Generating priors:  13%|█▎        | 385417/3000000 [00:11&lt;01:12, 36190.04real/s]
+Generating priors:  13%|█▎        | 389048/3000000 [00:11&lt;01:12, 35820.56real/s]
+Generating priors:  13%|█▎        | 392651/3000000 [00:11&lt;01:12, 35856.06real/s]
+Generating priors:  13%|█▎        | 396243/3000000 [00:11&lt;01:13, 35457.41real/s]
+Generating priors:  13%|█▎        | 399811/3000000 [00:11&lt;01:13, 35511.62real/s]
+Generating priors:  13%|█▎        | 403398/3000000 [00:11&lt;01:12, 35587.15real/s]
+Generating priors:  14%|█▎        | 407219/3000000 [00:12&lt;01:11, 36220.78real/s]
+Generating priors:  14%|█▎        | 411016/3000000 [00:12&lt;01:10, 36693.62real/s]
+Generating priors:  14%|█▍        | 414687/3000000 [00:12&lt;01:10, 36437.46real/s]
+Generating priors:  14%|█▍        | 418332/3000000 [00:12&lt;01:10, 36420.30real/s]
+Generating priors:  14%|█▍        | 422121/3000000 [00:12&lt;01:10, 36825.40real/s]
+Generating priors:  14%|█▍        | 425820/3000000 [00:12&lt;01:09, 36841.23real/s]
+Generating priors:  14%|█▍        | 429593/3000000 [00:12&lt;01:09, 37100.59real/s]
+Generating priors:  14%|█▍        | 433320/3000000 [00:12&lt;01:09, 37138.68real/s]
+Generating priors:  15%|█▍        | 437062/3000000 [00:12&lt;01:08, 37178.15real/s]
+Generating priors:  15%|█▍        | 440781/3000000 [00:12&lt;01:09, 36726.58real/s]
+Generating priors:  15%|█▍        | 444455/3000000 [00:13&lt;01:11, 35750.86real/s]
+Generating priors:  15%|█▍        | 448036/3000000 [00:13&lt;01:12, 34997.22real/s]
+Generating priors:  15%|█▌        | 451627/3000000 [00:13&lt;01:12, 35241.22real/s]
+Generating priors:  15%|█▌        | 455157/3000000 [00:13&lt;01:12, 35244.67real/s]
+Generating priors:  15%|█▌        | 458685/3000000 [00:13&lt;01:13, 34798.57real/s]
+Generating priors:  15%|█▌        | 462329/3000000 [00:13&lt;02:13, 18982.08real/s]
+Generating priors:  16%|█▌        | 466141/3000000 [00:13&lt;01:52, 22496.77real/s]
+Generating priors:  16%|█▌        | 469994/3000000 [00:14&lt;01:38, 25807.06real/s]
+Generating priors:  16%|█▌        | 473804/3000000 [00:14&lt;01:28, 28580.48real/s]
+Generating priors:  16%|█▌        | 477413/3000000 [00:14&lt;01:22, 30428.47real/s]
+Generating priors:  16%|█▌        | 481132/3000000 [00:14&lt;01:18, 32082.23real/s]
+Generating priors:  16%|█▌        | 484920/3000000 [00:14&lt;01:14, 33606.20real/s]
+Generating priors:  16%|█▋        | 488530/3000000 [00:14&lt;01:14, 33887.56real/s]
+Generating priors:  16%|█▋        | 492095/3000000 [00:14&lt;01:12, 34378.19real/s]
+Generating priors:  17%|█▋        | 495856/3000000 [00:14&lt;01:10, 35304.29real/s]
+Generating priors:  17%|█▋        | 499654/3000000 [00:14&lt;01:09, 35931.51real/s]
+Generating priors:  17%|█▋        | 503452/3000000 [00:14&lt;01:08, 36524.81real/s]
+Generating priors:  17%|█▋        | 507221/3000000 [00:15&lt;01:07, 36835.25real/s]
+Generating priors:  17%|█▋        | 510939/3000000 [00:15&lt;01:07, 36734.08real/s]
+Generating priors:  17%|█▋        | 514649/3000000 [00:15&lt;01:07, 36839.70real/s]
+Generating priors:  17%|█▋        | 518350/3000000 [00:15&lt;01:08, 36473.08real/s]
+Generating priors:  17%|█▋        | 522010/3000000 [00:15&lt;01:09, 35605.42real/s]
+Generating priors:  18%|█▊        | 525700/3000000 [00:15&lt;01:08, 35969.77real/s]
+Generating priors:  18%|█▊        | 529469/3000000 [00:15&lt;01:07, 36416.84real/s]
+Generating priors:  18%|█▊        | 533217/3000000 [00:15&lt;01:07, 36672.64real/s]
+Generating priors:  18%|█▊        | 536978/3000000 [00:15&lt;01:06, 36930.88real/s]
+Generating priors:  18%|█▊        | 540700/3000000 [00:15&lt;01:06, 36986.18real/s]
+Generating priors:  18%|█▊        | 544498/3000000 [00:16&lt;01:06, 37155.26real/s]
+Generating priors:  18%|█▊        | 548220/3000000 [00:16&lt;01:05, 37154.18real/s]
+Generating priors:  18%|█▊        | 552010/3000000 [00:16&lt;01:05, 37302.29real/s]
+Generating priors:  19%|█▊        | 555742/3000000 [00:16&lt;01:06, 36766.29real/s]
+Generating priors:  19%|█▊        | 559421/3000000 [00:16&lt;01:07, 36104.88real/s]
+Generating priors:  19%|█▉        | 563035/3000000 [00:16&lt;01:08, 35722.25real/s]
+Generating priors:  19%|█▉        | 566828/3000000 [00:16&lt;01:07, 36313.97real/s]
+Generating priors:  19%|█▉        | 570463/3000000 [00:16&lt;01:07, 35874.77real/s]
+Generating priors:  19%|█▉        | 574139/3000000 [00:16&lt;01:07, 36123.86real/s]
+Generating priors:  19%|█▉        | 577930/3000000 [00:16&lt;01:06, 36627.53real/s]
+Generating priors:  19%|█▉        | 581696/3000000 [00:17&lt;01:05, 36917.06real/s]
+Generating priors:  20%|█▉        | 585406/3000000 [00:17&lt;01:05, 36882.04real/s]
+Generating priors:  20%|█▉        | 589198/3000000 [00:17&lt;01:04, 37170.76real/s]
+Generating priors:  20%|█▉        | 592917/3000000 [00:17&lt;01:04, 37114.79real/s]
+Generating priors:  20%|█▉        | 596680/3000000 [00:17&lt;01:04, 37267.44real/s]
+Generating priors:  20%|██        | 600431/3000000 [00:17&lt;01:04, 37337.91real/s]
+Generating priors:  20%|██        | 604204/3000000 [00:17&lt;01:03, 37449.19real/s]
+Generating priors:  20%|██        | 607951/3000000 [00:17&lt;01:04, 37362.93real/s]
+Generating priors:  20%|██        | 611783/3000000 [00:17&lt;01:03, 37641.24real/s]
+Generating priors:  21%|██        | 615548/3000000 [00:17&lt;01:03, 37565.17real/s]
+Generating priors:  21%|██        | 619305/3000000 [00:18&lt;02:11, 18124.01real/s]
+Generating priors:  21%|██        | 623066/3000000 [00:18&lt;01:50, 21446.15real/s]
+Generating priors:  21%|██        | 626786/3000000 [00:18&lt;01:36, 24531.20real/s]
+Generating priors:  21%|██        | 630517/3000000 [00:18&lt;01:26, 27307.56real/s]
+Generating priors:  21%|██        | 634348/3000000 [00:18&lt;01:19, 29886.51real/s]
+Generating priors:  21%|██▏       | 638073/3000000 [00:18&lt;01:14, 31726.56real/s]
+Generating priors:  21%|██▏       | 641807/3000000 [00:19&lt;01:11, 33194.44real/s]
+Generating priors:  22%|██▏       | 645442/3000000 [00:19&lt;01:10, 33589.23real/s]
+Generating priors:  22%|██▏       | 649024/3000000 [00:19&lt;01:11, 33103.93real/s]
+Generating priors:  22%|██▏       | 652491/3000000 [00:19&lt;01:11, 32953.36real/s]
+Generating priors:  22%|██▏       | 655896/3000000 [00:19&lt;01:10, 33197.05real/s]
+Generating priors:  22%|██▏       | 659294/3000000 [00:19&lt;01:10, 33156.79real/s]
+Generating priors:  22%|██▏       | 662767/3000000 [00:19&lt;01:09, 33594.12real/s]
+Generating priors:  22%|██▏       | 666351/3000000 [00:19&lt;01:08, 34239.98real/s]
+Generating priors:  22%|██▏       | 670095/3000000 [00:19&lt;01:06, 35154.29real/s]
+Generating priors:  22%|██▏       | 673764/3000000 [00:19&lt;01:05, 35596.83real/s]
+Generating priors:  23%|██▎       | 677454/3000000 [00:20&lt;01:04, 35975.76real/s]
+Generating priors:  23%|██▎       | 681064/3000000 [00:20&lt;01:06, 35047.99real/s]
+Generating priors:  23%|██▎       | 684582/3000000 [00:20&lt;01:06, 34647.12real/s]
+Generating priors:  23%|██▎       | 688134/3000000 [00:20&lt;01:06, 34887.37real/s]
+Generating priors:  23%|██▎       | 691874/3000000 [00:20&lt;01:04, 35621.67real/s]
+Generating priors:  23%|██▎       | 695637/3000000 [00:20&lt;01:03, 36148.99real/s]
+Generating priors:  23%|██▎       | 699257/3000000 [00:20&lt;01:04, 35847.21real/s]
+Generating priors:  23%|██▎       | 702846/3000000 [00:20&lt;01:05, 35100.10real/s]
+Generating priors:  24%|██▎       | 706362/3000000 [00:20&lt;01:05, 34792.31real/s]
+Generating priors:  24%|██▎       | 709845/3000000 [00:20&lt;01:06, 34521.79real/s]
+Generating priors:  24%|██▍       | 713314/3000000 [00:21&lt;01:06, 34551.56real/s]
+Generating priors:  24%|██▍       | 716771/3000000 [00:21&lt;01:06, 34107.53real/s]
+Generating priors:  24%|██▍       | 720184/3000000 [00:21&lt;01:07, 33850.87real/s]
+Generating priors:  24%|██▍       | 723832/3000000 [00:21&lt;01:05, 34571.38real/s]
+Generating priors:  24%|██▍       | 727439/3000000 [00:21&lt;01:04, 34971.78real/s]
+Generating priors:  24%|██▍       | 731135/3000000 [00:21&lt;01:03, 35509.30real/s]
+Generating priors:  24%|██▍       | 734870/3000000 [00:21&lt;01:02, 35985.08real/s]
+Generating priors:  25%|██▍       | 738472/3000000 [00:21&lt;01:02, 35923.69real/s]
+Generating priors:  25%|██▍       | 742097/3000000 [00:21&lt;01:02, 36015.43real/s]
+Generating priors:  25%|██▍       | 745701/3000000 [00:22&lt;01:02, 36022.62real/s]
+Generating priors:  25%|██▍       | 749304/3000000 [00:22&lt;01:03, 35724.61real/s]
+Generating priors:  25%|██▌       | 753054/3000000 [00:22&lt;01:01, 36251.64real/s]
+Generating priors:  25%|██▌       | 756711/3000000 [00:22&lt;01:01, 36338.10real/s]
+Generating priors:  25%|██▌       | 760377/3000000 [00:22&lt;01:01, 36364.11real/s]
+Generating priors:  25%|██▌       | 764096/3000000 [00:22&lt;01:01, 36574.35real/s]
+Generating priors:  26%|██▌       | 767754/3000000 [00:22&lt;01:01, 36506.83real/s]
+Generating priors:  26%|██▌       | 771405/3000000 [00:22&lt;01:01, 36486.03real/s]
+Generating priors:  26%|██▌       | 775054/3000000 [00:22&lt;01:01, 36253.04real/s]
+Generating priors:  26%|██▌       | 778723/3000000 [00:22&lt;01:01, 36291.24real/s]
+Generating priors:  26%|██▌       | 782467/3000000 [00:23&lt;01:00, 36623.13real/s]
+Generating priors:  26%|██▌       | 786130/3000000 [00:23&lt;01:01, 35959.76real/s]
+Generating priors:  26%|██▋       | 789729/3000000 [00:23&lt;01:01, 35841.65real/s]
+Generating priors:  26%|██▋       | 793394/3000000 [00:23&lt;01:01, 36032.55real/s]
+Generating priors:  27%|██▋       | 797055/3000000 [00:23&lt;01:00, 36202.06real/s]
+Generating priors:  27%|██▋       | 800677/3000000 [00:23&lt;01:01, 36042.87real/s]
+Generating priors:  27%|██▋       | 804463/3000000 [00:23&lt;01:00, 36580.77real/s]
+Generating priors:  27%|██▋       | 808123/3000000 [00:23&lt;01:00, 36320.95real/s]
+Generating priors:  27%|██▋       | 811757/3000000 [00:24&lt;02:21, 15446.61real/s]
+Generating priors:  27%|██▋       | 815363/3000000 [00:24&lt;01:57, 18595.32real/s]
+Generating priors:  27%|██▋       | 819177/3000000 [00:24&lt;01:38, 22088.51real/s]
+Generating priors:  27%|██▋       | 822942/3000000 [00:24&lt;01:26, 25160.05real/s]
+Generating priors:  28%|██▊       | 826793/3000000 [00:24&lt;01:17, 28159.39real/s]
+Generating priors:  28%|██▊       | 830458/3000000 [00:24&lt;01:11, 30203.21real/s]
+Generating priors:  28%|██▊       | 834018/3000000 [00:24&lt;01:08, 31504.76real/s]
+Generating priors:  28%|██▊       | 837803/3000000 [00:24&lt;01:05, 33153.89real/s]
+Generating priors:  28%|██▊       | 841578/3000000 [00:25&lt;01:02, 34420.87real/s]
+Generating priors:  28%|██▊       | 845239/3000000 [00:25&lt;01:02, 34615.00real/s]
+Generating priors:  28%|██▊       | 848854/3000000 [00:25&lt;01:02, 34359.56real/s]
+Generating priors:  28%|██▊       | 852591/3000000 [00:25&lt;01:00, 35216.80real/s]
+Generating priors:  29%|██▊       | 856275/3000000 [00:25&lt;01:00, 35625.57real/s]
+Generating priors:  29%|██▊       | 860081/3000000 [00:25&lt;00:58, 36318.70real/s]
+Generating priors:  29%|██▉       | 863950/3000000 [00:25&lt;00:57, 36959.56real/s]
+Generating priors:  29%|██▉       | 867676/3000000 [00:25&lt;00:57, 36973.19real/s]
+Generating priors:  29%|██▉       | 871395/3000000 [00:25&lt;00:59, 35828.43real/s]
+Generating priors:  29%|██▉       | 875000/3000000 [00:26&lt;00:59, 35852.32real/s]
+Generating priors:  29%|██▉       | 878601/3000000 [00:26&lt;00:59, 35689.40real/s]
+Generating priors:  29%|██▉       | 882181/3000000 [00:26&lt;01:00, 35253.23real/s]
+Generating priors:  30%|██▉       | 885715/3000000 [00:26&lt;01:00, 34771.55real/s]
+Generating priors:  30%|██▉       | 889393/3000000 [00:26&lt;00:59, 35297.41real/s]
+Generating priors:  30%|██▉       | 893048/3000000 [00:26&lt;00:59, 35546.58real/s]
+Generating priors:  30%|██▉       | 896704/3000000 [00:26&lt;00:58, 35842.90real/s]
+Generating priors:  30%|███       | 900410/3000000 [00:26&lt;00:58, 36175.33real/s]
+Generating priors:  30%|███       | 904031/3000000 [00:26&lt;00:59, 35264.27real/s]
+Generating priors:  30%|███       | 907655/3000000 [00:26&lt;00:59, 35376.69real/s]
+Generating priors:  30%|███       | 911400/3000000 [00:27&lt;00:58, 35953.08real/s]
+Generating priors:  31%|███       | 915141/3000000 [00:27&lt;00:57, 36214.83real/s]
+Generating priors:  31%|███       | 918766/3000000 [00:27&lt;00:57, 35980.91real/s]
+Generating priors:  31%|███       | 922367/3000000 [00:27&lt;00:58, 35265.42real/s]
+Generating priors:  31%|███       | 925898/3000000 [00:27&lt;00:58, 35182.07real/s]
+Generating priors:  31%|███       | 929625/3000000 [00:27&lt;00:57, 35792.63real/s]
+Generating priors:  31%|███       | 933279/3000000 [00:27&lt;00:57, 35882.86real/s]
+Generating priors:  31%|███       | 937058/3000000 [00:27&lt;00:56, 36429.32real/s]
+Generating priors:  31%|███▏      | 940853/3000000 [00:27&lt;00:55, 36859.90real/s]
+Generating priors:  31%|███▏      | 944630/3000000 [00:27&lt;00:55, 37003.10real/s]
+Generating priors:  32%|███▏      | 948385/3000000 [00:28&lt;00:55, 37083.44real/s]
+Generating priors:  32%|███▏      | 952095/3000000 [00:28&lt;00:55, 36979.69real/s]
+Generating priors:  32%|███▏      | 955794/3000000 [00:28&lt;00:56, 36386.91real/s]
+Generating priors:  32%|███▏      | 959435/3000000 [00:28&lt;00:57, 35332.05real/s]
+Generating priors:  32%|███▏      | 962976/3000000 [00:28&lt;00:58, 34656.16real/s]
+Generating priors:  32%|███▏      | 966496/3000000 [00:28&lt;00:58, 34766.98real/s]
+Generating priors:  32%|███▏      | 969978/3000000 [00:28&lt;00:59, 34311.00real/s]
+Generating priors:  32%|███▏      | 973740/3000000 [00:28&lt;00:57, 35209.29real/s]
+Generating priors:  33%|███▎      | 977466/3000000 [00:28&lt;00:56, 35774.63real/s]
+Generating priors:  33%|███▎      | 981148/3000000 [00:28&lt;00:56, 35997.61real/s]
+Generating priors:  33%|███▎      | 984960/3000000 [00:29&lt;00:55, 36595.65real/s]
+Generating priors:  33%|███▎      | 988627/3000000 [00:29&lt;00:54, 36592.32real/s]
+Generating priors:  33%|███▎      | 992289/3000000 [00:29&lt;00:56, 35684.57real/s]
+Generating priors:  33%|███▎      | 995864/3000000 [00:29&lt;00:57, 35149.89real/s]
+Generating priors:  33%|███▎      | 999562/3000000 [00:29&lt;00:56, 35601.95real/s]
+Generating priors:  33%|███▎      | 1003319/3000000 [00:29&lt;00:55, 36136.97real/s]
+Generating priors:  34%|███▎      | 1007016/3000000 [00:29&lt;00:54, 36369.27real/s]
+Generating priors:  34%|███▎      | 1010657/3000000 [00:29&lt;00:54, 36180.79real/s]
+Generating priors:  34%|███▍      | 1014314/3000000 [00:29&lt;00:54, 36243.83real/s]
+Generating priors:  34%|███▍      | 1017951/3000000 [00:29&lt;00:54, 36279.50real/s]
+Generating priors:  34%|███▍      | 1021644/3000000 [00:30&lt;00:54, 36448.12real/s]
+Generating priors:  34%|███▍      | 1025290/3000000 [00:30&lt;00:54, 36339.28real/s]
+Generating priors:  34%|███▍      | 1028925/3000000 [00:30&lt;00:56, 35086.25real/s]
+Generating priors:  34%|███▍      | 1032443/3000000 [00:30&lt;00:56, 34659.04real/s]
+Generating priors:  35%|███▍      | 1036018/3000000 [00:30&lt;00:56, 34927.63real/s]
+Generating priors:  35%|███▍      | 1039623/3000000 [00:30&lt;00:55, 35255.15real/s]
+Generating priors:  35%|███▍      | 1043292/3000000 [00:30&lt;00:54, 35661.18real/s]
+Generating priors:  35%|███▍      | 1046862/3000000 [00:31&lt;02:25, 13401.10real/s]
+Generating priors:  35%|███▌      | 1050518/3000000 [00:31&lt;01:57, 16563.03real/s]
+Generating priors:  35%|███▌      | 1054277/3000000 [00:31&lt;01:37, 20007.74real/s]
+Generating priors:  35%|███▌      | 1057993/3000000 [00:31&lt;01:23, 23227.46real/s]
+Generating priors:  35%|███▌      | 1061676/3000000 [00:31&lt;01:14, 26117.22real/s]
+Generating priors:  36%|███▌      | 1065398/3000000 [00:31&lt;01:07, 28674.91real/s]
+Generating priors:  36%|███▌      | 1069239/3000000 [00:31&lt;01:02, 31096.33real/s]
+Generating priors:  36%|███▌      | 1072947/3000000 [00:32&lt;00:59, 32610.57real/s]
+Generating priors:  36%|███▌      | 1076671/3000000 [00:32&lt;00:56, 33832.91real/s]
+Generating priors:  36%|███▌      | 1080418/3000000 [00:32&lt;00:55, 34843.28real/s]
+Generating priors:  36%|███▌      | 1084102/3000000 [00:32&lt;00:54, 35312.38real/s]
+Generating priors:  36%|███▋      | 1087775/3000000 [00:32&lt;00:54, 34862.21real/s]
+Generating priors:  36%|███▋      | 1091362/3000000 [00:32&lt;00:55, 34369.55real/s]
+Generating priors:  36%|███▋      | 1094870/3000000 [00:32&lt;00:55, 34425.07real/s]
+Generating priors:  37%|███▋      | 1098362/3000000 [00:32&lt;00:56, 33793.15real/s]
+Generating priors:  37%|███▋      | 1101812/3000000 [00:32&lt;00:55, 33951.54real/s]
+Generating priors:  37%|███▋      | 1105300/3000000 [00:33&lt;00:55, 34168.32real/s]
+Generating priors:  37%|███▋      | 1109088/3000000 [00:33&lt;00:53, 35252.56real/s]
+Generating priors:  37%|███▋      | 1112651/3000000 [00:33&lt;00:53, 35357.32real/s]
+Generating priors:  37%|███▋      | 1116208/3000000 [00:33&lt;00:53, 35397.72real/s]
+Generating priors:  37%|███▋      | 1119756/3000000 [00:33&lt;00:53, 35046.11real/s]
+Generating priors:  37%|███▋      | 1123556/3000000 [00:33&lt;00:52, 35871.71real/s]
+Generating priors:  38%|███▊      | 1127149/3000000 [00:33&lt;00:52, 35646.89real/s]
+Generating priors:  38%|███▊      | 1130718/3000000 [00:33&lt;00:53, 35084.04real/s]
+Generating priors:  38%|███▊      | 1134244/3000000 [00:33&lt;00:53, 35119.67real/s]
+Generating priors:  38%|███▊      | 1137759/3000000 [00:33&lt;00:53, 34952.78real/s]
+Generating priors:  38%|███▊      | 1141257/3000000 [00:34&lt;00:53, 34716.34real/s]
+Generating priors:  38%|███▊      | 1144824/3000000 [00:34&lt;00:53, 34993.59real/s]
+Generating priors:  38%|███▊      | 1148325/3000000 [00:34&lt;00:53, 34615.96real/s]
+Generating priors:  38%|███▊      | 1151789/3000000 [00:34&lt;00:54, 33726.20real/s]
+Generating priors:  39%|███▊      | 1155220/3000000 [00:34&lt;00:54, 33823.21real/s]
+Generating priors:  39%|███▊      | 1158910/3000000 [00:34&lt;00:53, 34697.84real/s]
+Generating priors:  39%|███▉      | 1162520/3000000 [00:34&lt;00:52, 35104.97real/s]
+Generating priors:  39%|███▉      | 1166035/3000000 [00:34&lt;00:53, 34249.57real/s]
+Generating priors:  39%|███▉      | 1169595/3000000 [00:34&lt;00:52, 34619.05real/s]
+Generating priors:  39%|███▉      | 1173063/3000000 [00:34&lt;00:53, 34035.18real/s]
+Generating priors:  39%|███▉      | 1176551/3000000 [00:35&lt;00:53, 34202.65real/s]
+Generating priors:  39%|███▉      | 1180068/3000000 [00:35&lt;00:52, 34455.95real/s]
+Generating priors:  39%|███▉      | 1183838/3000000 [00:35&lt;00:51, 35398.46real/s]
+Generating priors:  40%|███▉      | 1187453/3000000 [00:35&lt;00:50, 35573.53real/s]
+Generating priors:  40%|███▉      | 1191013/3000000 [00:35&lt;00:51, 35166.13real/s]
+Generating priors:  40%|███▉      | 1194860/3000000 [00:35&lt;00:50, 36101.26real/s]
+Generating priors:  40%|███▉      | 1198657/3000000 [00:35&lt;00:49, 36551.15real/s]
+Generating priors:  40%|████      | 1202462/3000000 [00:35&lt;00:48, 36980.17real/s]
+Generating priors:  40%|████      | 1206187/3000000 [00:35&lt;00:48, 37055.67real/s]
+Generating priors:  40%|████      | 1209943/3000000 [00:35&lt;00:48, 37120.98real/s]
+Generating priors:  40%|████      | 1213657/3000000 [00:36&lt;00:48, 36629.27real/s]
+Generating priors:  41%|████      | 1217391/3000000 [00:36&lt;00:48, 36822.08real/s]
+Generating priors:  41%|████      | 1221169/3000000 [00:36&lt;00:47, 37068.96real/s]
+Generating priors:  41%|████      | 1224878/3000000 [00:36&lt;00:47, 37039.42real/s]
+Generating priors:  41%|████      | 1228583/3000000 [00:36&lt;00:48, 36320.99real/s]
+Generating priors:  41%|████      | 1232422/3000000 [00:36&lt;00:47, 36886.54real/s]
+Generating priors:  41%|████      | 1236171/3000000 [00:36&lt;00:47, 36943.58real/s]
+Generating priors:  41%|████▏     | 1239868/3000000 [00:36&lt;00:47, 36901.08real/s]
+Generating priors:  41%|████▏     | 1243560/3000000 [00:36&lt;00:48, 36322.54real/s]
+Generating priors:  42%|████▏     | 1247345/3000000 [00:36&lt;00:47, 36686.99real/s]
+Generating priors:  42%|████▏     | 1251088/3000000 [00:37&lt;00:47, 36836.88real/s]
+Generating priors:  42%|████▏     | 1254774/3000000 [00:37&lt;00:48, 36329.50real/s]
+Generating priors:  42%|████▏     | 1258410/3000000 [00:37&lt;00:48, 35654.28real/s]
+Generating priors:  42%|████▏     | 1261979/3000000 [00:37&lt;00:49, 35123.31real/s]
+Generating priors:  42%|████▏     | 1265653/3000000 [00:37&lt;00:48, 35587.77real/s]
+Generating priors:  42%|████▏     | 1269398/3000000 [00:37&lt;00:47, 36132.78real/s]
+Generating priors:  42%|████▏     | 1273015/3000000 [00:37&lt;00:48, 35320.30real/s]
+Generating priors:  43%|████▎     | 1276754/3000000 [00:37&lt;00:48, 35899.37real/s]
+Generating priors:  43%|████▎     | 1280596/3000000 [00:37&lt;00:46, 36619.20real/s]
+Generating priors:  43%|████▎     | 1284273/3000000 [00:38&lt;00:46, 36651.18real/s]
+Generating priors:  43%|████▎     | 1287942/3000000 [00:38&lt;00:46, 36657.74real/s]
+Generating priors:  43%|████▎     | 1291688/3000000 [00:38&lt;00:46, 36895.27real/s]
+Generating priors:  43%|████▎     | 1295476/3000000 [00:38&lt;00:45, 37175.37real/s]
+Generating priors:  43%|████▎     | 1299200/3000000 [00:38&lt;00:45, 37182.11real/s]
+Generating priors:  43%|████▎     | 1302920/3000000 [00:38&lt;00:45, 37022.65real/s]
+Generating priors:  44%|████▎     | 1306764/3000000 [00:38&lt;00:45, 37441.73real/s]
+Generating priors:  44%|████▎     | 1310509/3000000 [00:38&lt;00:45, 37139.97real/s]
+Generating priors:  44%|████▍     | 1314244/3000000 [00:38&lt;00:45, 37159.08real/s]
+Generating priors:  44%|████▍     | 1317961/3000000 [00:38&lt;00:45, 37079.57real/s]
+Generating priors:  44%|████▍     | 1321670/3000000 [00:39&lt;00:46, 36244.62real/s]
+Generating priors:  44%|████▍     | 1325299/3000000 [00:39&lt;00:47, 35618.96real/s]
+Generating priors:  44%|████▍     | 1328866/3000000 [00:39&lt;00:46, 35563.85real/s]
+Generating priors:  44%|████▍     | 1332550/3000000 [00:39&lt;00:46, 35934.17real/s]
+Generating priors:  45%|████▍     | 1336147/3000000 [00:39&lt;00:47, 35041.53real/s]
+Generating priors:  45%|████▍     | 1339657/3000000 [00:39&lt;00:47, 34859.55real/s]
+Generating priors:  45%|████▍     | 1343509/3000000 [00:39&lt;00:46, 35900.68real/s]
+Generating priors:  45%|████▍     | 1347104/3000000 [00:40&lt;02:23, 11505.16real/s]
+Generating priors:  45%|████▌     | 1350827/3000000 [00:40&lt;01:53, 14563.58real/s]
+Generating priors:  45%|████▌     | 1354581/3000000 [00:40&lt;01:31, 17890.83real/s]
+Generating priors:  45%|████▌     | 1358363/3000000 [00:40&lt;01:17, 21304.75real/s]
+Generating priors:  45%|████▌     | 1362201/3000000 [00:40&lt;01:06, 24658.48real/s]
+Generating priors:  46%|████▌     | 1365930/3000000 [00:40&lt;00:59, 27417.11real/s]
+Generating priors:  46%|████▌     | 1369797/3000000 [00:41&lt;00:54, 30081.95real/s]
+Generating priors:  46%|████▌     | 1373620/3000000 [00:41&lt;00:50, 32090.58real/s]
+Generating priors:  46%|████▌     | 1377412/3000000 [00:41&lt;00:48, 33551.48real/s]
+Generating priors:  46%|████▌     | 1381128/3000000 [00:41&lt;00:47, 34172.77real/s]
+Generating priors:  46%|████▌     | 1384802/3000000 [00:41&lt;00:46, 34456.51real/s]
+Generating priors:  46%|████▋     | 1388526/3000000 [00:41&lt;00:45, 35225.37real/s]
+Generating priors:  46%|████▋     | 1392180/3000000 [00:41&lt;00:45, 35520.94real/s]
+Generating priors:  47%|████▋     | 1395941/3000000 [00:41&lt;00:44, 36118.57real/s]
+Generating priors:  47%|████▋     | 1399682/3000000 [00:41&lt;00:43, 36480.33real/s]
+Generating priors:  47%|████▋     | 1403492/3000000 [00:41&lt;00:43, 36870.76real/s]
+Generating priors:  47%|████▋     | 1407269/3000000 [00:42&lt;00:42, 37110.00real/s]
+Generating priors:  47%|████▋     | 1411004/3000000 [00:42&lt;00:43, 36953.08real/s]
+Generating priors:  47%|████▋     | 1414757/3000000 [00:42&lt;00:42, 37079.08real/s]
+Generating priors:  47%|████▋     | 1418477/3000000 [00:42&lt;00:42, 37057.72real/s]
+Generating priors:  47%|████▋     | 1422192/3000000 [00:42&lt;00:43, 35961.73real/s]
+Generating priors:  48%|████▊     | 1426031/3000000 [00:42&lt;00:42, 36659.31real/s]
+Generating priors:  48%|████▊     | 1429748/3000000 [00:42&lt;00:42, 36687.30real/s]
+Generating priors:  48%|████▊     | 1433500/3000000 [00:42&lt;00:42, 36902.27real/s]
+Generating priors:  48%|████▊     | 1437237/3000000 [00:42&lt;00:42, 37001.19real/s]
+Generating priors:  48%|████▊     | 1440942/3000000 [00:42&lt;00:42, 36700.68real/s]
+Generating priors:  48%|████▊     | 1444703/3000000 [00:43&lt;00:42, 36962.70real/s]
+Generating priors:  48%|████▊     | 1448405/3000000 [00:43&lt;00:41, 36952.69real/s]
+Generating priors:  48%|████▊     | 1452138/3000000 [00:43&lt;00:41, 37010.82real/s]
+Generating priors:  49%|████▊     | 1455914/3000000 [00:43&lt;00:41, 37217.95real/s]
+Generating priors:  49%|████▊     | 1459637/3000000 [00:43&lt;00:41, 36847.89real/s]
+Generating priors:  49%|████▉     | 1463324/3000000 [00:43&lt;00:42, 36213.64real/s]
+Generating priors:  49%|████▉     | 1466949/3000000 [00:43&lt;00:42, 35792.98real/s]
+Generating priors:  49%|████▉     | 1470531/3000000 [00:43&lt;00:43, 35454.93real/s]
+Generating priors:  49%|████▉     | 1474344/3000000 [00:43&lt;00:42, 36139.84real/s]
+Generating priors:  49%|████▉     | 1477961/3000000 [00:44&lt;00:42, 36143.18real/s]
+Generating priors:  49%|████▉     | 1481638/3000000 [00:44&lt;00:41, 36259.85real/s]
+Generating priors:  50%|████▉     | 1485332/3000000 [00:44&lt;00:41, 36448.30real/s]
+Generating priors:  50%|████▉     | 1489061/3000000 [00:44&lt;00:41, 36698.77real/s]
+Generating priors:  50%|████▉     | 1492732/3000000 [00:44&lt;00:41, 36349.97real/s]
+Generating priors:  50%|████▉     | 1496538/3000000 [00:44&lt;00:40, 36849.45real/s]
+Generating priors:  50%|█████     | 1500225/3000000 [00:44&lt;00:40, 36757.09real/s]
+Generating priors:  50%|█████     | 1503970/3000000 [00:44&lt;00:40, 36962.25real/s]
+Generating priors:  50%|█████     | 1507668/3000000 [00:44&lt;00:40, 36837.26real/s]
+Generating priors:  50%|█████     | 1511353/3000000 [00:44&lt;00:41, 36026.57real/s]
+Generating priors:  50%|█████     | 1514964/3000000 [00:45&lt;00:41, 36049.88real/s]
+Generating priors:  51%|█████     | 1518643/3000000 [00:45&lt;00:40, 36250.22real/s]
+Generating priors:  51%|█████     | 1522331/3000000 [00:45&lt;00:40, 36425.90real/s]
+Generating priors:  51%|█████     | 1525976/3000000 [00:45&lt;00:40, 36372.43real/s]
+Generating priors:  51%|█████     | 1529615/3000000 [00:45&lt;00:40, 36077.97real/s]
+Generating priors:  51%|█████     | 1533225/3000000 [00:45&lt;00:40, 36033.37real/s]
+Generating priors:  51%|█████     | 1536830/3000000 [00:45&lt;00:40, 35954.77real/s]
+Generating priors:  51%|█████▏    | 1540687/3000000 [00:45&lt;00:39, 36604.45real/s]
+Generating priors:  51%|█████▏    | 1544557/3000000 [00:45&lt;00:39, 37221.69real/s]
+Generating priors:  52%|█████▏    | 1548280/3000000 [00:45&lt;00:39, 37013.07real/s]
+Generating priors:  52%|█████▏    | 1551982/3000000 [00:46&lt;00:40, 36017.20real/s]
+Generating priors:  52%|█████▏    | 1555590/3000000 [00:46&lt;00:40, 35863.57real/s]
+Generating priors:  52%|█████▏    | 1559271/3000000 [00:46&lt;00:39, 36135.22real/s]
+Generating priors:  52%|█████▏    | 1562888/3000000 [00:46&lt;00:39, 36051.45real/s]
+Generating priors:  52%|█████▏    | 1566496/3000000 [00:46&lt;00:40, 35759.73real/s]
+Generating priors:  52%|█████▏    | 1570329/3000000 [00:46&lt;00:39, 36466.22real/s]
+Generating priors:  52%|█████▏    | 1574081/3000000 [00:46&lt;00:38, 36777.09real/s]
+Generating priors:  53%|█████▎    | 1577801/3000000 [00:46&lt;00:38, 36884.77real/s]
+Generating priors:  53%|█████▎    | 1581691/3000000 [00:46&lt;00:37, 37454.13real/s]
+Generating priors:  53%|█████▎    | 1585438/3000000 [00:46&lt;00:37, 37369.20real/s]
+Generating priors:  53%|█████▎    | 1589176/3000000 [00:47&lt;00:37, 37193.57real/s]
+Generating priors:  53%|█████▎    | 1592897/3000000 [00:47&lt;00:37, 37171.25real/s]
+Generating priors:  53%|█████▎    | 1596615/3000000 [00:47&lt;00:37, 37068.75real/s]
+Generating priors:  53%|█████▎    | 1600343/3000000 [00:47&lt;00:37, 37008.15real/s]
+Generating priors:  53%|█████▎    | 1604045/3000000 [00:47&lt;00:38, 36710.70real/s]
+Generating priors:  54%|█████▎    | 1607723/3000000 [00:47&lt;00:37, 36658.30real/s]
+Generating priors:  54%|█████▎    | 1611545/3000000 [00:47&lt;00:37, 37090.33real/s]
+Generating priors:  54%|█████▍    | 1615255/3000000 [00:47&lt;00:37, 36830.81real/s]
+Generating priors:  54%|█████▍    | 1618952/3000000 [00:47&lt;00:37, 36832.65real/s]
+Generating priors:  54%|█████▍    | 1622636/3000000 [00:47&lt;00:37, 36373.56real/s]
+Generating priors:  54%|█████▍    | 1626334/3000000 [00:48&lt;00:37, 36482.71real/s]
+Generating priors:  54%|█████▍    | 1630127/3000000 [00:48&lt;00:37, 36821.27real/s]
+Generating priors:  54%|█████▍    | 1633811/3000000 [00:48&lt;00:37, 36528.30real/s]
+Generating priors:  55%|█████▍    | 1637465/3000000 [00:48&lt;00:37, 36116.18real/s]
+Generating priors:  55%|█████▍    | 1641078/3000000 [00:48&lt;00:38, 35441.81real/s]
+Generating priors:  55%|█████▍    | 1644767/3000000 [00:48&lt;00:37, 35834.39real/s]
+Generating priors:  55%|█████▍    | 1648483/3000000 [00:48&lt;00:37, 36204.99real/s]
+Generating priors:  55%|█████▌    | 1652107/3000000 [00:48&lt;00:37, 36200.67real/s]
+Generating priors:  55%|█████▌    | 1655729/3000000 [00:48&lt;00:37, 35441.79real/s]
+Generating priors:  55%|█████▌    | 1659468/3000000 [00:48&lt;00:37, 35989.59real/s]
+Generating priors:  55%|█████▌    | 1663158/3000000 [00:49&lt;00:36, 36195.31real/s]
+Generating priors:  56%|█████▌    | 1666788/3000000 [00:49&lt;00:36, 36210.66real/s]
+Generating priors:  56%|█████▌    | 1670412/3000000 [00:49&lt;00:37, 35560.15real/s]
+Generating priors:  56%|█████▌    | 1673981/3000000 [00:49&lt;00:37, 35541.49real/s]
+Generating priors:  56%|█████▌    | 1677538/3000000 [00:49&lt;00:38, 34797.94real/s]
+Generating priors:  56%|█████▌    | 1681166/3000000 [00:49&lt;00:37, 35216.40real/s]
+Generating priors:  56%|█████▌    | 1684931/3000000 [00:49&lt;00:36, 35810.55real/s]
+Generating priors:  56%|█████▋    | 1688605/3000000 [00:49&lt;00:36, 36082.98real/s]
+Generating priors:  56%|█████▋    | 1692287/3000000 [00:49&lt;00:36, 36297.36real/s]
+Generating priors:  57%|█████▋    | 1696054/3000000 [00:50&lt;00:35, 36705.94real/s]
+Generating priors:  57%|█████▋    | 1699727/3000000 [00:50&lt;00:35, 36635.97real/s]
+Generating priors:  57%|█████▋    | 1703392/3000000 [00:50&lt;00:35, 36610.45real/s]
+Generating priors:  57%|█████▋    | 1707054/3000000 [00:50&lt;00:35, 36553.74real/s]
+Generating priors:  57%|█████▋    | 1710751/3000000 [00:50&lt;00:35, 36645.99real/s]
+Generating priors:  57%|█████▋    | 1714417/3000000 [00:50&lt;00:35, 36360.15real/s]
+Generating priors:  57%|█████▋    | 1718128/3000000 [00:50&lt;00:35, 36548.29real/s]
+Generating priors:  57%|█████▋    | 1721916/3000000 [00:50&lt;00:34, 36876.98real/s]
+Generating priors:  58%|█████▊    | 1725605/3000000 [00:51&lt;02:05, 10146.54real/s]
+Generating priors:  58%|█████▊    | 1729286/3000000 [00:51&lt;01:38, 12943.77real/s]
+Generating priors:  58%|█████▊    | 1733056/3000000 [00:51&lt;01:18, 16155.01real/s]
+Generating priors:  58%|█████▊    | 1736829/3000000 [00:51&lt;01:04, 19523.97real/s]
+Generating priors:  58%|█████▊    | 1740490/3000000 [00:52&lt;00:55, 22641.25real/s]
+Generating priors:  58%|█████▊    | 1744306/3000000 [00:52&lt;00:48, 25844.95real/s]
+Generating priors:  58%|█████▊    | 1748101/3000000 [00:52&lt;00:43, 28588.73real/s]
+Generating priors:  58%|█████▊    | 1751732/3000000 [00:52&lt;00:40, 30453.20real/s]
+Generating priors:  59%|█████▊    | 1755450/3000000 [00:52&lt;00:38, 32187.99real/s]
+Generating priors:  59%|█████▊    | 1759218/3000000 [00:52&lt;00:36, 33670.54real/s]
+Generating priors:  59%|█████▉    | 1762917/3000000 [00:52&lt;00:35, 34548.71real/s]
+Generating priors:  59%|█████▉    | 1766683/3000000 [00:52&lt;00:34, 35417.41real/s]
+Generating priors:  59%|█████▉    | 1770468/3000000 [00:52&lt;00:34, 36089.94real/s]
+Generating priors:  59%|█████▉    | 1774196/3000000 [00:52&lt;00:34, 35927.75real/s]
+Generating priors:  59%|█████▉    | 1777872/3000000 [00:53&lt;00:34, 35748.48real/s]
+Generating priors:  59%|█████▉    | 1781505/3000000 [00:53&lt;00:34, 35595.66real/s]
+Generating priors:  60%|█████▉    | 1785202/3000000 [00:53&lt;00:33, 35993.52real/s]
+Generating priors:  60%|█████▉    | 1788905/3000000 [00:53&lt;00:33, 36263.32real/s]
+Generating priors:  60%|█████▉    | 1792695/3000000 [00:53&lt;00:32, 36742.09real/s]
+Generating priors:  60%|█████▉    | 1796592/3000000 [00:53&lt;00:32, 37302.15real/s]
+Generating priors:  60%|██████    | 1800334/3000000 [00:53&lt;00:32, 37203.74real/s]
+Generating priors:  60%|██████    | 1804063/3000000 [00:53&lt;00:32, 36440.03real/s]
+Generating priors:  60%|██████    | 1807846/3000000 [00:53&lt;00:32, 36845.20real/s]
+Generating priors:  60%|██████    | 1811538/3000000 [00:54&lt;00:32, 36773.41real/s]
+Generating priors:  61%|██████    | 1815264/3000000 [00:54&lt;00:32, 36917.43real/s]
+Generating priors:  61%|██████    | 1819054/3000000 [00:54&lt;00:31, 37181.29real/s]
+Generating priors:  61%|██████    | 1822775/3000000 [00:54&lt;00:31, 37135.18real/s]
+Generating priors:  61%|██████    | 1826491/3000000 [00:54&lt;00:31, 36917.81real/s]
+Generating priors:  61%|██████    | 1830287/3000000 [00:54&lt;00:31, 37201.71real/s]
+Generating priors:  61%|██████    | 1834009/3000000 [00:54&lt;00:31, 37109.47real/s]
+Generating priors:  61%|██████▏   | 1837721/3000000 [00:54&lt;00:31, 36970.92real/s]
+Generating priors:  61%|██████▏   | 1841426/3000000 [00:54&lt;00:31, 36989.26real/s]
+Generating priors:  62%|██████▏   | 1845251/3000000 [00:54&lt;00:30, 37353.21real/s]
+Generating priors:  62%|██████▏   | 1848987/3000000 [00:55&lt;00:30, 37199.89real/s]
+Generating priors:  62%|██████▏   | 1852735/3000000 [00:55&lt;00:30, 37244.92real/s]
+Generating priors:  62%|██████▏   | 1856460/3000000 [00:55&lt;00:30, 37058.15real/s]
+Generating priors:  62%|██████▏   | 1860167/3000000 [00:55&lt;00:31, 36219.79real/s]
+Generating priors:  62%|██████▏   | 1863793/3000000 [00:55&lt;00:31, 36037.28real/s]
+Generating priors:  62%|██████▏   | 1867577/3000000 [00:55&lt;00:30, 36558.29real/s]
+Generating priors:  62%|██████▏   | 1871236/3000000 [00:55&lt;00:30, 36495.58real/s]
+Generating priors:  62%|██████▏   | 1874943/3000000 [00:55&lt;00:30, 36628.72real/s]
+Generating priors:  63%|██████▎   | 1878608/3000000 [00:55&lt;00:30, 36516.56real/s]
+Generating priors:  63%|██████▎   | 1882261/3000000 [00:55&lt;00:30, 36408.63real/s]
+Generating priors:  63%|██████▎   | 1886009/3000000 [00:56&lt;00:30, 36721.34real/s]
+Generating priors:  63%|██████▎   | 1889740/3000000 [00:56&lt;00:30, 36867.08real/s]
+Generating priors:  63%|██████▎   | 1893428/3000000 [00:56&lt;00:30, 36746.79real/s]
+Generating priors:  63%|██████▎   | 1897104/3000000 [00:56&lt;00:30, 36205.24real/s]
+Generating priors:  63%|██████▎   | 1900883/3000000 [00:56&lt;00:29, 36639.26real/s]
+Generating priors:  63%|██████▎   | 1904629/3000000 [00:56&lt;00:29, 36882.55real/s]
+Generating priors:  64%|██████▎   | 1908319/3000000 [00:56&lt;00:29, 36849.46real/s]
+Generating priors:  64%|██████▎   | 1912006/3000000 [00:56&lt;00:29, 36768.83real/s]
+Generating priors:  64%|██████▍   | 1915684/3000000 [00:56&lt;00:29, 36677.01real/s]
+Generating priors:  64%|██████▍   | 1919376/3000000 [00:56&lt;00:29, 36706.29real/s]
+Generating priors:  64%|██████▍   | 1923120/3000000 [00:57&lt;00:29, 36906.20real/s]
+Generating priors:  64%|██████▍   | 1926816/3000000 [00:57&lt;00:29, 36920.89real/s]
+Generating priors:  64%|██████▍   | 1930509/3000000 [00:57&lt;00:28, 36920.23real/s]
+Generating priors:  64%|██████▍   | 1934231/3000000 [00:57&lt;00:28, 36978.74real/s]
+Generating priors:  65%|██████▍   | 1937938/3000000 [00:57&lt;00:28, 36996.33real/s]
+Generating priors:  65%|██████▍   | 1941638/3000000 [00:57&lt;00:28, 36623.44real/s]
+Generating priors:  65%|██████▍   | 1945406/3000000 [00:57&lt;00:28, 36855.59real/s]
+Generating priors:  65%|██████▍   | 1949124/3000000 [00:57&lt;00:28, 36936.01real/s]
+Generating priors:  65%|██████▌   | 1952925/3000000 [00:57&lt;00:28, 37191.91real/s]
+Generating priors:  65%|██████▌   | 1956645/3000000 [00:57&lt;00:28, 37084.02real/s]
+Generating priors:  65%|██████▌   | 1960354/3000000 [00:58&lt;00:28, 36323.59real/s]
+Generating priors:  65%|██████▌   | 1963990/3000000 [00:58&lt;00:28, 36320.50real/s]
+Generating priors:  66%|██████▌   | 1967710/3000000 [00:58&lt;00:28, 36551.26real/s]
+Generating priors:  66%|██████▌   | 1971502/3000000 [00:58&lt;00:27, 36913.62real/s]
+Generating priors:  66%|██████▌   | 1975327/3000000 [00:58&lt;00:27, 37300.62real/s]
+Generating priors:  66%|██████▌   | 1979066/3000000 [00:58&lt;00:27, 37314.63real/s]
+Generating priors:  66%|██████▌   | 1982799/3000000 [00:58&lt;00:28, 36088.95real/s]
+Generating priors:  66%|██████▌   | 1986417/3000000 [00:58&lt;00:28, 35427.74real/s]
+Generating priors:  66%|██████▋   | 1989968/3000000 [00:58&lt;00:28, 35063.58real/s]
+Generating priors:  66%|██████▋   | 1993480/3000000 [00:58&lt;00:29, 34422.49real/s]
+Generating priors:  67%|██████▋   | 1996927/3000000 [00:59&lt;00:29, 33568.66real/s]
+Generating priors:  67%|██████▋   | 2000290/3000000 [00:59&lt;00:30, 33115.94real/s]
+Generating priors:  67%|██████▋   | 2003726/3000000 [00:59&lt;00:29, 33471.34real/s]
+Generating priors:  67%|██████▋   | 2007246/3000000 [00:59&lt;00:29, 33960.45real/s]
+Generating priors:  67%|██████▋   | 2010665/3000000 [00:59&lt;00:29, 34023.39real/s]
+Generating priors:  67%|██████▋   | 2014101/3000000 [00:59&lt;00:28, 34092.59real/s]
+Generating priors:  67%|██████▋   | 2017625/3000000 [00:59&lt;00:28, 34380.14real/s]
+Generating priors:  67%|██████▋   | 2021302/3000000 [00:59&lt;00:27, 35010.22real/s]
+Generating priors:  67%|██████▋   | 2024953/3000000 [00:59&lt;00:27, 35443.88real/s]
+Generating priors:  68%|██████▊   | 2028499/3000000 [01:00&lt;00:27, 35240.18real/s]
+Generating priors:  68%|██████▊   | 2032025/3000000 [01:00&lt;00:27, 34916.59real/s]
+Generating priors:  68%|██████▊   | 2035518/3000000 [01:00&lt;00:28, 34342.80real/s]
+Generating priors:  68%|██████▊   | 2038984/3000000 [01:00&lt;00:27, 34383.16real/s]
+Generating priors:  68%|██████▊   | 2042578/3000000 [01:00&lt;00:27, 34829.71real/s]
+Generating priors:  68%|██████▊   | 2046229/3000000 [01:00&lt;00:27, 35277.16real/s]
+Generating priors:  68%|██████▊   | 2049893/3000000 [01:00&lt;00:26, 35598.05real/s]
+Generating priors:  68%|██████▊   | 2053495/3000000 [01:00&lt;00:26, 35694.78real/s]
+Generating priors:  69%|██████▊   | 2057188/3000000 [01:00&lt;00:26, 35862.55real/s]
+Generating priors:  69%|██████▊   | 2060854/3000000 [01:00&lt;00:26, 36099.62real/s]
+Generating priors:  69%|██████▉   | 2064598/3000000 [01:01&lt;00:25, 36485.60real/s]
+Generating priors:  69%|██████▉   | 2068318/3000000 [01:01&lt;00:25, 36691.57real/s]
+Generating priors:  69%|██████▉   | 2071988/3000000 [01:01&lt;00:25, 36560.42real/s]
+Generating priors:  69%|██████▉   | 2075645/3000000 [01:01&lt;00:25, 36264.22real/s]
+Generating priors:  69%|██████▉   | 2079273/3000000 [01:01&lt;00:25, 35793.69real/s]
+Generating priors:  69%|██████▉   | 2082854/3000000 [01:01&lt;00:25, 35712.07real/s]
+Generating priors:  70%|██████▉   | 2086427/3000000 [01:01&lt;00:26, 34837.85real/s]
+Generating priors:  70%|██████▉   | 2090104/3000000 [01:01&lt;00:25, 35400.56real/s]
+Generating priors:  70%|██████▉   | 2093789/3000000 [01:01&lt;00:25, 35748.49real/s]
+Generating priors:  70%|██████▉   | 2097368/3000000 [01:01&lt;00:25, 35660.60real/s]
+Generating priors:  70%|███████   | 2100937/3000000 [01:02&lt;00:25, 35549.46real/s]
+Generating priors:  70%|███████   | 2104592/3000000 [01:02&lt;00:24, 35829.91real/s]
+Generating priors:  70%|███████   | 2108326/3000000 [01:02&lt;00:24, 36268.30real/s]
+Generating priors:  70%|███████   | 2111955/3000000 [01:02&lt;00:24, 35575.47real/s]
+Generating priors:  71%|███████   | 2115630/3000000 [01:02&lt;00:24, 35828.46real/s]
+Generating priors:  71%|███████   | 2119216/3000000 [01:02&lt;00:25, 35087.09real/s]
+Generating priors:  71%|███████   | 2122771/3000000 [01:02&lt;00:24, 35136.93real/s]
+Generating priors:  71%|███████   | 2126371/3000000 [01:02&lt;00:24, 35356.86real/s]
+Generating priors:  71%|███████   | 2129993/3000000 [01:02&lt;00:24, 35602.77real/s]
+Generating priors:  71%|███████   | 2133663/3000000 [01:02&lt;00:24, 35888.13real/s]
+Generating priors:  71%|███████   | 2137254/3000000 [01:03&lt;00:24, 35862.71real/s]
+Generating priors:  71%|███████▏  | 2140842/3000000 [01:03&lt;00:24, 35284.09real/s]
+Generating priors:  71%|███████▏  | 2144374/3000000 [01:03&lt;00:24, 35182.99real/s]
+Generating priors:  72%|███████▏  | 2147895/3000000 [01:03&lt;00:24, 35073.15real/s]
+Generating priors:  72%|███████▏  | 2151623/3000000 [01:03&lt;00:23, 35630.25real/s]
+Generating priors:  72%|███████▏  | 2155404/3000000 [01:03&lt;00:23, 36260.51real/s]
+Generating priors:  72%|███████▏  | 2159150/3000000 [01:03&lt;00:22, 36575.30real/s]
+Generating priors:  72%|███████▏  | 2162809/3000000 [01:03&lt;00:23, 35573.28real/s]
+Generating priors:  72%|███████▏  | 2166373/3000000 [01:03&lt;00:23, 35432.73real/s]
+Generating priors:  72%|███████▏  | 2169921/3000000 [01:03&lt;00:23, 34906.89real/s]
+Generating priors:  72%|███████▏  | 2173416/3000000 [01:04&lt;00:24, 34359.95real/s]
+Generating priors:  73%|███████▎  | 2176856/3000000 [01:04&lt;00:24, 33981.37real/s]
+Generating priors:  73%|███████▎  | 2180558/3000000 [01:04&lt;00:23, 34832.28real/s]
+Generating priors:  73%|███████▎  | 2184046/3000000 [01:04&lt;00:23, 34410.28real/s]
+Generating priors:  73%|███████▎  | 2187657/3000000 [01:04&lt;00:23, 34884.29real/s]
+Generating priors:  73%|███████▎  | 2191149/3000000 [01:04&lt;00:23, 34582.48real/s]
+Generating priors:  73%|███████▎  | 2194748/3000000 [01:04&lt;00:23, 34982.83real/s]
+Generating priors:  73%|███████▎  | 2198249/3000000 [01:04&lt;00:23, 34785.39real/s]
+Generating priors:  73%|███████▎  | 2201730/3000000 [01:06&lt;01:37, 8149.38real/s]
+Generating priors:  74%|███████▎  | 2205086/3000000 [01:06&lt;01:16, 10434.94real/s]
+Generating priors:  74%|███████▎  | 2208477/3000000 [01:06&lt;01:00, 13104.65real/s]
+Generating priors:  74%|███████▎  | 2211935/3000000 [01:06&lt;00:48, 16095.25real/s]
+Generating priors:  74%|███████▍  | 2215542/3000000 [01:06&lt;00:40, 19417.49real/s]
+Generating priors:  74%|███████▍  | 2219267/3000000 [01:06&lt;00:34, 22832.26real/s]
+Generating priors:  74%|███████▍  | 2222837/3000000 [01:06&lt;00:30, 25595.70real/s]
+Generating priors:  74%|███████▍  | 2226293/3000000 [01:06&lt;00:27, 27680.57real/s]
+Generating priors:  74%|███████▍  | 2229813/3000000 [01:06&lt;00:26, 29565.71real/s]
+Generating priors:  74%|███████▍  | 2233278/3000000 [01:06&lt;00:25, 30555.98real/s]
+Generating priors:  75%|███████▍  | 2236700/3000000 [01:07&lt;00:24, 31436.14real/s]
+Generating priors:  75%|███████▍  | 2240132/3000000 [01:07&lt;00:23, 32240.22real/s]
+Generating priors:  75%|███████▍  | 2243551/3000000 [01:07&lt;00:23, 32725.24real/s]
+Generating priors:  75%|███████▍  | 2247245/3000000 [01:07&lt;00:22, 33913.24real/s]
+Generating priors:  75%|███████▌  | 2250870/3000000 [01:07&lt;00:21, 34526.54real/s]
+Generating priors:  75%|███████▌  | 2254427/3000000 [01:07&lt;00:21, 34795.12real/s]
+Generating priors:  75%|███████▌  | 2258119/3000000 [01:07&lt;00:20, 35395.96real/s]
+Generating priors:  75%|███████▌  | 2261731/3000000 [01:07&lt;00:20, 35559.17real/s]
+Generating priors:  76%|███████▌  | 2265313/3000000 [01:07&lt;00:20, 35369.57real/s]
+Generating priors:  76%|███████▌  | 2268868/3000000 [01:07&lt;00:20, 34849.02real/s]
+Generating priors:  76%|███████▌  | 2272539/3000000 [01:08&lt;00:20, 35308.06real/s]
+Generating priors:  76%|███████▌  | 2276119/3000000 [01:08&lt;00:20, 35425.02real/s]
+Generating priors:  76%|███████▌  | 2279855/3000000 [01:08&lt;00:20, 35970.83real/s]
+Generating priors:  76%|███████▌  | 2283458/3000000 [01:08&lt;00:20, 35803.80real/s]
+Generating priors:  76%|███████▌  | 2287077/3000000 [01:08&lt;00:19, 35909.66real/s]
+Generating priors:  76%|███████▋  | 2290671/3000000 [01:08&lt;00:20, 35088.83real/s]
+Generating priors:  76%|███████▋  | 2294186/3000000 [01:08&lt;00:20, 34213.54real/s]
+Generating priors:  77%|███████▋  | 2297760/3000000 [01:08&lt;00:20, 34564.18real/s]
+Generating priors:  77%|███████▋  | 2301406/3000000 [01:08&lt;00:19, 35083.97real/s]
+Generating priors:  77%|███████▋  | 2305096/3000000 [01:08&lt;00:19, 35602.82real/s]
+Generating priors:  77%|███████▋  | 2308683/3000000 [01:09&lt;00:19, 35604.12real/s]
+Generating priors:  77%|███████▋  | 2312377/3000000 [01:09&lt;00:19, 35988.76real/s]
+Generating priors:  77%|███████▋  | 2316018/3000000 [01:09&lt;00:18, 36101.86real/s]
+Generating priors:  77%|███████▋  | 2319702/3000000 [01:09&lt;00:18, 36319.73real/s]
+Generating priors:  77%|███████▋  | 2323424/3000000 [01:09&lt;00:18, 36540.52real/s]
+Generating priors:  78%|███████▊  | 2327198/3000000 [01:09&lt;00:18, 36894.05real/s]
+Generating priors:  78%|███████▊  | 2330938/3000000 [01:09&lt;00:18, 36941.09real/s]
+Generating priors:  78%|███████▊  | 2334633/3000000 [01:09&lt;00:18, 36882.24real/s]
+Generating priors:  78%|███████▊  | 2338322/3000000 [01:09&lt;00:18, 35925.76real/s]
+Generating priors:  78%|███████▊  | 2341921/3000000 [01:09&lt;00:18, 35177.99real/s]
+Generating priors:  78%|███████▊  | 2345445/3000000 [01:10&lt;00:19, 34435.02real/s]
+Generating priors:  78%|███████▊  | 2348898/3000000 [01:10&lt;00:18, 34381.33real/s]
+Generating priors:  78%|███████▊  | 2352492/3000000 [01:10&lt;00:18, 34759.65real/s]
+Generating priors:  79%|███████▊  | 2356154/3000000 [01:10&lt;00:18, 35206.36real/s]
+Generating priors:  79%|███████▊  | 2359778/3000000 [01:10&lt;00:18, 35427.48real/s]
+Generating priors:  79%|███████▉  | 2363480/3000000 [01:10&lt;00:17, 35832.47real/s]
+Generating priors:  79%|███████▉  | 2367223/3000000 [01:10&lt;00:17, 36305.29real/s]
+Generating priors:  79%|███████▉  | 2370856/3000000 [01:10&lt;00:17, 36311.16real/s]
+Generating priors:  79%|███████▉  | 2374495/3000000 [01:10&lt;00:17, 36301.51real/s]
+Generating priors:  79%|███████▉  | 2378291/3000000 [01:10&lt;00:16, 36720.47real/s]
+Generating priors:  79%|███████▉  | 2381964/3000000 [01:11&lt;00:16, 36523.29real/s]
+Generating priors:  80%|███████▉  | 2385640/3000000 [01:11&lt;00:16, 36571.92real/s]
+Generating priors:  80%|███████▉  | 2389309/3000000 [01:11&lt;00:16, 36586.76real/s]
+Generating priors:  80%|███████▉  | 2392969/3000000 [01:11&lt;00:16, 36104.83real/s]
+Generating priors:  80%|███████▉  | 2396581/3000000 [01:11&lt;00:16, 36108.50real/s]
+Generating priors:  80%|████████  | 2400193/3000000 [01:11&lt;00:16, 35754.59real/s]
+Generating priors:  80%|████████  | 2403806/3000000 [01:11&lt;00:16, 35864.37real/s]
+Generating priors:  80%|████████  | 2407507/3000000 [01:11&lt;00:16, 36185.26real/s]
+Generating priors:  80%|████████  | 2411164/3000000 [01:11&lt;00:16, 36292.46real/s]
+Generating priors:  80%|████████  | 2414794/3000000 [01:11&lt;00:16, 36020.43real/s]
+Generating priors:  81%|████████  | 2418397/3000000 [01:12&lt;00:16, 35638.15real/s]
+Generating priors:  81%|████████  | 2422006/3000000 [01:12&lt;00:16, 35770.38real/s]
+Generating priors:  81%|████████  | 2425616/3000000 [01:12&lt;00:16, 35734.14real/s]
+Generating priors:  81%|████████  | 2429304/3000000 [01:12&lt;00:15, 36021.68real/s]
+Generating priors:  81%|████████  | 2432907/3000000 [01:12&lt;00:15, 35826.57real/s]
+Generating priors:  81%|████████  | 2436597/3000000 [01:12&lt;00:15, 36140.41real/s]
+Generating priors:  81%|████████▏ | 2440224/3000000 [01:12&lt;00:15, 36143.83real/s]
+Generating priors:  81%|████████▏ | 2443993/3000000 [01:12&lt;00:15, 36565.19real/s]
+Generating priors:  82%|████████▏ | 2447681/3000000 [01:12&lt;00:15, 36599.33real/s]
+Generating priors:  82%|████████▏ | 2451374/3000000 [01:13&lt;00:14, 36677.93real/s]
+Generating priors:  82%|████████▏ | 2455043/3000000 [01:13&lt;00:15, 35780.62real/s]
+Generating priors:  82%|████████▏ | 2458641/3000000 [01:13&lt;00:15, 35819.30real/s]
+Generating priors:  82%|████████▏ | 2462430/3000000 [01:13&lt;00:14, 36408.32real/s]
+Generating priors:  82%|████████▏ | 2466102/3000000 [01:13&lt;00:14, 36294.43real/s]
+Generating priors:  82%|████████▏ | 2469882/3000000 [01:13&lt;00:14, 36740.26real/s]
+Generating priors:  82%|████████▏ | 2473618/3000000 [01:13&lt;00:14, 36875.55real/s]
+Generating priors:  83%|████████▎ | 2477308/3000000 [01:13&lt;00:14, 36833.51real/s]
+Generating priors:  83%|████████▎ | 2481070/3000000 [01:13&lt;00:14, 37043.22real/s]
+Generating priors:  83%|████████▎ | 2484776/3000000 [01:13&lt;00:14, 36743.03real/s]
+Generating priors:  83%|████████▎ | 2488452/3000000 [01:14&lt;00:14, 35563.79real/s]
+Generating priors:  83%|████████▎ | 2492017/3000000 [01:14&lt;00:14, 34593.20real/s]
+Generating priors:  83%|████████▎ | 2495486/3000000 [01:14&lt;00:14, 34453.65real/s]
+Generating priors:  83%|████████▎ | 2498938/3000000 [01:14&lt;00:14, 34443.09real/s]
+Generating priors:  83%|████████▎ | 2502518/3000000 [01:14&lt;00:14, 34825.67real/s]
+Generating priors:  84%|████████▎ | 2506175/3000000 [01:14&lt;00:13, 35273.49real/s]
+Generating priors:  84%|████████▎ | 2509706/3000000 [01:14&lt;00:13, 35072.96real/s]
+Generating priors:  84%|████████▍ | 2513314/3000000 [01:14&lt;00:13, 35323.74real/s]
+Generating priors:  84%|████████▍ | 2516849/3000000 [01:14&lt;00:13, 35127.90real/s]
+Generating priors:  84%|████████▍ | 2520364/3000000 [01:14&lt;00:13, 35020.78real/s]
+Generating priors:  84%|████████▍ | 2523962/3000000 [01:15&lt;00:13, 35299.22real/s]
+Generating priors:  84%|████████▍ | 2527493/3000000 [01:15&lt;00:13, 34886.71real/s]
+Generating priors:  84%|████████▍ | 2530984/3000000 [01:15&lt;00:13, 34439.10real/s]
+Generating priors:  84%|████████▍ | 2534430/3000000 [01:15&lt;00:13, 33721.08real/s]
+Generating priors:  85%|████████▍ | 2537806/3000000 [01:15&lt;00:13, 33152.82real/s]
+Generating priors:  85%|████████▍ | 2541172/3000000 [01:15&lt;00:13, 33241.03real/s]
+Generating priors:  85%|████████▍ | 2544499/3000000 [01:15&lt;00:13, 33138.91real/s]
+Generating priors:  85%|████████▍ | 2547815/3000000 [01:15&lt;00:13, 32909.89real/s]
+Generating priors:  85%|████████▌ | 2551263/3000000 [01:15&lt;00:13, 33334.94real/s]
+Generating priors:  85%|████████▌ | 2554919/3000000 [01:15&lt;00:12, 34273.63real/s]
+Generating priors:  85%|████████▌ | 2558349/3000000 [01:16&lt;00:12, 34021.43real/s]
+Generating priors:  85%|████████▌ | 2561753/3000000 [01:16&lt;00:12, 33782.68real/s]
+Generating priors:  86%|████████▌ | 2565200/3000000 [01:16&lt;00:12, 33963.80real/s]
+Generating priors:  86%|████████▌ | 2568598/3000000 [01:16&lt;00:12, 33332.33real/s]
+Generating priors:  86%|████████▌ | 2571935/3000000 [01:16&lt;00:12, 33101.13real/s]
+Generating priors:  86%|████████▌ | 2575248/3000000 [01:16&lt;00:12, 32831.19real/s]
+Generating priors:  86%|████████▌ | 2579093/3000000 [01:16&lt;00:12, 34389.42real/s]
+Generating priors:  86%|████████▌ | 2582535/3000000 [01:16&lt;00:12, 33876.84real/s]
+Generating priors:  86%|████████▌ | 2585926/3000000 [01:16&lt;00:12, 33861.23real/s]
+Generating priors:  86%|████████▋ | 2589386/3000000 [01:16&lt;00:12, 34057.79real/s]
+Generating priors:  86%|████████▋ | 2592794/3000000 [01:17&lt;00:11, 34042.91real/s]
+Generating priors:  87%|████████▋ | 2596345/3000000 [01:17&lt;00:11, 34389.41real/s]
+Generating priors:  87%|████████▋ | 2599785/3000000 [01:17&lt;00:11, 34099.49real/s]
+Generating priors:  87%|████████▋ | 2603196/3000000 [01:17&lt;00:11, 33356.99real/s]
+Generating priors:  87%|████████▋ | 2606536/3000000 [01:17&lt;00:11, 33316.49real/s]
+Generating priors:  87%|████████▋ | 2609871/3000000 [01:17&lt;00:11, 32613.60real/s]
+Generating priors:  87%|████████▋ | 2613137/3000000 [01:17&lt;00:11, 32454.06real/s]
+Generating priors:  87%|████████▋ | 2616486/3000000 [01:17&lt;00:11, 32665.88real/s]
+Generating priors:  87%|████████▋ | 2619772/3000000 [01:17&lt;00:11, 32718.68real/s]
+Generating priors:  87%|████████▋ | 2623466/3000000 [01:18&lt;00:11, 33956.13real/s]
+Generating priors:  88%|████████▊ | 2626865/3000000 [01:18&lt;00:11, 33677.83real/s]
+Generating priors:  88%|████████▊ | 2630235/3000000 [01:18&lt;00:11, 33180.95real/s]
+Generating priors:  88%|████████▊ | 2633574/3000000 [01:18&lt;00:11, 33242.35real/s]
+Generating priors:  88%|████████▊ | 2636901/3000000 [01:18&lt;00:11, 33001.28real/s]
+Generating priors:  88%|████████▊ | 2640527/3000000 [01:18&lt;00:10, 33962.20real/s]
+Generating priors:  88%|████████▊ | 2643926/3000000 [01:18&lt;00:10, 33290.89real/s]
+Generating priors:  88%|████████▊ | 2647260/3000000 [01:18&lt;00:10, 33043.25real/s]
+Generating priors:  88%|████████▊ | 2650778/3000000 [01:18&lt;00:10, 33658.08real/s]
+Generating priors:  88%|████████▊ | 2654147/3000000 [01:18&lt;00:10, 33059.58real/s]
+Generating priors:  89%|████████▊ | 2657457/3000000 [01:19&lt;00:10, 32876.20real/s]
+Generating priors:  89%|████████▊ | 2660965/3000000 [01:19&lt;00:10, 33458.42real/s]
+Generating priors:  89%|████████▉ | 2664361/3000000 [01:19&lt;00:10, 33556.20real/s]
+Generating priors:  89%|████████▉ | 2667957/3000000 [01:19&lt;00:09, 34241.80real/s]
+Generating priors:  89%|████████▉ | 2671522/3000000 [01:19&lt;00:09, 34553.49real/s]
+Generating priors:  89%|████████▉ | 2675131/3000000 [01:19&lt;00:09, 35009.37real/s]
+Generating priors:  89%|████████▉ | 2678835/3000000 [01:19&lt;00:09, 35587.73real/s]
+Generating priors:  89%|████████▉ | 2682516/3000000 [01:19&lt;00:08, 35937.39real/s]
+Generating priors:  90%|████████▉ | 2686285/3000000 [01:19&lt;00:08, 36339.59real/s]
+Generating priors:  90%|████████▉ | 2689930/3000000 [01:19&lt;00:08, 36367.78real/s]
+Generating priors:  90%|████████▉ | 2693568/3000000 [01:20&lt;00:08, 36060.78real/s]
+Generating priors:  90%|████████▉ | 2697175/3000000 [01:20&lt;00:08, 35729.42real/s]
+Generating priors:  90%|█████████ | 2700757/3000000 [01:20&lt;00:08, 35708.90real/s]
+Generating priors:  90%|█████████ | 2704388/3000000 [01:20&lt;00:08, 35806.89real/s]
+Generating priors:  90%|█████████ | 2707970/3000000 [01:20&lt;00:08, 35659.20real/s]
+Generating priors:  90%|█████████ | 2711537/3000000 [01:20&lt;00:08, 35560.89real/s]
+Generating priors:  91%|█████████ | 2715094/3000000 [01:20&lt;00:08, 34885.92real/s]
+Generating priors:  91%|█████████ | 2718797/3000000 [01:20&lt;00:07, 35479.63real/s]
+Generating priors:  91%|█████████ | 2722516/3000000 [01:20&lt;00:07, 35963.57real/s]
+Generating priors:  91%|█████████ | 2726115/3000000 [01:20&lt;00:07, 35728.59real/s]
+Generating priors:  91%|█████████ | 2729690/3000000 [01:21&lt;00:07, 35615.22real/s]
+Generating priors:  91%|█████████ | 2733284/3000000 [01:21&lt;00:07, 35619.80real/s]
+Generating priors:  91%|█████████ | 2736983/3000000 [01:21&lt;00:07, 35928.30real/s]
+Generating priors:  91%|█████████▏| 2740577/3000000 [01:21&lt;00:07, 35774.97real/s]
+Generating priors:  91%|█████████▏| 2744156/3000000 [01:21&lt;00:07, 35027.92real/s]
+Generating priors:  92%|█████████▏| 2747663/3000000 [01:21&lt;00:07, 34424.98real/s]
+Generating priors:  92%|█████████▏| 2751109/3000000 [01:21&lt;00:07, 34049.54real/s]
+Generating priors:  92%|█████████▏| 2754747/3000000 [01:21&lt;00:07, 34587.39real/s]
+Generating priors:  92%|█████████▏| 2758496/3000000 [01:21&lt;00:06, 35428.75real/s]
+Generating priors:  92%|█████████▏| 2762064/3000000 [01:21&lt;00:06, 35485.99real/s]
+Generating priors:  92%|█████████▏| 2765681/3000000 [01:22&lt;00:06, 35664.20real/s]
+Generating priors:  92%|█████████▏| 2769424/3000000 [01:22&lt;00:06, 36118.20real/s]
+Generating priors:  92%|█████████▏| 2773044/3000000 [01:22&lt;00:06, 36127.85real/s]
+Generating priors:  93%|█████████▎| 2776814/3000000 [01:22&lt;00:06, 36595.69real/s]
+Generating priors:  93%|█████████▎| 2780492/3000000 [01:22&lt;00:05, 36650.52real/s]
+Generating priors:  93%|█████████▎| 2784158/3000000 [01:22&lt;00:05, 36380.77real/s]
+Generating priors:  93%|█████████▎| 2787889/3000000 [01:22&lt;00:05, 36651.74real/s]
+Generating priors:  93%|█████████▎| 2791555/3000000 [01:22&lt;00:05, 36056.52real/s]
+Generating priors:  93%|█████████▎| 2795239/3000000 [01:22&lt;00:05, 36280.76real/s]
+Generating priors:  93%|█████████▎| 2798870/3000000 [01:24&lt;00:28, 7103.42real/s]
+Generating priors:  93%|█████████▎| 2802602/3000000 [01:24&lt;00:20, 9418.60real/s]
+Generating priors:  94%|█████████▎| 2806457/3000000 [01:24&lt;00:15, 12249.77real/s]
+Generating priors:  94%|█████████▎| 2810222/3000000 [01:24&lt;00:12, 15365.02real/s]
+Generating priors:  94%|█████████▍| 2813622/3000000 [01:24&lt;00:10, 18149.16real/s]
+Generating priors:  94%|█████████▍| 2816993/3000000 [01:24&lt;00:08, 20845.18real/s]
+Generating priors:  94%|█████████▍| 2820511/3000000 [01:24&lt;00:07, 23719.35real/s]
+Generating priors:  94%|█████████▍| 2823963/3000000 [01:25&lt;00:06, 26122.14real/s]
+Generating priors:  94%|█████████▍| 2827389/3000000 [01:25&lt;00:06, 28079.42real/s]
+Generating priors:  94%|█████████▍| 2831097/3000000 [01:25&lt;00:05, 30381.02real/s]
+Generating priors:  94%|█████████▍| 2834602/3000000 [01:25&lt;00:05, 31236.72real/s]
+Generating priors:  95%|█████████▍| 2838060/3000000 [01:25&lt;00:05, 31877.58real/s]
+Generating priors:  95%|█████████▍| 2841486/3000000 [01:25&lt;00:04, 32395.82real/s]
+Generating priors:  95%|█████████▍| 2845150/3000000 [01:25&lt;00:04, 33592.62real/s]
+Generating priors:  95%|█████████▍| 2848976/3000000 [01:25&lt;00:04, 34918.73real/s]
+Generating priors:  95%|█████████▌| 2852744/3000000 [01:25&lt;00:04, 35661.37real/s]
+Generating priors:  95%|█████████▌| 2856377/3000000 [01:26&lt;00:04, 35159.91real/s]
+Generating priors:  95%|█████████▌| 2860002/3000000 [01:26&lt;00:03, 35469.30real/s]
+Generating priors:  95%|█████████▌| 2863584/3000000 [01:26&lt;00:03, 34886.58real/s]
+Generating priors:  96%|█████████▌| 2867099/3000000 [01:26&lt;00:03, 34561.01real/s]
+Generating priors:  96%|█████████▌| 2870750/3000000 [01:26&lt;00:03, 35122.01real/s]
+Generating priors:  96%|█████████▌| 2874448/3000000 [01:26&lt;00:03, 35667.24real/s]
+Generating priors:  96%|█████████▌| 2878209/3000000 [01:26&lt;00:03, 36240.57real/s]
+Generating priors:  96%|█████████▌| 2881842/3000000 [01:26&lt;00:03, 35867.35real/s]
+Generating priors:  96%|█████████▌| 2885436/3000000 [01:26&lt;00:03, 35867.95real/s]
+Generating priors:  96%|█████████▋| 2889028/3000000 [01:26&lt;00:03, 35714.65real/s]
+Generating priors:  96%|█████████▋| 2892710/3000000 [01:27&lt;00:02, 36015.27real/s]
+Generating priors:  97%|█████████▋| 2896375/3000000 [01:27&lt;00:02, 36198.28real/s]
+Generating priors:  97%|█████████▋| 2899997/3000000 [01:27&lt;00:02, 35672.95real/s]
+Generating priors:  97%|█████████▋| 2903637/3000000 [01:27&lt;00:02, 35876.26real/s]
+Generating priors:  97%|█████████▋| 2907384/3000000 [01:27&lt;00:02, 36334.49real/s]
+Generating priors:  97%|█████████▋| 2911106/3000000 [01:27&lt;00:02, 36589.48real/s]
+Generating priors:  97%|█████████▋| 2914810/3000000 [01:27&lt;00:02, 36702.87real/s]
+Generating priors:  97%|█████████▋| 2918482/3000000 [01:27&lt;00:02, 36431.70real/s]
+Generating priors:  97%|█████████▋| 2922127/3000000 [01:27&lt;00:02, 36301.86real/s]
+Generating priors:  98%|█████████▊| 2925790/3000000 [01:27&lt;00:02, 36228.05real/s]
+Generating priors:  98%|█████████▊| 2929452/3000000 [01:28&lt;00:01, 36338.54real/s]
+Generating priors:  98%|█████████▊| 2933125/3000000 [01:28&lt;00:01, 36385.88real/s]
+Generating priors:  98%|█████████▊| 2936764/3000000 [01:28&lt;00:01, 35818.37real/s]
+Generating priors:  98%|█████████▊| 2940348/3000000 [01:28&lt;00:01, 35278.48real/s]
+Generating priors:  98%|█████████▊| 2943879/3000000 [01:28&lt;00:01, 34621.74real/s]
+Generating priors:  98%|█████████▊| 2947345/3000000 [01:28&lt;00:01, 34023.14real/s]
+Generating priors:  98%|█████████▊| 2951005/3000000 [01:28&lt;00:01, 34705.15real/s]
+Generating priors:  98%|█████████▊| 2954679/3000000 [01:28&lt;00:01, 35294.79real/s]
+Generating priors:  99%|█████████▊| 2958213/3000000 [01:28&lt;00:01, 34953.60real/s]
+Generating priors:  99%|█████████▊| 2961712/3000000 [01:28&lt;00:01, 34396.48real/s]
+Generating priors:  99%|█████████▉| 2965155/3000000 [01:29&lt;00:01, 34343.29real/s]
+Generating priors:  99%|█████████▉| 2968896/3000000 [01:29&lt;00:00, 35183.39real/s]
+Generating priors:  99%|█████████▉| 2972658/3000000 [01:29&lt;00:00, 35835.24real/s]
+Generating priors:  99%|█████████▉| 2976318/3000000 [01:29&lt;00:00, 35972.09real/s]
+Generating priors:  99%|█████████▉| 2980043/3000000 [01:29&lt;00:00, 36293.42real/s]
+Generating priors:  99%|█████████▉| 2983746/3000000 [01:29&lt;00:00, 36483.83real/s]
+Generating priors: 100%|█████████▉| 2987396/3000000 [01:29&lt;00:00, 36338.73real/s]
+Generating priors: 100%|█████████▉| 2991142/3000000 [01:29&lt;00:00, 36617.89real/s]
+Generating priors: 100%|█████████▉| 2994805/3000000 [01:29&lt;00:00, 36424.20real/s]
+Generating priors: 100%|█████████▉| 2998449/3000000 [01:29&lt;00:00, 36303.42real/s]
+Generating priors: 100%|██████████| 3000000/3000000 [01:30&lt;00:00, 33325.40real/s]
+Prior generation completed in 92 seconds.
+prior_model_layered_lithology: Saving prior model to PRIOR_LITH_N3000000.h5
+</pre></div>
+</div>
+<p>Plot summary statistics of the prior model for quality control of the prior choice</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_prior_stats</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_h5</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_002.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_002.png" alt="PRIOR_LITH_N3000000 - Resistivity" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_003.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_003.png" alt="PRIOR_LITH_N3000000 - Lithology" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_004.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_004.png" alt="PRIOR_LITH_N3000000 - Waterlevel" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_005.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_005.png" alt="PRIOR_LITH_N3000000 - Number of layers" class = "sphx-glr-multi-img"/></li>
+</ul>
+<p><strong>1b. Generate corresponding prior data</strong></p>
+<p>For each prior model realization, compute the electromagnetic response
+from the resistivity model <code class="docutils literal notranslate"><span class="pre">/M1</span></code>.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a> <span class="o">=</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_h5</span></a><span class="p">[</span><span class="p">:</span><span class="o">-</span><span class="mi">3</span><span class="p">]</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">file_gex</span></a><span class="p">[</span><span class="p">:</span><span class="o">-</span><span class="mi">4</span><span class="p">]</span><span class="si">}</span><span class="s1">_Nh280_Nf12.h5</span><span class="s1">'</span> <span class="c1"># type: ignore</span><span class="w">
+</span><span class="k">if</span> <span class="ow">not</span> <a class="sphx-glr-backref-module-os-path sphx-glr-backref-type-py-function reference external" href="https://docs.python.org/3/library/os.path.html#os.path.exists" title="os.path.exists"><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span></a><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">prior_data_em</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_h5</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">file_gex</span></a><span class="p">,</span> <span class="n">doMakePriorCopy</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a><span class="p">)</span><span class="w">
+</span><span class="k">else</span><span class="p">:</span><span class="w">
+</span>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="s1">Using existing prior data file: </span><span class="si">{</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a><span class="si">}</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>anemone:   0%|          | 0/3000000 [00:00&lt;?, ?it/s]
+anemone:   1%|          | 17000/3000000 [00:01&lt;02:56, 16935.95it/s]
+anemone:   2%|▏         | 64000/3000000 [00:02&lt;01:25, 34518.60it/s]
+anemone:   4%|▎         | 111000/3000000 [00:03&lt;01:12, 40114.19it/s]
+anemone:   5%|▌         | 158000/3000000 [00:04&lt;01:06, 42740.49it/s]
+anemone:   7%|▋         | 205000/3000000 [00:05&lt;01:03, 44178.65it/s]
+anemone:   8%|▊         | 252000/3000000 [00:06&lt;01:00, 45050.81it/s]
+anemone:  10%|▉         | 299000/3000000 [00:07&lt;00:59, 45576.15it/s]
+anemone:  12%|█▏        | 346000/3000000 [00:08&lt;00:57, 45909.43it/s]
+anemone:  13%|█▎        | 393000/3000000 [00:09&lt;00:56, 46128.03it/s]
+anemone:  15%|█▍        | 440000/3000000 [00:10&lt;00:55, 46276.75it/s]
+anemone:  16%|█▌        | 487000/3000000 [00:11&lt;00:54, 46380.78it/s]
+anemone:  18%|█▊        | 534000/3000000 [00:12&lt;00:53, 46449.24it/s]
+anemone:  19%|█▉        | 581000/3000000 [00:13&lt;00:52, 46495.24it/s]
+anemone:  21%|██        | 628000/3000000 [00:14&lt;00:50, 46527.49it/s]
+anemone:  22%|██▎       | 675000/3000000 [00:15&lt;00:49, 46554.07it/s]
+anemone:  24%|██▍       | 722000/3000000 [00:16&lt;00:48, 46572.43it/s]
+anemone:  26%|██▌       | 769000/3000000 [00:17&lt;00:47, 46586.43it/s]
+anemone:  27%|██▋       | 816000/3000000 [00:18&lt;00:46, 46589.85it/s]
+anemone:  29%|██▉       | 863000/3000000 [00:19&lt;00:45, 46591.92it/s]
+anemone:  30%|███       | 910000/3000000 [00:20&lt;00:44, 46601.88it/s]
+anemone:  32%|███▏      | 957000/3000000 [00:21&lt;00:43, 46606.98it/s]
+anemone:  33%|███▎      | 1004000/3000000 [00:22&lt;00:42, 46614.94it/s]
+anemone:  35%|███▌      | 1051000/3000000 [00:23&lt;00:41, 46616.44it/s]
+anemone:  37%|███▋      | 1098000/3000000 [00:24&lt;00:40, 46616.32it/s]
+anemone:  38%|███▊      | 1145000/3000000 [00:25&lt;00:39, 46603.21it/s]
+anemone:  40%|███▉      | 1192000/3000000 [00:26&lt;00:38, 46583.62it/s]
+anemone:  41%|████▏     | 1239000/3000000 [00:27&lt;00:37, 46572.05it/s]
+anemone:  43%|████▎     | 1286000/3000000 [00:28&lt;00:36, 46563.39it/s]
+anemone:  44%|████▍     | 1333000/3000000 [00:29&lt;00:35, 46563.05it/s]
+anemone:  46%|████▌     | 1380000/3000000 [00:30&lt;00:34, 46559.68it/s]
+anemone:  48%|████▊     | 1427000/3000000 [00:31&lt;00:33, 46557.88it/s]
+anemone:  49%|████▉     | 1474000/3000000 [00:32&lt;00:32, 46555.34it/s]
+anemone:  51%|█████     | 1521000/3000000 [00:33&lt;00:31, 46551.30it/s]
+anemone:  52%|█████▏    | 1568000/3000000 [00:34&lt;00:30, 46550.54it/s]
+anemone:  54%|█████▍    | 1615000/3000000 [00:35&lt;00:29, 46548.64it/s]
+anemone:  55%|█████▌    | 1662000/3000000 [00:36&lt;00:28, 46547.74it/s]
+anemone:  57%|█████▋    | 1709000/3000000 [00:37&lt;00:27, 46543.10it/s]
+anemone:  59%|█████▊    | 1756000/3000000 [00:38&lt;00:26, 46544.87it/s]
+anemone:  60%|██████    | 1803000/3000000 [00:39&lt;00:25, 46544.45it/s]
+anemone:  62%|██████▏   | 1850000/3000000 [00:40&lt;00:24, 46542.50it/s]
+anemone:  63%|██████▎   | 1897000/3000000 [00:41&lt;00:23, 46544.28it/s]
+anemone:  65%|██████▍   | 1944000/3000000 [00:42&lt;00:22, 46545.00it/s]
+anemone:  66%|██████▋   | 1991000/3000000 [00:43&lt;00:21, 46543.48it/s]
+anemone:  68%|██████▊   | 2038000/3000000 [00:44&lt;00:20, 46543.80it/s]
+anemone:  70%|██████▉   | 2085000/3000000 [00:45&lt;00:19, 46542.46it/s]
+anemone:  71%|███████   | 2132000/3000000 [00:46&lt;00:18, 46544.46it/s]
+anemone:  73%|███████▎  | 2179000/3000000 [00:47&lt;00:17, 46543.59it/s]
+anemone:  74%|███████▍  | 2226000/3000000 [00:48&lt;00:16, 46545.45it/s]
+anemone:  76%|███████▌  | 2273000/3000000 [00:49&lt;00:15, 46544.57it/s]
+anemone:  77%|███████▋  | 2320000/3000000 [00:50&lt;00:14, 46549.35it/s]
+anemone:  79%|███████▉  | 2367000/3000000 [00:51&lt;00:13, 46551.58it/s]
+anemone:  80%|████████  | 2414000/3000000 [00:52&lt;00:12, 46552.91it/s]
+anemone:  82%|████████▏ | 2461000/3000000 [00:53&lt;00:11, 46557.81it/s]
+anemone:  84%|████████▎ | 2508000/3000000 [00:54&lt;00:10, 46556.53it/s]
+anemone:  85%|████████▌ | 2555000/3000000 [00:55&lt;00:09, 46550.19it/s]
+anemone:  87%|████████▋ | 2602000/3000000 [00:56&lt;00:08, 46552.47it/s]
+anemone:  88%|████████▊ | 2649000/3000000 [00:57&lt;00:07, 46553.99it/s]
+anemone:  90%|████████▉ | 2696000/3000000 [00:58&lt;00:06, 46554.26it/s]
+anemone:  91%|█████████▏| 2743000/3000000 [00:59&lt;00:05, 46557.19it/s]
+anemone:  93%|█████████▎| 2790000/3000000 [01:00&lt;00:04, 46557.28it/s]
+anemone:  95%|█████████▍| 2837000/3000000 [01:01&lt;00:03, 46557.04it/s]
+anemone:  96%|█████████▌| 2884000/3000000 [01:02&lt;00:02, 46551.15it/s]
+anemone:  98%|█████████▊| 2931000/3000000 [01:03&lt;00:01, 46555.55it/s]
+anemone:  99%|█████████▉| 2978000/3000000 [01:04&lt;00:00, 46556.07it/s]
+
+prior_data_anemone[gpu]: Time= 79.9s/3000000 soundings.  0.0ms/sounding, 37524.3it/s
+</pre></div>
+</div>
+<p>Compare the prior data to the observed data before inversion.
+The observed data (red) should fall within the range of the prior data.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_data_prior</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a><span class="p">,</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a><span class="p">,</span><span class="n">nr</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<img src="../../_images/sphx_glr_integrate_getting_started_lithology_006.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_006.png" alt="D1: dBdT: Prior (black) vs Observed (red)" class = "sphx-glr-single-img"/><div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>True
+</pre></div>
+</div>
+</section>
+<section id="sample-the-posterior-distribution-sigma-mathbf-m">
+<h2>2. Sample the posterior distribution $sigma(mathbf{m})$<a class="headerlink" href="#sample-the-posterior-distribution-sigma-mathbf-m" title="Link to this heading">¶</a></h2>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-integrate sphx-glr-backref-type-py-module reference internal" href="../../modules/integrate_rejection.html#module-integrate.integrate_rejection" title="integrate.integrate_rejection"><span class="n">ig</span><span class="o">.</span><span class="n">integrate_rejection</span></a><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_prior_data_h5</span></a><span class="p">,</span> <span class="c1"># type: ignore</span><span class="w">
+</span>                                   <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_data_h5</span></a><span class="p">,</span><span class="w">
+</span>                                   <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a> <span class="o">=</span> <span class="s1">'</span><span class="s1">POST_LITH.h5</span><span class="s1">'</span><span class="p">,</span><span class="w">
+</span>                                   <span class="n">N_use</span> <span class="o">=</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">N</span></a><span class="p">,</span><span class="w">
+</span>                                   <span class="n">autoT</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span><span class="w">
+</span>                                   <span class="n">T_base</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span><span class="w">
+</span>                                   <span class="n">showInfo</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span><span class="w">
+</span>                                   <span class="n">ip_range</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_use</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>Rejection Sampling (JAX):   0%|          | 0/183 [00:00&lt;?, ?it/s]
+Rejection Sampling (JAX):   2%|▏         | 4/183 [00:01&lt;00:49,  3.61it/s]
+Rejection Sampling (JAX):   7%|▋         | 13/183 [00:02&lt;00:26,  6.42it/s]
+Rejection Sampling (JAX):  12%|█▏        | 22/183 [00:03&lt;00:22,  7.17it/s]
+Rejection Sampling (JAX):  16%|█▋        | 30/183 [00:04&lt;00:20,  7.43it/s]
+Rejection Sampling (JAX):  21%|██        | 38/183 [00:05&lt;00:19,  7.58it/s]
+Rejection Sampling (JAX):  25%|██▌       | 46/183 [00:06&lt;00:17,  7.67it/s]
+Rejection Sampling (JAX):  30%|██▉       | 54/183 [00:07&lt;00:16,  7.66it/s]
+Rejection Sampling (JAX):  34%|███▍      | 62/183 [00:08&lt;00:15,  7.70it/s]
+Rejection Sampling (JAX):  38%|███▊      | 70/183 [00:09&lt;00:14,  7.73it/s]
+Rejection Sampling (JAX):  43%|████▎     | 78/183 [00:10&lt;00:13,  7.76it/s]
+Rejection Sampling (JAX):  47%|████▋     | 86/183 [00:11&lt;00:12,  7.77it/s]
+Rejection Sampling (JAX):  51%|█████▏    | 94/183 [00:12&lt;00:11,  7.77it/s]
+Rejection Sampling (JAX):  56%|█████▌    | 102/183 [00:13&lt;00:10,  7.70it/s]
+Rejection Sampling (JAX):  60%|██████    | 110/183 [00:14&lt;00:09,  7.70it/s]
+Rejection Sampling (JAX):  64%|██████▍   | 118/183 [00:15&lt;00:08,  7.72it/s]
+Rejection Sampling (JAX):  69%|██████▉   | 126/183 [00:16&lt;00:07,  7.74it/s]
+Rejection Sampling (JAX):  74%|███████▍  | 135/183 [00:17&lt;00:06,  7.82it/s]
+Rejection Sampling (JAX):  78%|███████▊  | 143/183 [00:18&lt;00:05,  7.83it/s]
+Rejection Sampling (JAX):  83%|████████▎ | 151/183 [00:19&lt;00:04,  7.73it/s]
+Rejection Sampling (JAX):  87%|████████▋ | 159/183 [00:20&lt;00:03,  7.76it/s]
+Rejection Sampling (JAX):  91%|█████████▏| 167/183 [00:21&lt;00:02,  7.69it/s]
+Rejection Sampling (JAX):  96%|█████████▌| 175/183 [00:23&lt;00:01,  7.65it/s]
+Rejection Sampling (JAX): 100%|██████████| 183/183 [00:24&lt;00:00,  7.26it/s]
+
+integrate_rejection: Time= 24.7s/11693 soundings,  2.1ms/sounding, 473.8it/s. T_av=3.2, EV_av=476.8, backend=jax (gpu)
+
+M1-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+M1-continuous:  26%|██▌       | 48/183 [00:01&lt;00:02, 47.75it/s]
+M1-continuous:  61%|██████    | 112/183 [00:02&lt;00:01, 57.20it/s]
+
+
+M2-discrete:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+
+M3-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+
+
+M4-continuous:   0%|          | 0/183 [00:00&lt;?, ?it/s]
+</pre></div>
+</div>
+</section>
+<section id="plot-statistics-from-the-posterior-sigma-mathbf-m">
+<h2>3. Plot statistics from the posterior $sigma(mathbf{m})$<a class="headerlink" href="#plot-statistics-from-the-posterior-sigma-mathbf-m" title="Link to this heading">¶</a></h2>
+<p><strong>Compare prior and posterior data</strong></p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_data_prior_post</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">i_plot</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_data_prior_post</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">i_plot</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_007.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_007.png" alt="Data set D1, Observation # 101" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_008.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_008.png" alt="Data set D1, Observation # 939" class = "sphx-glr-multi-img"/></li>
+</ul>
+<p><strong>Evidence and annealing temperature</strong></p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_T_EV</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">pl</span><span class="o">=</span><span class="s1">'</span><span class="s1">T</span><span class="s1">'</span><span class="p">,</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_T_EV</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">pl</span><span class="o">=</span><span class="s1">'</span><span class="s1">EV</span><span class="s1">'</span><span class="p">,</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_T_EV</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">pl</span><span class="o">=</span><span class="s1">'</span><span class="s1">CHI2</span><span class="s1">'</span><span class="p">,</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_009.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_009.png" alt="Temperature" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_010.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_010.png" alt="log(EV)" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_011.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_011.png" alt="Reduced Chi-Squared (Goodness of Fit)" class = "sphx-glr-multi-img"/></li>
+</ul>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>Figure saved to POST_LITH_1_11693_T.png
+Figure saved to POST_LITH_1_11693_EV.png
+Figure saved to POST_LITH_1_11693_CHI2.png
+</pre></div>
+</div>
+<p><strong>Posterior models at one sounding</strong></p>
+<p>The posterior of resistivity (M1) and of lithology (M2) at one sounding.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_post_stats</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">i_plot</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_post_stats</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">i_plot</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_012.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_012.png" alt="POST_LITH - Resistivity (i_plot=938)" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_013.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_013.png" alt="POST_LITH - Lithology (i_plot=938)" class = "sphx-glr-multi-img"/></li>
+</ul>
+<p><strong>Resistivity profiles</strong></p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_profile</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s1">'</span><span class="s1">HarmonicMean</span><span class="s1">'</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_profile</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">ii</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">,</span> <span class="n">xaxis</span><span class="o">=</span><span class="s1">'</span><span class="s1">x</span><span class="s1">'</span><span class="p">,</span> <span class="n">gap_threshold</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_014.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_014.png" alt="HarmonicMean Resistivity, LogStd Resistivity" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_015.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_015.png" alt="HarmonicMean Resistivity, LogStd Resistivity" class = "sphx-glr-multi-img"/></li>
+</ul>
+<p><strong>Lithology profiles</strong></p>
+<p>The most probable lithology (mode) and its entropy along the profile line.
+The colors are faded where the entropy is large, i.e. where the lithology
+is poorly resolved. The last plot shows the probability of clay till.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_profile</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">ii</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">,</span> <span class="n">xaxis</span><span class="o">=</span><span class="s1">'</span><span class="s1">x</span><span class="s1">'</span><span class="p">,</span> <span class="n">gap_threshold</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_profile</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">ii</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">,</span> <span class="n">xaxis</span><span class="o">=</span><span class="s1">'</span><span class="s1">x</span><span class="s1">'</span><span class="p">,</span> <span class="n">gap_threshold</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span><span class="w">
+</span>                <span class="n">alpha</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">entropy_min</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">entropy_max</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">txt</span><span class="o">=</span><span class="s1">'</span><span class="s1">alpha</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_profile</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">ii</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">,</span> <span class="n">xaxis</span><span class="o">=</span><span class="s1">'</span><span class="s1">x</span><span class="s1">'</span><span class="p">,</span> <span class="n">gap_threshold</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span><span class="w">
+</span>                <span class="n">panels</span><span class="o">=</span><span class="p">[</span><span class="s1">'</span><span class="s1">prob</span><span class="s1">'</span><span class="p">,</span> <span class="s1">'</span><span class="s1">entropy</span><span class="s1">'</span><span class="p">]</span><span class="p">,</span> <span class="n">prob_class</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_016.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_016.png" alt="Mode, Entropy" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_017.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_017.png" alt="Mode (with uncertainty transparency), Entropy" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_018.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_018.png" alt="P(Clay till), Entropy" class = "sphx-glr-multi-img"/></li>
+</ul>
+<p>Plot a random realization of lithology, from the posterior and from the prior.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_profile</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">ii</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">,</span><span class="w">
+</span>                <span class="n">xaxis</span><span class="o">=</span><span class="s1">'</span><span class="s1">x</span><span class="s1">'</span><span class="p">,</span> <span class="n">gap_threshold</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">panels</span><span class="o">=</span><span class="p">[</span><span class="s1">'</span><span class="s1">realization</span><span class="s1">'</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s1">'</span><span class="s1">Posterior realization</span><span class="s1">'</span><span class="p">,</span> <span class="n">f_png</span><span class="o">=</span><span class="s1">'</span><span class="s1">post_lith_0.png</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span><span class="n">ig</span><span class="o">.</span><span class="n">plot_profile</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">ii</span><span class="o">=</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">i_line</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">,</span><span class="w">
+</span>                <span class="n">xaxis</span><span class="o">=</span><span class="s1">'</span><span class="s1">x</span><span class="s1">'</span><span class="p">,</span> <span class="n">gap_threshold</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">panels</span><span class="o">=</span><span class="p">[</span><span class="s1">'</span><span class="s1">realization</span><span class="s1">'</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">plot_prior</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s1">'</span><span class="s1">Prior realization</span><span class="s1">'</span><span class="p">,</span> <span class="n">f_png</span><span class="o">=</span><span class="s1">'</span><span class="s1">prior_lith_0.png</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_019.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_019.png" alt="Posterior realization, Realization" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_020.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_020.png" alt="Prior realization, Prior realization" class = "sphx-glr-multi-img"/></li>
+</ul>
+<p><strong>Plot 2D spatial features</strong></p>
+<p>Median resistivity and the most probable lithology at different elevations,
+and the number of layers.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="k">for</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">ele</span></a> <span class="ow">in</span> <span class="p">[</span><span class="mi">40</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">20</span><span class="p">]</span><span class="p">:</span><span class="w">
+</span>    <span class="n">ig</span><span class="o">.</span><span class="n">plot_feature_2d</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">elevation</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">ele</span></a><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s1">'</span><span class="s1">Median</span><span class="s1">'</span><span class="p">,</span> <span class="n">uselog</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">clim</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="mi">2000</span><span class="p">]</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-matplotlib-pyplot sphx-glr-backref-type-py-function reference external" href="https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show" title="matplotlib.pyplot.show"><span class="n">plt</span><span class="o">.</span><span class="n">show</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ig</span><span class="o">.</span><span class="n">plot_feature_2d</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">elevation</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">ele</span></a><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s1">'</span><span class="s1">Mode</span><span class="s1">'</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-matplotlib-pyplot sphx-glr-backref-type-py-function reference external" href="https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show" title="matplotlib.pyplot.show"><span class="n">plt</span><span class="o">.</span><span class="n">show</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<ul class="sphx-glr-horizontal">
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_021.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_021.png" alt="/M1/Median[elev=40.0m] Resistivity" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_022.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_022.png" alt="/M2/Mode[elev=40.0m] Lithology" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_023.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_023.png" alt="/M1/Median[elev=20.0m] Resistivity" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_024.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_024.png" alt="/M2/Mode[elev=20.0m] Lithology" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_025.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_025.png" alt="/M1/Median[elev=0.0m] Resistivity" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_026.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_026.png" alt="/M2/Mode[elev=0.0m] Lithology" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_027.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_027.png" alt="/M1/Median[elev=-20.0m] Resistivity" class = "sphx-glr-multi-img"/></li>
+<li><img src="../../_images/sphx_glr_integrate_getting_started_lithology_028.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_028.png" alt="/M2/Mode[elev=-20.0m] Lithology" class = "sphx-glr-multi-img"/></li>
+</ul>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>/M1/Median[elev=40.0m] Resistivity
+/M2/Mode[elev=40.0m] Lithology
+/M1/Median[elev=20.0m] Resistivity
+/M2/Mode[elev=20.0m] Lithology
+/M1/Median[elev=0.0m] Resistivity
+/M2/Mode[elev=0.0m] Lithology
+/M1/Median[elev=-20.0m] Resistivity
+/M2/Mode[elev=-20.0m] Lithology
+</pre></div>
+</div>
+<p>Number of layers (M4)</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">ig</span><span class="o">.</span><span class="n">plot_feature_2d</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">,</span> <span class="n">im</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">iz</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s1">'</span><span class="s1">Median</span><span class="s1">'</span><span class="p">,</span> <span class="n">uselog</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">clim</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="mi">8</span><span class="p">]</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s1">'</span><span class="s1">jet</span><span class="s1">'</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="bool"><span class="n">hardcopy</span></a><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-matplotlib-pyplot sphx-glr-backref-type-py-function reference external" href="https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show" title="matplotlib.pyplot.show"><span class="n">plt</span><span class="o">.</span><span class="n">show</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<img src="../../_images/sphx_glr_integrate_getting_started_lithology_029.png" srcset="../../_images/sphx_glr_integrate_getting_started_lithology_029.png" alt="/M4/Median[0,:] Number of layers" class = "sphx-glr-single-img"/><div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>/M4/Median[0,:] Number of layers
+</pre></div>
+</div>
+</section>
+<section id="export-results-to-csv-format">
+<h2>Export results to CSV format<a class="headerlink" href="#export-results-to-csv-format" title="Link to this heading">¶</a></h2>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_csv</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_point_csv</span></a> <span class="o">=</span> <span class="n">ig</span><span class="o">.</span><span class="n">post_to_csv</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="str"><span class="n">f_post_h5</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>Writing to POST_LITH_M1.csv
+----------------------------------------------------
+Creating point data set: Median
+Creating point data set: Mean
+Creating point data set: Std
+- saving to : POST_LITH_M1_point.csv
+</pre></div>
+</div>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (5 minutes 2.774 seconds)</p>
+<div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-10-getting-started-integrate-getting-started-lithology-py">
+<div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
+<p><a class="reference download internal" download="" href="../../_downloads/aace7bc2526d2624ae80397df0a2ff08/integrate_getting_started_lithology.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">integrate_getting_started_lithology.ipynb</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-python docutils container">
+<p><a class="reference download internal" download="" href="../../_downloads/848d75221148c3fce160b9f6d34a835a/integrate_getting_started_lithology.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Python</span> <span class="pre">source</span> <span class="pre">code:</span> <span class="pre">integrate_getting_started_lithology.py</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-zip docutils container">
+<p><a class="reference download internal" download="" href="../../_downloads/1eb5f5e9d0dae5d7313039c3701d4a62/integrate_getting_started_lithology.zip"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">zipped:</span> <span class="pre">integrate_getting_started_lithology.zip</span></code></a></p>
+</div>
+</div>
+<p class="sphx-glr-signature"><a class="reference external" href="https://sphinx-gallery.github.io">Gallery generated by Sphinx-Gallery</a></p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="integrate_getting_started_no_forward.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Getting started with INTEGRATE - with no forward code</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="integrate_getting_started.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Getting started with INTEGRATE</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2023-2026, Thomas Mejer Hansen and INTEGRATE Working Group
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Getting started with INTEGRATE - lithological prior</a><ul>
+<li><a class="reference internal" href="#get-ttem-data">0. Get TTEM data</a></li>
+<li><a class="reference internal" href="#set-up-the-prior-model-rho-mathbf-m-mathbf-d">1. Set up the prior model ($rho(mathbf{m},mathbf{d})$)</a></li>
+<li><a class="reference internal" href="#sample-the-posterior-distribution-sigma-mathbf-m">2. Sample the posterior distribution $sigma(mathbf{m})$</a></li>
+<li><a class="reference internal" href="#plot-statistics-from-the-posterior-sigma-mathbf-m">3. Plot statistics from the posterior $sigma(mathbf{m})$</a></li>
+<li><a class="reference internal" href="#export-results-to-csv-format">Export results to CSV format</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=443002aa"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    </body>
+</html>
