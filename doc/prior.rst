@@ -205,7 +205,7 @@ three standard deviations of log10(resistivity):
 
 Sand and clay till values come from the Danish resistivity atlas [BARFOD2016]_
 (Fig. 8b medians/IQR for ``'barfod2016'``, regional geometric centres for the
-regional variants), chalk from [GEUS2006]_, and Paleogene clay from GeoPrior1D's
+regional variants, except sand in East Jutland, which uses Fig. 8b), chalk from [GEUS2006]_, and Paleogene clay from GeoPrior1D's
 ``daugaard_standard.xlsx``. List built-in relations with
 ``ig.lithology_resistivity_models()``, or customize via a dict — e.g.
 ``res_model={'base': 'barfod2016_east_jutland', 'meltwater_sand': (150, 10)}``

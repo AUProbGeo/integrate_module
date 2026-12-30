@@ -39,6 +39,32 @@ By default, observed data in ``/D1`` is compared with prior data in ``/D1``, ``/
 To compare observed data with a different prior dataset, set the ``/D1/id_prior`` field.
 For example, setting ``/D1/id_prior=2`` will compare observed ``/D1`` with prior ``/D2``.
 
+.. _merge_data_files:
+
+:func:`integrate.integrate_io.merge_data` merges several DATA.h5 files into one:
+
+* By default the soundings are stacked in the same data types. All files must
+  then have the same data types and the same number of data per sounding.
+* With ``data_type_per_file=True``, file ``k`` becomes data type ``/Dk``, with
+  ``id_prior=k``. Use this for surveys with different GEX files. The number of
+  gates can differ, but each input file must have exactly one data type. In
+  ``/Dk``, the soundings of the other files have ``d_obs`` and ``d_std`` set to
+  NaN and ``i_use=0``, so each sounding is inverted with its own data only.
+
+With ``data_type_per_file=True``, compute one set of prior data per GEX file, in
+the same order as the data files::
+
+    f_data_h5 = ig.merge_data(['A.h5', 'B.h5'], data_type_per_file=True,
+                              f_data_merged_h5='AB.h5')
+
+    # /D1: GEX of A.h5 (in a copy of the prior file). /D2: GEX of B.h5 (in the same copy)
+    f_prior_data_h5 = ig.prior_data_em(f_prior_h5, 'A.gex', id=1)
+    ig.prior_data_em(f_prior_data_h5, 'B.gex', id=2, doMakePriorCopy=False)
+
+    f_post_h5 = ig.integrate_rejection(f_prior_data_h5, f_data_h5)
+
+See :doc:`auto_examples/45_forward/ttem_gex_test`.
+
 .. note::
    Without an explicit ``id=``, ``save_data_multinomial()`` auto-assigns the
    next free slot in ``/D1``–``/D99`` (overwriting ``/D99`` if all 99 exist).
@@ -635,3 +661,4 @@ Examples that write and read these files:
 * :doc:`Data in linear or log space <auto_examples/90_other/integrate_linear_logspace>`
 * :doc:`Several data types in one file (/D1, /D2) <auto_examples/30_data/integrate_dual_data>`
 * :doc:`Merging data files from one survey <auto_examples/90_other/integrate_merge_data>`
+* :doc:`Merging data measured with different GEX files <auto_examples/45_forward/ttem_gex_test>`

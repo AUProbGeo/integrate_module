@@ -125,6 +125,42 @@ GA-AEM always integrates over the gate. SimPEG has its own ``gate_integration``
 values (``'bfield'``, ``'gl'``, ``'centre'``; see
 :func:`integrate.simpeg_forward.forward_simpeg`).
 
+.. _system_response:
+
+System-response (SR2) files
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For some systems the waveform and filters are given by a system-response file
+(``.sr2``), and the waveform in the GEX is only a placeholder. All backends use
+the SR2 file, both in ``prior_data_em`` and ``forward_em``. It is found from:
+
+1. ``file_sr2='system.sr2'``, if given;
+2. otherwise ``<gex stem>.sr2`` next to the GEX file, if the GEX sets
+   ``SystemResponseConvolution=1``. A missing file raises
+   ``FileNotFoundError``.
+
+``anemone`` reads the SR2 file directly. For ``'ga-aem'`` and ``'simpeg'`` it is
+folded into the waveform of a new GEX file, ``<gex stem>_sr.gex``, written next
+to the original (see :func:`integrate.sr2_gex.gex_apply_sr2`).
+
+.. code-block:: python
+
+    ig.prior_data_em(f_prior_h5, file_gex='system.gex', file_sr2='system.sr2')
+
+Primary field (anemone only)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``anemone`` adds the primary field to the response. As in AarhusInv, it is
+multiplied by the ``PrimaryFieldDampingFactor`` of each GEX channel. Most
+Workbench GEX files set 1e-6, which in effect removes the primary field. Without
+the factor in the GEX, the full primary field is included.
+
+.. versionchanged:: 1.0.6
+   Earlier versions ignored the factor and always added the full primary field,
+   which gives wrong early gates for GEX files that set it (60-90 % at the first
+   SkyTEM low-moment gate, and more for Diamond). Recompute prior data made with
+   ``anemone`` and such a GEX file.
+
 
 ``prior_data_borehole`` -- well-log conditioning
 ------------------------------------------------
@@ -161,7 +197,13 @@ Examples
 --------
 
 * :doc:`Run time of the EM forward backends <auto_examples/45_forward/integrate_forward_backends_runtime>`
-* :doc:`Accuracy against AarhusInv (HGG Workbench), tTEM <auto_examples/45_forward/ttem_forward_test>`
+* :doc:`Accuracy against AarhusInv (HGG Workbench), tTEM <auto_examples/45_forward/ttem_forward_test>`,
+  :doc:`SkyTEM <auto_examples/45_forward/skytem_forward_test>` and
+  :doc:`Diamond, with an SR2 file <auto_examples/45_forward/diamond_forward_test>`
+* Varying flight height:
+  :doc:`SkyTEM <auto_examples/45_forward/skytem_variable_flight_height>` and
+  :doc:`Diamond <auto_examples/45_forward/diamond_variable_flight_height>`
+* :doc:`Data measured with several GEX files <auto_examples/45_forward/ttem_gex_test>`
 * :doc:`Effect of the forward model on the posterior <auto_examples/45_forward/integrate_forward_effect_on_posterior>`
 * :doc:`Borehole data with prior conditioning <auto_examples/30_data/integrate_boreholes>`
 * :doc:`Generic prior model generation <auto_examples/90_other/integrate_priors>`
